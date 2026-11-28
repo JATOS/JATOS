@@ -34,9 +34,9 @@
                                 <input class="form-control" id="studyConnectionGitRef" name="gitRef" maxlength="255" placeholder="Default branch">
                             </div>
                         </div>
-                        <div class="card card-body mt-5">
+                        <div class="card card-body mt-5 card-with-border-title">
                             <div class="card-title px-2">
-                                <h5>Git credentials</h5>
+                                <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from their user settings; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
                             </div>
 
                             <div class="row mb-3">

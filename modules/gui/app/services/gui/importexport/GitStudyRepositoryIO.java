@@ -98,7 +98,7 @@ public class GitStudyRepositoryIO {
     public record PushResult(String commitId, boolean changed) {}
 
     /**
-     * Fetches an existing destination branch, rejecting tags and unresolved default branches.
+     * Fetches a destination branch, or prepares an initial branch in an empty repository.
      */
     public PushDestination preparePush(String url, String ref, ResolvedCredentials credentials) throws IOException {
         Path work = Files.createTempDirectory(IOUtils.tmpDir(), "study-git-");
@@ -108,23 +108,7 @@ public class GitStudyRepositoryIO {
             repository.create(true);
             repository.getConfig().setString("http", null, "followRedirects", "false");
             repository.getConfig().setBoolean("http", null, "sslVerify", true);
-            try (Transport transport = openTransport(repository, url.trim())) {
-                transport.setCredentialsProvider(credentials);
-                transport.setTimeout(Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds()));
-                transport.setCheckFetchedObjects(true);
-                try (FetchConnection connection = transport.openFetch()) {
-                    Ref selected = selectRef(connection.getRefsMap(), ref);
-                    // HEAD must identify a branch; matching commit IDs alone cannot identify the default branch.
-                    Ref branch = selected.getLeaf();
-                    if (!branch.getName().startsWith(Constants.R_HEADS))
-                        throw new FieldValidationException("gitRef", "Git push requires a branch. Select a named branch if the default branch cannot be determined; tags support pulling only.");
-                    connection.fetch(NullProgressMonitor.INSTANCE, List.of(branch), Set.of());
-                    return new PushDestination(
-                            repository,
-                            branch.getName(),
-                            extractStudySource(repository, branch.getObjectId(), work, true));
-                }
-            }
+            return fetchPushDestination(repository, work, url, ref, credentials);
         } catch (IOException | RuntimeException e) {
             if (repository != null) repository.close();
             try {
@@ -139,17 +123,57 @@ public class GitStudyRepositoryIO {
     }
 
     /**
+     * Opens the remote for reading and closes the transport after preparing the destination.
+     */
+    private PushDestination fetchPushDestination(Repository repository, Path work, String url, String ref,
+                                                 ResolvedCredentials credentials) throws IOException {
+        try (Transport transport = openTransport(repository, url.trim())) {
+            transport.setCredentialsProvider(credentials);
+            transport.setTimeout(Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds()));
+            transport.setCheckFetchedObjects(true);
+            try (FetchConnection connection = transport.openFetch()) {
+                return prepareDestination(repository, work, connection, ref);
+            }
+        }
+    }
+
+    /**
+     * Prepares an initial branch for an empty repository, or fetches the selected existing branch.
+     */
+    private PushDestination prepareDestination(Repository repository, Path work, FetchConnection connection,
+                                               String ref) throws IOException {
+        Map<String, Ref> refs = connection.getRefsMap();
+        boolean empty = refs.values().stream().noneMatch(remoteRef -> remoteRef.getObjectId() != null
+                && !ObjectId.zeroId().equals(remoteRef.getObjectId()));
+        if (empty) {
+            String branch = initialBranch(refs, ref);
+            return new PushDestination(repository, branch,
+                    new FetchedStudy(new StagedStudySource(work, null, null), null));
+        }
+
+        Ref selected = selectRef(refs, ref);
+        // HEAD must identify a branch; matching commit IDs alone cannot identify the default branch.
+        Ref branch = selected.getLeaf();
+        if (!branch.getName().startsWith(Constants.R_HEADS))
+            throw new FieldValidationException("gitRef", "Git push requires a branch. Select a named branch if the default branch cannot be determined; tags support pulling only.");
+        connection.fetch(NullProgressMonitor.INSTANCE, List.of(branch), Set.of());
+        return new PushDestination(repository, branch.getName(),
+                extractStudySource(repository, branch.getObjectId(), work, true));
+    }
+
+    /**
      * Replaces selected tree entries, creates a commit, and pushes only if the fetched branch is still current.
      */
     public PushResult push(PushDestination destination, String url, ResolvedCredentials credentials,
                            Path staged, boolean properties, boolean assets, User user) throws IOException {
         Repository repository = destination.repository();
-        ObjectId base = ObjectId.fromString(destination.fetchedStudy().commitId());
+        String commitId = destination.fetchedStudy().commitId();
+        ObjectId base = commitId == null ? ObjectId.zeroId() : ObjectId.fromString(commitId);
         try (RevWalk walk = new RevWalk(repository);
              ObjectInserter inserter = repository.newObjectInserter()) {
-            RevCommit parent = walk.parseCommit(base);
+            RevCommit parent = commitId == null ? null : walk.parseCommit(base);
             ObjectId tree = replaceTree(repository, parent, inserter, staged, properties, assets);
-            boolean changed = !tree.equals(parent.getTree().getId());
+            boolean changed = parent == null || !tree.equals(parent.getTree().getId());
             ObjectId commit = base;
             if (changed) {
                 String name = Common.getStudyConnectionsGitIdentityName();
@@ -161,10 +185,10 @@ public class GitStudyRepositoryIO {
                 var identity = new PersonIdent(name, email);
                 var commitBuilder = new CommitBuilder();
                 commitBuilder.setTreeId(tree);
-                commitBuilder.setParentId(base);
+                if (parent != null) commitBuilder.setParentId(base);
                 commitBuilder.setAuthor(identity);
                 commitBuilder.setCommitter(identity);
-                commitBuilder.setMessage("Update study content");
+                commitBuilder.setMessage(parent == null ? "Initialize study content" : "Update study content");
                 commit = inserter.insert(commitBuilder);
             }
             inserter.flush();
@@ -180,7 +204,7 @@ public class GitStudyRepositoryIO {
                                  Path staged, boolean properties, boolean assets) throws IOException {
         var entries = new ArrayList<DirCacheEntry>();
         // Preserve parent entries outside the properties/assets selected for replacement.
-        try (TreeWalk tree = new TreeWalk(repository)) {
+        if (parent != null) try (TreeWalk tree = new TreeWalk(repository)) {
             tree.addTree(parent.getTree());
             tree.setRecursive(true);
             while (tree.next()) {
@@ -215,7 +239,7 @@ public class GitStudyRepositoryIO {
     }
 
     /**
-     * Sends a normal branch update with the fetched commit as its expected old value.
+     * Sends a branch update with the fetched commit as its expected old value, or zero for a new branch.
      */
     private void pushCommit(Repository repository, String url, ResolvedCredentials credentials,
                             String branch, ObjectId base, ObjectId commit) throws IOException {
@@ -356,6 +380,24 @@ public class GitStudyRepositoryIO {
             check(url);
             return delegate.create(url, proxy);
         }
+    }
+
+    /**
+     * Selects a valid initial branch without inventing a default when the server does not advertise one.
+     */
+    private String initialBranch(Map<String, Ref> refs, String value) {
+        String branch = value == null ? "" : value.trim();
+        if (branch.isEmpty()) {
+            Ref head = refs.get(Constants.HEAD);
+            if (head != null && head.isSymbolic()) branch = head.getLeaf().getName();
+        }
+        if (branch.isEmpty())
+            throw new FieldValidationException("gitRef",
+                    "This repository is empty. Configure an initial branch name in Study Connections, e.g. main.");
+        if (!branch.startsWith(Constants.R_REFS)) branch = Constants.R_HEADS + branch;
+        if (!branch.startsWith(Constants.R_HEADS) || !Repository.isValidRefName(branch))
+            throw new FieldValidationException("gitRef", "Git push requires a valid branch name, not a tag.");
+        return branch;
     }
 
     /**

@@ -167,11 +167,74 @@ public class GitStudyRepositoryIOTest {
         }
     }
 
+    private void emptyRemote() throws Exception {
+        git.close();
+        repository = temporary.newFolder("empty-remote").toPath();
+        git = Git.init().setBare(true).setDirectory(repository.toFile()).setInitialBranch("main").call();
+    }
+
+    @Test
+    public void pushesInitialCommitToEmptyRepository() throws Exception {
+        emptyRemote();
+        try (var ignored = configuration(); var access = anonymous()) {
+            try (var destination = io.preparePush(url, "main", access)) {
+                assertNull(destination.fetchedStudy().commitId());
+                assertEquals("refs/heads/main", destination.branch());
+                Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
+                Files.writeString(staged.resolve("study.jas"), "initial properties");
+                Files.createDirectory(staged.resolve("assets"));
+                Files.writeString(staged.resolve("assets/index.html"), "initial assets");
+                var result = io.push(destination, url, access, staged, true, true, null);
+                assertTrue(result.changed());
+                try (var walk = new org.eclipse.jgit.revwalk.RevWalk(git.getRepository())) {
+                    var commit = walk.parseCommit(git.getRepository().resolve("refs/heads/main"));
+                    assertEquals(result.commitId(), commit.name());
+                    assertEquals(0, commit.getParentCount());
+                }
+            }
+            try (var fetched = io.stage(url, "main", access)) {
+                assertEquals("initial properties", Files.readString(fetched.content().getProperties().orElseThrow()));
+                assertEquals("initial assets", Files.readString(fetched.content().getAssets().orElseThrow().resolve("index.html")));
+            }
+            noStaging();
+        }
+    }
+
+    @Test
+    public void rejectsCompetingInitialPush() throws Exception {
+        emptyRemote();
+        try (var ignored = configuration(); var access = anonymous()) {
+            try (var first = io.preparePush(url, "main", access);
+                 var second = io.preparePush(url, "main", access)) {
+                Path firstExport = Files.createDirectory(first.fetchedStudy().content().getDirectory().resolve("export"));
+                Path secondExport = Files.createDirectory(second.fetchedStudy().content().getDirectory().resolve("export"));
+                Files.writeString(firstExport.resolve("study.jas"), "first");
+                Files.writeString(secondExport.resolve("study.jas"), "second");
+                var result = io.push(first, url, access, firstExport, true, false, null);
+                assertThrows(exceptions.common.ConflictException.class,
+                        () -> io.push(second, url, access, secondExport, true, false, null));
+                assertEquals(result.commitId(), git.getRepository().resolve("refs/heads/main").name());
+            }
+            noStaging();
+        }
+    }
+
+    @Test
+    public void emptyRepositoryRejectsTagsAndPulls() throws Exception {
+        emptyRemote();
+        try (var ignored = configuration(); var access = anonymous()) {
+            assertThrows(FieldValidationException.class, () -> io.preparePush(url, "refs/tags/release", access));
+            assertThrows(FieldValidationException.class, () -> io.stage(url, "main", access));
+            noStaging();
+        }
+    }
+
     @Test
     public void rejectsTagAndConcurrentRemoteChangeWithoutForcePush() throws Exception {
         git.tag().setName("release").setAnnotated(false).call();
         try (var ignored = configuration(); var access = anonymous()) {
             assertThrows(FieldValidationException.class, () -> io.preparePush(url, "release", access));
+            assertThrows(FieldValidationException.class, () -> io.preparePush(url, "missing-branch", access));
             noStaging();
             try (var destination = io.preparePush(url, "main", access)) {
                 Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));

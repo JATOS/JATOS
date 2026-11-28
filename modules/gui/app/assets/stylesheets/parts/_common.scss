@@ -72,3 +72,11 @@ button[disabled] {
     min-width: 0;
     overflow-wrap: anywhere;
 }
+
+// Position the title on the card border
+.card-with-border-title > .card-title {
+    position: absolute;
+    top: 0;
+    transform: translate(0,-50%);
+    background: var(--bs-body-bg);
+}

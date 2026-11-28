@@ -131,20 +131,24 @@
                 target: "_blank",
                 rel: "noopener noreferrer"
             }).text(previewData.gitUrl.replace(/^https:\/\//, ""));
-            const commit = $("<span>").addClass("d-inline-flex align-items-center gap-2");
-            commit.append($("<span>")
-                .addClass("font-monospace no-info-icon")
-                .attr("data-bs-tooltip", previewData.commitId)
-                .text(previewData.commitId.slice(0, 8)));
-            commit.append($("<button>").attr({
-                type: "button",
-                "aria-label": "Copy full commit ID",
-                "data-bs-tooltip": "Copy full commit ID",
-                "data-clipboard-text": previewData.commitId
-            }).addClass("btn btn-sm p-0 btn-clipboard no-info-icon")
-                .on("click", CopyToClipboard.onClick));
             details[operation.exportOrPush ? "Branch" : "Branch / tag"] = previewData.gitRef || "Default branch";
-            details.Commit = commit;
+            if (previewData.commitId) {
+                const commit = $("<span>").addClass("d-inline-flex align-items-center gap-2");
+                commit.append($("<span>")
+                    .addClass("font-monospace no-info-icon")
+                    .attr("data-bs-tooltip", previewData.commitId)
+                    .text(previewData.commitId.slice(0, 8)));
+                commit.append($("<button>").attr({
+                    type: "button",
+                    "aria-label": "Copy full commit ID",
+                    "data-bs-tooltip": "Copy full commit ID",
+                    "data-clipboard-text": previewData.commitId
+                }).addClass("btn btn-sm p-0 btn-clipboard no-info-icon")
+                    .on("click", CopyToClipboard.onClick));
+                details.Commit = commit;
+            } else {
+                details.Commit = "Empty repository — create initial commit";
+            }
             details.Credentials = {
                 study: "Using study credentials",
                 owner: "Using owner credentials",
@@ -182,7 +186,10 @@
                 if (operation.exportOrPush) {
                     $("#studyImportExportModal button").prop("disabled", false);
                     $("#studyImportExportModal").modal("hide");
-                    Alerts.success(response.message, 5000, true);
+                    const message = operation.git && response.data.commitId
+                        ? response.message.replace(response.data.commitId, response.data.commitId.slice(0, 8))
+                        : response.message;
+                    Alerts.success(message, 5000, true);
                 } else {
                     window.location.href = window.routes.Studies.study(window.study.id);
                 }

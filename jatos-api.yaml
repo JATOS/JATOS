@@ -741,7 +741,8 @@ paths:
         Fetches the destination branch and checks its study identity. Returns the resolved branch, commitId,
         credential source, and content available in JATOS. Requires study membership and a configured GIT connection.
         Tags cannot be pushed to. This preview checks read access; write access and branch protection are checked
-        during the push.
+        during the push. Empty repositories return a null commitId and the initial branch name.
+        Configure a branch name if the server does not advertise its default branch.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -768,8 +769,9 @@ paths:
         Source settings, credentials, and import/export history are excluded. Requires study membership;
         the selected credentials must have write access. Credential selection is the same as for pulling.
         Exported study properties retain their normal content. No force push or automatic merge is performed.
-        Returns the resulting commit and changed=false if no new commit was needed. Tags and repositories without
-        an existing destination branch are rejected.
+        Returns the resulting commit and changed=false if no new commit was needed. Existing empty repositories
+        support an initial commit; configure a branch name if no default is advertised by the server.
+        Tags and missing destination branches in nonempty repositories are rejected.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -3251,7 +3253,7 @@ components:
       properties:
         gitUrl: { type: string, description: Configured HTTPS repository URL }
         gitRef: { type: string, description: Resolved destination branch; tags are not supported. }
-        commitId: { type: string, description: Full resolved commit ID of this preview }
+        commitId: { type: string, nullable: true, description: Full resolved commit ID; null for an empty repository before its initial commit. }
         credentialSource:
           type: string
           enum: [ study, owner, global, anonymous ]

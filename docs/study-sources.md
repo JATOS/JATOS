@@ -354,11 +354,17 @@ are never included in exported properties.
 
 Push supports existing default and named branches. Tags remain available for pulling
 only. JATOS creates a normal child commit and rejects a concurrent remote branch
-change instead of forcing or merging. Retry to fetch the latest branch. Empty
-repositories need an initial branch commit before JATOS can push.
+change instead of forcing or merging. Retry to fetch the latest branch.
+
+JATOS can also push the first commit to an existing empty repository. Configure the
+initial branch name (e.g. `main`) if the server does not advertise a default branch.
+The preview identifies the empty repository, and the push creates a commit without
+a parent. If another push creates that branch first, JATOS rejects the competing
+initial push. Missing branches in nonempty repositories are still rejected.
+Creating the remote repository itself remains a separate step on the Git host.
 
 Author and committer are **JATOS <noreply@jatos.org>**; the commit message is
-**Update study content**. No JATOS username, study title, or UUID is added to commit
+**Update study content** (or **Initialize study content** for the first commit). No JATOS username, study title, or UUID is added to commit
 metadata. The exported files themselves still contain normal study properties.
 If the selected content is unchanged, JATOS reports that no new commit was needed.
 Successful pushes are recorded in the study log with the initiating user and commit.

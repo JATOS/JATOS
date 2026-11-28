@@ -87,7 +87,7 @@
 
 @* Edit user settings Modal *@
 <div class="modal fade" id="myUserSettingsModal" tabindex="-1" data-bs-config='{"backdrop":"static", "focus":true, "keyboard":false}'>
-    <div class="modal-dialog">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
             <form class="form-admin" id="myUserSettingsForm">
                 <div class="modal-header align-items-start">
@@ -107,11 +107,11 @@
                             <input type="email" class="form-control" id="myUserSettingsEmail" name="email" autocomplete="email">
                         </div>
                     </div>
-                    <div class="card card-body mt-5" id="myGitCredentials">
+                    <div class="card card-body mt-5 card-with-border-title" id="myGitCredentials">
                         <div class="card-title px-2">
-                            <h5 data-bs-tooltip="These credentials can be used by studies you own when no study credentials are configured. You can configure credentials for one origin.">Git credentials</h5>
+                            <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from their user settings; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
                         </div>
-                        <div class="mb-3">
+                        <div class="mb-3 alert alert-light" role="alert">
                             <i class="bi-exclamation-triangle text-warning pe-1"></i>
                             Other members of studies you own can use these credentials to pull from and push to Git when no study credentials are configured. They cannot view your stored password or access token.
                         </div>
