@@ -14,7 +14,7 @@ Choose one source:
 - **Local folder** accepts an existing, readable absolute path on the machine
   running JATOS. It does not refer to the browser's computer.
 
-Saving settings does not fetch a repository, copy files, or synchronize study
+Saving settings does not fetch a repository, copy files, or import/export study
 content. Local-folder creation/import/export and Git creation/pull/push are available.
 Archive export remains available as a backup.
 
@@ -61,7 +61,7 @@ also controls local-installation UI hints and can be set with JATOS_IS_SERVER.
 Git sources are unaffected. Configure absolute roots that exist on the JATOS
 host. Validation uses real paths so symlinks cannot escape configured roots.
 Saving settings neither modifies nor imports the source folder. Creation
-and synchronization apply the same rules and revalidate access when reading.
+and import/export apply the same rules and revalidate access when reading.
 
 If configuration changes disallow an existing source, its settings remain
 visible and it can still be removed or switched to Git. Folder availability in
@@ -87,7 +87,7 @@ requests with that header cannot fall back to a session cookie.
 
 `LocalStudySourceIO.stage(path)` now copies source content into an isolated
 `study-source-*` directory under JATOS's configured temporary directory. That
-temporary directory must already exist. Creation and synchronization use this staging operation. The
+temporary directory must already exist. Creation and import/export use this staging operation. The
 caller must first authorize the operation, and must use try-with-resources on
 the returned `StagedStudySource` to remove temporary files when finished.
 
@@ -140,7 +140,7 @@ existing assets are never overwritten. The external folder is copied, not moved.
 
 The initiating user owns the new study. Source database IDs and memberships are
 not imported. The local-folder source configuration is saved automatically, ready
-for synchronization. Success returns HTTP 201 with the study in `data`.
+for import/export. Success returns HTTP 201 with the study in `data`.
 The GUI redirects to the new study and displays a flash message identifying the imported content.
 
 An existing study UUID returns HTTP 409 with an informational message. No update
@@ -153,8 +153,8 @@ field when staging fails. Session writes require CSRF protection.
 
 `StudyArchiveImportExport` handles `.jzip` uploads, confirmation, and archive exports.
 `LocalFolderStudyImportExport` handles local-folder creation, import/export previews, and content replacement,
-using `LocalFolderStudySourceIO` to stage external files. `StudySourceSync` coordinates
-authorization, per-study locking, transactions, and logging for existing-study synchronization.
+using `LocalFolderStudySourceIO` to stage external files. `StudyConnectionsImportExport` coordinates
+authorization, per-study locking, transactions, and logging for existing-study import/export.
 Both import paths use
 `StudyImportService` for shared study validation and content application, including
 assets-directory reservation and rollback cleanup. Git creation also uses this service.
@@ -175,19 +175,19 @@ Extracted archive content is kept in a `content/` subdirectory, separate from th
 server's lock and expiry state. No new database records or client-facing import IDs
 are used. Tabs in the same browser session share the pending import.
 
-## Synchronize a local-folder source
+## Import from a local-folder connection
 
-On the study page, **Sync → Import** appears for a configured local-folder source. Study
-members and enabled superusers can synchronize an unlocked study; only owners
-and enabled superusers can change source settings or credentials. Removing the
-source hides Sync. A newly disallowed folder source is rejected by server policy.
+On the study page, **Import → Import from local folder** is enabled for a configured local-folder connection. Study
+members and enabled superusers can import or export an unlocked study; only owners
+and enabled superusers can change connection settings or credentials. Removing the
+connection disables its import action. A newly disallowed folder connection is rejected by server policy.
 
 The confirmation displays the configured path and allows properties, assets, or
 both when present. Missing `.jas` leaves properties unchanged; missing `assets/`
 leaves assets unchanged. Selecting an empty `assets/` directory clears all installed
 assets. Assets are replaced, never merged. Any supplied `.jas` must have the target
 study UUID, even when only assets are selected. A source overlapping the installed
-assets cannot be synchronized.
+assets cannot be imported.
 
 Properties follow archive-import semantics: study and component properties are
 updated; removed components become inactive so results are retained. Ownership,
@@ -210,9 +210,9 @@ or pending server state.
 Source paths must be accessible on whichever node handles the request.
 
 Updates use a study database lock and a filesystem lock held until transaction
-completion and recovery callbacks finish. A competing synchronization returns 409.
+completion and recovery callbacks finish. A competing import/export returns 409.
 Multi-node deployments require shared temporary storage supporting cross-host file
-locks, as well as shared assets. Small lock files under `study-sync-locks`
+locks, as well as shared assets. Small lock files under `study-import-export-locks`
 remain in temporary storage; they must not be removed while nodes are running.
 
 New assets are copied into a temporary sibling on the assets filesystem before
@@ -220,18 +220,18 @@ replacement. The previous directory is retained until commit and restored on
 rollback. Failed restoration retains the backup and logs a recovery error. This
 handles ordinary operation and transaction failures; it is not automatic recovery
 from a process crash or storage failure. A directory replacement can briefly make
-assets unavailable to concurrent readers; avoid synchronizing during active runs.
+assets unavailable to concurrent readers; avoid importing during active runs.
 
-Successful synchronization writes a study-log entry after commit, recording the
+Successful import/export writes a study-log entry after commit, recording the
 selected content and source folder along with the time and initiating user. The GUI reloads the study and displays a success
 message with the applied scope and a reminder to test. Export remains available
 for backups. Git sources offer Pull and Push.
 
 ## Export to the configured local folder
 
-Study members and enabled superusers can choose **Sync → Export** for an unlocked study.
+Study members and enabled superusers can choose **Export → Export to local folder** for an unlocked study.
 The modal previews the destination and lets them select properties, assets, or both.
-Members can still use **Sync → Import**. Git sources offer Pull and Push.
+Members can still use **Import → Import from local folder**. Git sources offer Pull and Push.
 
 Export uses the same allowed-root policy as import and requires an existing writable
 folder. An empty destination is supported. Properties replace the single existing
@@ -247,7 +247,7 @@ selected assets/ directory belong to the replacement scope. Internal .git entrie
 are not copied. Destination entries and outgoing content may not use links or junctions.
 
 The existing archive serializer writes the .jas, excluding source configuration,
-credentials, and synchronization history. Export records the selected content and
+credentials, and import/export history. Export records the selected content and
 destination folder in the study log after commit, with the time and initiating user.
 It does not change study content. Changing or removing a source preserves the log.
 
@@ -261,7 +261,7 @@ there is no direction field. GET previews the operation and POST applies it.
 Export preview returns an error if destination validation fails. Result flags
 describe changes to the endpoint's destination (JATOS for import, the folder for export).
 
-Import and export share the per-study synchronization lock. Export first stages
+Import and export share the per-study import/export lock. Export first stages
 selected content in a .jatos-export-* temporary directory inside the destination
 folder so each replacement move stays on one filesystem. Old entries remain as
 backups until commit. Rollback restores replaced entries; restoration failure
@@ -270,7 +270,7 @@ one atomic operation, and process crashes require manual recovery. Keep the fold
 unchanged during an export; external editors and other studies using the same folder
 are not coordinated by the per-study lock.
 
-Synchronization history is available in **Study log**.
+Import/export history is available in **Study log**.
 
 ## Create a study from Git
 
@@ -339,7 +339,7 @@ not included in `.jas` files or study exports.
 
 ## Push an existing study to Git
 
-Choose **Sync → Push**, review the destination branch, and select properties, assets,
+Choose **Export → Push to Git**, review the destination branch, and select properties, assets,
 or both. Members may push; changing the configured source still requires the owner
 or an enabled superuser. Push uses the same credentials as pull, but those credentials
 must also permit writing to the repository. The preview cannot guarantee write access
@@ -349,7 +349,7 @@ JATOS fetches the branch again when pushing. An existing `.jas` must be valid an
 have the study's UUID; multiple root `.jas` files are rejected, even for assets-only
 pushes. The selected `.jas` is replaced (or `study.jas` is created), and selected
 assets replace `assets/` completely. Unselected content and unrelated repository
-files are preserved. Source configuration, credentials, and synchronization history
+files are preserved. Source configuration, credentials, and import/export history
 are never included in exported properties.
 
 Push supports existing default and named branches. Tags remain available for pulling
@@ -366,7 +366,7 @@ Successful pushes are recorded in the study log with the initiating user and com
 API clients can use GET and POST `/jatos/api/v1/studies/{id}/source/git/push` (ID or
 UUID). POST accepts `{"properties":true,"assets":true}` without requiring a preview.
 The response data contains `studyId`, `commitId`, `changed`, and `message`. Conflicting
-synchronizations or a changed remote branch return HTTP 409.
+import/export operations or a changed remote branch return HTTP 409.
 
 A Git push is external to the database transaction and cannot be rolled back by JATOS.
 If a connection fails after sending the update, check the remote branch before retrying.

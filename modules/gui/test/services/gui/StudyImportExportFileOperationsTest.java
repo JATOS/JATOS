@@ -6,7 +6,7 @@ import general.common.JpaTransactions;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import services.gui.importexport.StudySourceSyncIO;
+import services.gui.importexport.StudyImportExportFileOperations;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -16,7 +16,7 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
 
-public class StudySourceSyncIOTest {
+public class StudyImportExportFileOperationsTest {
 
     @Rule
     public TemporaryFolder temporary = new TemporaryFolder();
@@ -38,11 +38,11 @@ public class StudySourceSyncIOTest {
                 """);
         try (var common = mockStatic(Common.class)) {
             common.when(Common::getTmpPath).thenReturn(temporary.getRoot().toString());
-            try (var lock = new StudySourceSyncIO(mock(JpaTransactions.class), new IOUtils()).lock(42)) {
-                assertThrows(exceptions.common.HttpException.class, () -> new StudySourceSyncIO(mock(JpaTransactions.class), new IOUtils()).lock(42));
+            try (var lock = new StudyImportExportFileOperations(mock(JpaTransactions.class), new IOUtils()).lock(42)) {
+                assertThrows(exceptions.common.HttpException.class, () -> new StudyImportExportFileOperations(mock(JpaTransactions.class), new IOUtils()).lock(42));
                 assertEquals("LOCKED", probe(probe, lock.file()));
             }
-            assertEquals("AVAILABLE", probe(probe, temporary.getRoot().toPath().resolve("study-sync-locks/42.lock")));
+            assertEquals("AVAILABLE", probe(probe, temporary.getRoot().toPath().resolve("study-import-export-locks/42.lock")));
         }
     }
 
@@ -53,7 +53,7 @@ public class StudySourceSyncIOTest {
         Files.createDirectory(root.resolve("study"));
         try (var common = mockStatic(Common.class)) {
             common.when(Common::getStudyAssetsRootPath).thenReturn(root.toString());
-            StudySourceSyncIO io = new StudySourceSyncIO(mock(JpaTransactions.class), new IOUtils());
+            StudyImportExportFileOperations io = new StudyImportExportFileOperations(mock(JpaTransactions.class), new IOUtils());
             io.checkSourceOutsideAssets(source.toString(), "study");
             assertThrows(exceptions.common.BadRequestException.class,
                     () -> io.checkSourceOutsideAssets(root.resolve("study").toString(), "study"));

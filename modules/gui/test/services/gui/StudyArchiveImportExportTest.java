@@ -11,6 +11,7 @@ import models.common.Component;
 import models.common.Study;
 import models.common.User;
 import org.junit.*;
+import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedStatic;
 import play.test.Helpers;
 import services.gui.importexport.StudyArchiveImportStorage;
@@ -21,7 +22,6 @@ import testutils.gui.JPAMocker;
 import utils.common.IOUtils;
 import utils.common.ZipUtil;
 
-import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -41,6 +41,9 @@ public class StudyArchiveImportExportTest {
     private static MockedStatic<Common> commonStatic;
     private static MockedStatic<ZipUtil> zipStatic;
 
+    @Rule
+    public TemporaryFolder temporaryFolder = new TemporaryFolder();
+
     private final JpaTransactions transactions = org.mockito.Mockito.mock(JpaTransactions.class);
     private AuthorizationService authorizationService;
     private StudyService studyService;
@@ -56,12 +59,7 @@ public class StudyArchiveImportExportTest {
     @BeforeClass
     @SuppressWarnings("ResultOfMethodCallIgnored")
     public static void initStatics() {
-        // Ensure temp and assets paths are inside a disposable temp dir
-        String tmp = System.getProperty("java.io.tmpdir") + File.separator + "jatos-test";
         commonStatic = mockStatic(Common.class);
-        commonStatic.when(Common::getTmpPath).thenReturn(tmp);
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(tmp);
-        commonStatic.when(Common::getResultUploadsPath).thenReturn(tmp);
         commonStatic.when(Common::getStudyArchiveSuffix).thenReturn("jzip");
 
         zipStatic = mockStatic(ZipUtil.class);
@@ -83,6 +81,11 @@ public class StudyArchiveImportExportTest {
 
     @Before
     public void setup() {
+        String tmp = temporaryFolder.getRoot().getAbsolutePath();
+        commonStatic.when(Common::getTmpPath).thenReturn(tmp);
+        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(tmp);
+        commonStatic.when(Common::getResultUploadsPath).thenReturn(tmp);
+
         authorizationService = mock(AuthorizationService.class);
         studyService = mock(StudyService.class);
         BatchService batchService = mock(BatchService.class);
@@ -129,7 +132,7 @@ public class StudyArchiveImportExportTest {
 
     private Path prepareFakeUploadAndDeserializierer(Study uploadedStudy) throws Exception {
         // Create a temp zip file placeholder (content irrelevant due to mocked ZipUtil)
-        Path fakeZip = Files.createTempFile("upload", ".zip");
+        Path fakeZip = Files.createTempFile(temporaryFolder.getRoot().toPath(), "upload", ".zip");
 
         // When finding files for .jas inside the temp unzip dir, return a temp .jas file
         when(ioUtils.findFiles(any(Path.class), anyString(), anyString())).thenAnswer(inv -> {

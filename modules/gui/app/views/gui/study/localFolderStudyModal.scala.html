@@ -48,7 +48,7 @@
         if (button.prop("disabled")) return;
         FormValidation.clear("#localFolderStudyForm");
         alerts.hideAll();
-        const data = {source: {type: "LOCAL_FOLDER", localFolderPath: $("#localFolderStudyPath").val()}};
+        const data = {connection: {type: "LOCAL_FOLDER", localFolderPath: $("#localFolderStudyPath").val()}};
         form.find("input, button").prop("disabled", true);
         $.ajax({
             beforeSend: WaitingModal.show,

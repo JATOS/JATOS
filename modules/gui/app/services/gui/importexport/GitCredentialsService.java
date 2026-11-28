@@ -11,11 +11,11 @@ import http.common.Http.Context;
 import http.common.HttpUtils;
 import models.common.GitCredentials;
 import models.common.Study;
-import models.common.StudySource;
+import models.common.StudyConnections;
 import models.common.User;
 import models.gui.GitCredentialsProperties;
 import services.gui.AuthorizationService;
-import utils.common.GitCredentialEncryption;
+import utils.common.GitCredentialsEncryption;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -27,30 +27,30 @@ import java.util.LinkedHashMap;
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 
 /**
- * Stores and manages Git credentials. Users can manage their own credentials; study-source credentials require the
- * study owner or an enabled superuser. Returns credential metadata but never stored secrets. Managed owner
+ * Stores and manages Git credentials. Users can manage their own credentials; study-connection credentials require the
+ * study owner or an enabled superuser. Returns credentials metadata but never stored secrets. Managed owner
  * relationships persist credentials through cascading and delete them through orphan removal.
  */
 @Singleton
 public class GitCredentialsService {
 
     /**
-     * Are the credentials configured? Use it if authentication details shouldn't be published.
+     * Stored credential metadata without secrets; a null origin means no credentials are configured.
      */
-    public record GitCredentialsConfigStatus(boolean configured, String origin, String username) {}
+    public record GitCredentialsConfigStatus(String origin, String username) {}
 
     private final JpaTransactions transactions;
     private final UserDao userDao;
     private final StudyDao studyDao;
     private final AuthorizationService authorization;
-    private final GitCredentialEncryption encryption;
+    private final GitCredentialsEncryption encryption;
 
     @Inject
     public GitCredentialsService(JpaTransactions transactions,
                                  UserDao userDao,
                                  StudyDao studyDao,
                                  AuthorizationService authorization,
-                                 GitCredentialEncryption encryption) {
+                                 GitCredentialsEncryption encryption) {
         this.transactions = transactions;
         this.userDao = userDao;
         this.studyDao = studyDao;
@@ -59,7 +59,7 @@ public class GitCredentialsService {
     }
 
     /**
-     * Returns the signed-in user's credential configuration status.
+     * Returns the signed-in user's credentials configuration status.
      */
     public GitCredentialsConfigStatus getUserGitCredentialsConfigStatus() {
         return transactions.withTransaction(em -> {
@@ -113,38 +113,38 @@ public class GitCredentialsService {
         });
     }
 
-    public GitCredentialsConfigStatus getSourceGitCredentialsConfigStatus(long studyId) {
+    public GitCredentialsConfigStatus getConnectionGitCredentialsConfigStatus(long studyId) {
         return transactions.withTransaction(em -> {
             Study study = ownedStudy(studyId);
-            StudySource source = study.getStudySource();
-            return status(source == null ? null : source.getGitCredentials());
+            StudyConnections connection = study.getStudyConnections();
+            return status(connection == null ? null : connection.getGitCredentials());
         });
     }
 
-    public void saveGitCredentialsForSource(long studyId, String username, String origin, String secret) {
+    public void saveGitCredentialsForConnection(long studyId, String username, String origin, String secret) {
         transactions.withTransaction(em -> {
             Study study = ownedStudy(studyId);
-            StudySource source = study.getStudySource();
-            if (source == null || source.getType() != StudySource.Type.GIT) {
-                throw new BadRequestException("Configure a Git source before saving its credentials.");
+            StudyConnections connection = study.getStudyConnections();
+            if (connection == null || connection.getGitUrl() == null) {
+                throw new BadRequestException("Configure a Git connection before saving its credentials.");
             }
             String normalized = origin(origin);
             try {
-                if (!normalized.equals(HttpUtils.getGitOriginFromRepositoryUrl(source.getGitUrl()))) {
-                    throw new BadRequestException("The credential origin must match the Git repository origin.");
+                if (!normalized.equals(HttpUtils.getGitOriginFromRepositoryUrl(connection.getGitUrl()))) {
+                    throw new BadRequestException("The credentials origin must match the Git repository origin.");
                 }
             } catch (IllegalArgumentException e) {throw new BadRequestException(e.getMessage());}
-            GitCredentials credentials = source.getGitCredentials();
-            if (credentials == null) credentials = new GitCredentials(source);
+            GitCredentials credentials = connection.getGitCredentials();
+            if (credentials == null) credentials = new GitCredentials(connection);
             update(credentials, username, normalized, secret);
-            source.setGitCredentials(credentials);
+            connection.setGitCredentials(credentials);
         });
     }
 
-    public void removeGitCredentialsFromSource(long studyId) {
+    public void removeGitCredentialsFromConnection(long studyId) {
         transactions.withTransaction(em -> {
-            StudySource source = ownedStudy(studyId).getStudySource();
-            if (source != null) source.setGitCredentials(null);
+            StudyConnections connection = ownedStudy(studyId).getStudyConnections();
+            if (connection != null) connection.setGitCredentials(null);
         });
     }
 
@@ -163,7 +163,7 @@ public class GitCredentialsService {
 
     private Study ownedStudy(long studyId) {
         User currentUser = currentUser();
-        Study study = studyDao.findByIdWithSourceAndLock(studyId);
+        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
         authorization.checkLockedStudyOwner(study, currentUser, false);
         return study;
@@ -171,7 +171,6 @@ public class GitCredentialsService {
 
     private GitCredentialsConfigStatus status(GitCredentials credentials) {
         return new GitCredentialsConfigStatus(
-                credentials != null,
                 credentials == null ? null : credentials.getOrigin(),
                 credentials == null ? null : credentials.getUsername());
     }
@@ -186,7 +185,7 @@ public class GitCredentialsService {
     }
 
     /**
-     * Validates a credential update without changing the entity and returns the normalized origin.
+     * Validates a credentials update without changing the entity and returns the normalized origin.
      */
     private String validateUpdate(GitCredentials credentials, String username, String origin, String secret) {
         String normalized = origin(origin);
@@ -215,7 +214,7 @@ public class GitCredentialsService {
     public static String encryptionContext(GitCredentials credentials) {
         String owner = credentials.getUser() != null
                 ? "user:" + credentials.getUser().getUsername()
-                : "study:" + credentials.getStudySource().getStudy().getId();
+                : "study:" + credentials.getStudyConnections().getStudy().getId();
         return owner + "\0" + credentials.getOrigin() + "\0" + credentials.getUsername();
     }
 

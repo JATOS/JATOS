@@ -54,7 +54,7 @@ public class LocalFolderStudySourceIOTest {
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private StagedStudySource stageWithRoots(String folder, List<String> roots) throws IOException {
-        common.when(Common::getStudySourcesLocalFolderAllowedRoots).thenReturn(roots);
+        common.when(Common::getStudyConnectionsLocalFolderAllowedRoots).thenReturn(roots);
         return io.stage(folder);
     }
 

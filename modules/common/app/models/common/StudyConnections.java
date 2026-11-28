@@ -6,14 +6,12 @@ import jakarta.persistence.*;
 import java.util.Objects;
 
 /**
- * Study source configuration
+ * Study connection configuration
  */
 @Entity
-@Table(name = "StudySource")
+@Table(name = "StudyConnections")
 @JsonIgnoreType
-public class StudySource {
-
-    public enum Type {NONE, GIT, LOCAL_FOLDER}
+public class StudyConnections {
 
     /**
      * Primary key shared with the owning study, populated through @MapsId.
@@ -23,25 +21,18 @@ public class StudySource {
     private Long studyId;
 
     /**
-     * Study that owns this source configuration and supplies its ID.
+     * Study that owns this connection configuration and supplies its ID.
      */
     @MapsId
     @OneToOne(fetch = FetchType.LAZY, optional = false)
-    @JoinColumn(name = "study_id", foreignKey = @ForeignKey(name = "FK_study_source_study"))
+    @JoinColumn(name = "study_id", foreignKey = @ForeignKey(name = "FK_study_connections_study"))
     private Study study;
 
     /**
-     * Optional credentials specific to this source; removed when detached from it.
+     * Optional credentials specific to this connection; removed when detached from it.
      */
-    @OneToOne(mappedBy = "studySource", cascade = CascadeType.ALL, orphanRemoval = true)
+    @OneToOne(mappedBy = "studyConnections", cascade = CascadeType.ALL, orphanRemoval = true)
     private GitCredentials gitCredentials;
-
-    /**
-     * Configured source kind; NONE represents unconfigured settings before persistence.
-     */
-    @Enumerated(EnumType.STRING)
-    @Column(nullable = false, length = 16)
-    private Type type = Type.NONE;
 
     /**
      * HTTPS repository URL, without embedded credentials.
@@ -62,15 +53,15 @@ public class StudySource {
     private String localFolderPath;
 
     /**
-     * Use Git without credentials, overriding source, owner, and global credentials.
+     * Use Git without credentials, overriding connection, owner, and global credentials.
      */
     @Column(nullable = false)
     private boolean anonymous = false;
 
-    protected StudySource() {
+    protected StudyConnections() {
     }
 
-    public StudySource(Study study) {
+    public StudyConnections(Study study) {
         this.study = Objects.requireNonNull(study);
     }
 
@@ -87,17 +78,9 @@ public class StudySource {
     }
 
     public void setGitCredentials(GitCredentials credentials) {
-        if (credentials != null && credentials.getStudySource() != this)
-            throw new IllegalArgumentException("Credentials must belong to this source");
+        if (credentials != null && credentials.getStudyConnections() != this)
+            throw new IllegalArgumentException("Credentials must belong to this connection");
         this.gitCredentials = credentials;
-    }
-
-    public Type getType() {
-        return type;
-    }
-
-    public void setType(Type value) {
-        type = Objects.requireNonNull(value);
     }
 
     public String getGitUrl() {

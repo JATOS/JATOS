@@ -7,7 +7,7 @@ import general.common.Common;
 import general.common.StudyLogger;
 import http.common.Http.Context;
 import models.common.Study;
-import models.gui.StudySourceSyncProperties;
+import models.gui.StudyConnectionsImportExportProperties;
 import models.common.User;
 import org.junit.Before;
 import org.junit.Rule;
@@ -15,7 +15,7 @@ import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import play.libs.Json;
 import services.gui.importexport.*;
-import services.gui.importexport.StudySourceSyncIO;
+import services.gui.importexport.StudyImportExportFileOperations;
 import testutils.JatosTest;
 import utils.common.IOUtils;
 
@@ -28,11 +28,11 @@ import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
-public class StudySourceSyncIntegrationTest extends JatosTest {
+public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
 
     @Rule
     public TemporaryFolder temporary = new TemporaryFolder();
-    private StudySourceSync sync;
+    private StudyConnectionsImportExport importExport;
     private Path source;
     private Path assets;
     private long studyId;
@@ -40,7 +40,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
 
     @Before
     public void createSourceStudy() throws Exception {
-        sync = application.injector().instanceOf(StudySourceSync.class);
+        importExport = application.injector().instanceOf(StudyConnectionsImportExport.class);
         Context.current().args().put(SIGNEDIN_USER, admin);
         source = temporary.newFolder("source").toPath();
         uuid = UUID.randomUUID().toString();
@@ -53,23 +53,23 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
     }
 
     private void properties(String studyUuid, String title) throws Exception {
-        var data = Json.newObject().put("uuid", studyUuid).put("title", title).put("dirName", "sync-test");
+        var data = Json.newObject().put("uuid", studyUuid).put("title", title).put("dirName", "importExport-test");
         var envelope = Json.newObject().put("version", "3");
         envelope.set("data", data);
         Files.writeString(source.resolve("study.jas"), envelope.toString());
     }
 
-    private StudySourceSync.LocalFolderPreview preview() {
-        return jpaApi.withTransaction(em -> {return sync.previewImport(studyId);});
+    private StudyConnectionsImportExport.LocalFolderPreview preview() {
+        return jpaApi.withTransaction(em -> {return importExport.previewImportFromFolder(studyId);});
     }
 
     private play.libs.ws.WSResponse previewAs(User user) {
-        return api("/jatos/api/v1/studies/" + studyId + "/source/folder/import")
+        return api("/jatos/api/v1/studies/" + studyId + "/connections/folder/import")
                 .token(createApiToken(user)).get();
     }
 
-    private StudySourceSyncProperties selection(boolean properties, boolean assets) {
-        var selection = new StudySourceSyncProperties();
+    private StudyConnectionsImportExportProperties selection(boolean properties, boolean assets) {
+        var selection = new StudyConnectionsImportExportProperties();
         selection.setProperties(properties);
         selection.setAssets(assets);
         return selection;
@@ -79,14 +79,28 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
         for (Path root : List.of(IOUtils.tmpDir(), Path.of(Common.getStudyAssetsRootPath()))) {
             try (var paths = Files.list(root)) {
                 assertFalse(paths.anyMatch(p -> p.getFileName().toString().startsWith("study-source-")
-                        || p.getFileName().toString().startsWith(".study-sync-")));
+                        || p.getFileName().toString().startsWith(".study-import-export-")));
             }
         }
     }
 
     @Test
+    public void folderImportPreservesConcurrentGitConnection() throws Exception {
+        jpaApi.withTransaction(em -> {
+            var connection = em.find(Study.class, studyId).getStudyConnections();
+            connection.setGitUrl("https://example.org/study.git");
+        });
+        var result = importExport.importFromFolder(studyId, selection(false, true));
+        assertTrue(result.assetsUpdated());
+        jpaApi.withTransaction(em -> {
+            assertEquals("https://example.org/study.git",
+                    em.find(Study.class, studyId).getStudyConnections().getGitUrl());
+        });
+    }
+
+    @Test
     public void memberCanSyncBothWithoutChangingOwnershipOrSource() throws Exception {
-        User member = createUser("sync-member");
+        User member = createUser("importExport-member");
         jpaApi.withTransaction(em -> {
             em.find(Study.class, studyId).addUser(em.find(User.class, member.getUsername()));
         });
@@ -94,7 +108,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
         Files.delete(source.resolve("assets/old.txt"));
         Files.writeString(source.resolve("assets/new.txt"), "new");
         Context.current().args().put(SIGNEDIN_USER, member);
-        var result = sync.importFromFolder(studyId, selection(true, true));
+        var result = importExport.importFromFolder(studyId, selection(true, true));
         assertTrue(result.propertiesUpdated());
         assertTrue(result.assetsUpdated());
         String log = Files.readString(Path.of(Common.getStudyLogsPath(), uuid + ".log"), java.nio.charset.StandardCharsets.ISO_8859_1);
@@ -106,9 +120,9 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
             assertEquals("Updated", study.getTitle());
             assertEquals(admin.getUsername(), study.getOwner().getUsername());
             assertTrue(study.getUserList().stream().anyMatch(u -> u.getUsername().equals(member.getUsername())));
-            assertEquals(source.toString(), study.getStudySource().getLocalFolderPath());
+            assertEquals(source.toString(), study.getStudyConnections().getLocalFolderPath());
         });
-        assertEquals(403, api("/jatos/api/v1/studies/" + studyId + "/source")
+        assertEquals(403, api("/jatos/api/v1/studies/" + studyId + "/connections")
                 .token(createApiToken(member)).get().getStatus());
         assertNoStaging();
     }
@@ -119,11 +133,11 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
         properties(uuid, "Properties only");
         var preview = preview();
         assertFalse(preview.assetsAvailable());
-        assertThrows(BadRequestException.class, () -> sync.importFromFolder(studyId, selection(true, true)));
-        sync.importFromFolder(studyId, selection(true, false));
+        assertThrows(BadRequestException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
+        importExport.importFromFolder(studyId, selection(true, false));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
         jpaApi.withTransaction(em -> {
-            var state = em.find(Study.class, studyId).getStudySource();
+            var state = em.find(Study.class, studyId).getStudyConnections();
         });
         assertNoStaging();
     }
@@ -133,7 +147,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
         Files.delete(source.resolve("study.jas"));
         Files.delete(source.resolve("assets/old.txt"));
         assertFalse(preview().propertiesAvailable());
-        sync.importFromFolder(studyId, selection(false, true));
+        importExport.importFromFolder(studyId, selection(false, true));
         try (var paths = Files.list(assets)) {assertEquals(0, paths.count());}
         jpaApi.withTransaction(em -> {
             Study study = em.find(Study.class, studyId);
@@ -147,10 +161,10 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
         preview();
         properties(UUID.randomUUID().toString(), "Wrong study");
         assertThrows(BadRequestException.class, this::preview);
-        assertThrows(BadRequestException.class, () -> sync.importFromFolder(studyId, selection(false, true)));
+        assertThrows(BadRequestException.class, () -> importExport.importFromFolder(studyId, selection(false, true)));
         properties(uuid, "Changed since preview");
         Files.writeString(source.resolve("assets/old.txt"), "changed after preview");
-        sync.importFromFolder(studyId, selection(false, true));
+        importExport.importFromFolder(studyId, selection(false, true));
         assertEquals("changed after preview", Files.readString(assets.resolve("old.txt")));
         assertNoStaging();
     }
@@ -159,11 +173,11 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
     public void rejectsSelectedContentThatDisappearsAfterPreview() throws Exception {
         preview();
         Files.delete(source.resolve("study.jas"));
-        assertThrows(BadRequestException.class, () -> sync.importFromFolder(studyId, selection(true, false)));
+        assertThrows(BadRequestException.class, () -> importExport.importFromFolder(studyId, selection(true, false)));
         properties(uuid, "Properties restored");
         preview();
         IOUtils.deleteRecursively(source.resolve("assets"));
-        assertThrows(BadRequestException.class, () -> sync.importFromFolder(studyId, selection(false, true)));
+        assertThrows(BadRequestException.class, () -> importExport.importFromFolder(studyId, selection(false, true)));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
         assertNoStaging();
     }
@@ -171,19 +185,19 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void refusesNonmembersLockedStudiesAndDisabledFolderSources() throws Exception {
-        User outsider = createUser("sync-outsider");
+        User outsider = createUser("importExport-outsider");
         Context.current().args().put(SIGNEDIN_USER, outsider);
         assertEquals(403, previewAs(outsider).getStatus());
-        assertThrows(ForbiddenException.class, () -> sync.importFromFolder(studyId, selection(true, true)));
+        assertThrows(ForbiddenException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
         Context.current().args().put(SIGNEDIN_USER, admin);
         jpaApi.withTransaction(em -> {em.find(Study.class, studyId).setLocked(true);});
         assertEquals(403, previewAs(admin).getStatus());
-        assertThrows(ForbiddenException.class, () -> sync.importFromFolder(studyId, selection(true, true)));
+        assertThrows(ForbiddenException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
         jpaApi.withTransaction(em -> {em.find(Study.class, studyId).setLocked(false);});
         try (var common = mockStatic(Common.class, CALLS_REAL_METHODS)) {
             common.when(Common::isServer).thenReturn(true);
-            common.when(Common::getStudySourcesLocalFolderAllowedRoots).thenReturn(List.of());
-            assertThrows(BadRequestException.class, () -> sync.importFromFolder(studyId, selection(true, true)));
+            common.when(Common::getStudyConnectionsLocalFolderAllowedRoots).thenReturn(List.of());
+            assertThrows(BadRequestException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
         }
         assertNoStaging();
     }
@@ -192,7 +206,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
     public void rollbackRestoresOldAssetsAndPropertiesAfterReplacementFailure() throws Exception {
         properties(uuid, "Must roll back");
         Files.writeString(source.resolve("assets/new.txt"), "new");
-        StudySourceSyncIO failingIO = new StudySourceSyncIO(jpaApi, application.injector().instanceOf(IOUtils.class)) {
+        StudyImportExportFileOperations failingIO = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)) {
             @Override
             public void replaceAssets(Path path, String name) throws java.io.IOException {
                 super.replaceAssets(path, name);
@@ -200,14 +214,14 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
             }
         };
         var injector = application.injector();
-        var failing = new StudySourceSync(jpaApi, injector.instanceOf(daos.common.StudyDao.class),
+        var failing = new StudyConnectionsImportExport(jpaApi, injector.instanceOf(daos.common.StudyDao.class),
                 injector.instanceOf(daos.common.UserDao.class), injector.instanceOf(AuthorizationService.class),
                 failingIO, injector.instanceOf(StudyLogger.class),
                 new LocalFolderStudyImportExport(injector.instanceOf(LocalFolderStudySourceIO.class),
                         injector.instanceOf(StudyImportService.class),
-                        injector.instanceOf(services.gui.importexport.StudySourceService.class), jpaApi,
+                        injector.instanceOf(services.gui.importexport.StudyConnectionsService.class), jpaApi,
                         injector.instanceOf(json.common.DomainJsonMapper.class), injector.instanceOf(IOUtils.class), failingIO),
-                injector.instanceOf(services.gui.importexport.GitStudyImportExport.class));
+                injector.instanceOf(services.gui.importexport.GitStudyPullPush.class));
         assertThrows(exceptions.common.JatosException.class, () -> failing.importFromFolder(studyId, selection(true, true)));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
         assertFalse(Files.exists(assets.resolve("new.txt")));
@@ -216,7 +230,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
             assertEquals("Original", study.getTitle());
         });
         // Failure releases both the local claim and native lock.
-        sync.importFromFolder(studyId, selection(true, true));
+        importExport.importFromFolder(studyId, selection(true, true));
         assertNoStaging();
     }
 
@@ -224,7 +238,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
     public void commitFailureRestoresAssetsAndMetadata() throws Exception {
         properties(uuid, "Must not commit");
         Files.writeString(source.resolve("assets/new.txt"), "new");
-        StudySourceSyncIO failingIO = new StudySourceSyncIO(jpaApi, application.injector().instanceOf(IOUtils.class)) {
+        StudyImportExportFileOperations failingIO = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)) {
             @Override
             public void replaceAssets(Path path, String name) throws java.io.IOException {
                 super.replaceAssets(path, name);
@@ -242,14 +256,14 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
             }
         };
         var injector = application.injector();
-        var failing = new StudySourceSync(jpaApi, injector.instanceOf(daos.common.StudyDao.class),
+        var failing = new StudyConnectionsImportExport(jpaApi, injector.instanceOf(daos.common.StudyDao.class),
                 injector.instanceOf(daos.common.UserDao.class), injector.instanceOf(AuthorizationService.class),
                 failingIO, injector.instanceOf(StudyLogger.class),
                 new LocalFolderStudyImportExport(injector.instanceOf(LocalFolderStudySourceIO.class),
                         injector.instanceOf(StudyImportService.class),
-                        injector.instanceOf(services.gui.importexport.StudySourceService.class), jpaApi,
+                        injector.instanceOf(services.gui.importexport.StudyConnectionsService.class), jpaApi,
                         injector.instanceOf(json.common.DomainJsonMapper.class), injector.instanceOf(IOUtils.class), failingIO),
-                injector.instanceOf(services.gui.importexport.GitStudyImportExport.class));
+                injector.instanceOf(services.gui.importexport.GitStudyPullPush.class));
         assertThrows(RuntimeException.class, () -> failing.importFromFolder(studyId, selection(true, true)));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
         assertFalse(Files.exists(assets.resolve("new.txt")));
@@ -270,12 +284,12 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
         jpaApi.withTransaction(em -> {
             em.find(Study.class, studyId).getUserList().removeIf(u -> u.getUsername().equals(member.getUsername()));
         });
-        assertThrows(ForbiddenException.class, () -> sync.importFromFolder(studyId, selection(true, true)));
+        assertThrows(ForbiddenException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
         Context.current().args().put(SIGNEDIN_USER, admin);
         jpaApi.withTransaction(em -> {
-            em.find(Study.class, studyId).getStudySource().setType(models.common.StudySource.Type.NONE);
+            em.find(Study.class, studyId).getStudyConnections().setLocalFolderPath(null);
         });
-        assertThrows(BadRequestException.class, () -> sync.importFromFolder(studyId, selection(true, true)));
+        assertThrows(BadRequestException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
         assertNoStaging();
     }
@@ -284,10 +298,11 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
     public void sessionSyncRequiresCsrfAndReturnsSuccessFlash() throws Exception {
         var body = Json.newObject().put("assets", true);
         String csrf = application.injector().instanceOf(play.filters.csrf.CSRF.TokenProvider.class).generateToken();
-        var request = play.test.Helpers.fakeRequest("POST", "/jatos/api/v1/studies/" + studyId + "/source/folder/import")
+        var request = play.test.Helpers.fakeRequest("POST", "/jatos/api/v1/studies/" + studyId + "/connections/folder/import")
                 .header("Cookie", "PLAY_SESSION=test-session")
                 .cookie(play.mvc.Http.Cookie.builder("PLAY_SESSION", "test-session").build())
                 .session("username", admin.getUsername())
+                .session("sessionVersion", String.valueOf(admin.getSessionVersion()))
                 .session("signinTime", String.valueOf(System.currentTimeMillis()))
                 .session("lastActivityTime", String.valueOf(System.currentTimeMillis()))
                 .session("csrfToken", csrf).bodyJson(body);
@@ -295,7 +310,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
         var response = play.test.Helpers.route(application, request.header("Csrf-Token", csrf));
         assertEquals(play.test.Helpers.contentAsString(response), 200, response.status());
         assertTrue(response.flash().get("success").orElseThrow().contains("Imported assets"));
-        var invalid = api("/jatos/api/v1/studies/" + studyId + "/source/folder/import")
+        var invalid = api("/jatos/api/v1/studies/" + studyId + "/connections/folder/import")
                 .post(Json.newObject());
         assertEquals(400, invalid.getStatus());
         assertNoStaging();
@@ -303,10 +318,10 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
 
     @Test
     public void concurrentSyncIsRejectedWithoutTouchingAssets() throws Exception {
-        try (var ignored = new StudySourceSyncIO(jpaApi, application.injector().instanceOf(IOUtils.class)).lock(studyId)) {
-            assertEquals(409, assertThrows(ConflictException.class, () -> sync.importFromFolder(studyId, selection(false, true))).getHttpStatus());
+        try (var ignored = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)).lock(studyId)) {
+            assertEquals(409, assertThrows(ConflictException.class, () -> importExport.importFromFolder(studyId, selection(false, true))).getHttpStatus());
         }
-        sync.importFromFolder(studyId, selection(false, true));
+        importExport.importFromFolder(studyId, selection(false, true));
         assertNoStaging();
     }
 
@@ -318,7 +333,7 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
                 "{\"assets\":null}",
                 "{\"assets\":true,\"unknown\":true}",
                 "{\"properties\":false,\"assets\":false}")) {
-            var response = api("/jatos/api/v1/studies/" + studyId + "/source/folder/import").post(Json.parse(body));
+            var response = api("/jatos/api/v1/studies/" + studyId + "/connections/folder/import").post(Json.parse(body));
             assertEquals(response.getBody(), 400, response.getStatus());
         }
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
@@ -327,10 +342,10 @@ public class StudySourceSyncIntegrationTest extends JatosTest {
 
     @Test
     public void apiSupportsUuidPreviewAndSelectedScope() throws Exception {
-        var response = api("/jatos/api/v1/studies/" + uuid + "/source/folder/import").get();
+        var response = api("/jatos/api/v1/studies/" + uuid + "/connections/folder/import").get();
         assertEquals(response.getBody(), 200, response.getStatus());
         var body = Json.newObject().put("assets", true);
-        var applied = api("/jatos/api/v1/studies/" + studyId + "/source/folder/import").post(body);
+        var applied = api("/jatos/api/v1/studies/" + studyId + "/connections/folder/import").post(body);
         assertEquals(applied.getBody(), 200, applied.getStatus());
         assertTrue(applied.asJson().path("data").path("assetsUpdated").asBoolean());
         assertFalse(applied.asJson().path("data").path("propertiesUpdated").asBoolean());

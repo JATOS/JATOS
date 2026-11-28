@@ -7,10 +7,10 @@ import play.data.validation.ValidationError;
 import java.util.List;
 
 /**
- * Selected overwrite scope for synchronization.
+ * Selected overwrite scope for import/export.
  */
 @Constraints.Validate
-public class StudySourceSyncProperties implements Validatable<List<ValidationError>> {
+public class StudyConnectionsImportExportProperties implements Validatable<List<ValidationError>> {
 
     /**
      * Replace study and component properties.

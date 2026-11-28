@@ -4,7 +4,7 @@ import exceptions.common.BadRequestException;
 import exceptions.common.FieldValidationException;
 import general.common.Common;
 import models.common.User;
-import models.gui.StudySourceProperties;
+import models.gui.StudyConnectionsProperties;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.Transport;
@@ -14,7 +14,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import utils.common.GitCredentialEncryption;
+import utils.common.GitCredentialsEncryption;
 
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,13 +24,14 @@ import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
 
-public class GitStudySourceIOTest {
+public class GitStudyRepositoryIOTest {
+
     @Rule
     public TemporaryFolder temporary = new TemporaryFolder();
     private Git git;
     private Path repository;
     private Path tmp;
-    private GitStudySourceIO io;
+    private GitStudyRepositoryIO io;
     private final String url = "https://example.org/repo.git";
 
     @Before
@@ -43,7 +44,7 @@ public class GitStudySourceIOTest {
         Files.writeString(repository.resolve("study.jas"), "properties");
         Files.writeString(repository.resolve("README"), "ignored");
         commit();
-        io = new GitStudySourceIO() {
+        io = new GitStudyRepositoryIO() {
             @Override
             protected Transport openTransport(Repository local, String url) throws IOException {
                 try {return Transport.open(local, new URIish(repository.toUri().toString()));} catch (
@@ -65,19 +66,19 @@ public class GitStudySourceIOTest {
     }
 
     private GitCredentialsResolver.ResolvedCredentials anonymous() {
-        var props = new StudySourceProperties();
+        var props = new StudyConnectionsProperties();
         props.setGitUrl(url);
         props.setAnonymous(true);
-        return new GitCredentialsResolver(mock(GitCredentialEncryption.class)).forStudyCreation(props, new User("user", "User", "u@example.org"));
+        return new GitCredentialsResolver(mock(GitCredentialsEncryption.class)).forStudyCreation(props, new User("user", "User", "u@example.org"));
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private org.mockito.MockedStatic<Common> configuration() {
         var common = mockStatic(Common.class);
         common.when(Common::getTmpPath).thenReturn(tmp.toString());
-        common.when(Common::getStudySourcesGitTimeout).thenReturn(java.time.Duration.ofSeconds(30));
-        common.when(Common::getStudySourcesGitIdentityName).thenReturn("JATOS");
-        common.when(Common::getStudySourcesGitIdentityEmail).thenReturn("noreply@jatos.org");
+        common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(30));
+        common.when(Common::getStudyConnectionsGitIdentityName).thenReturn("JATOS");
+        common.when(Common::getStudyConnectionsGitIdentityEmail).thenReturn("noreply@jatos.org");
         return common;
     }
 
@@ -89,8 +90,8 @@ public class GitStudySourceIOTest {
     @Test
     public void usesConfiguredIdentityAndOptionalUserDetails() throws Exception {
         try (var common = configuration(); var access = anonymous()) {
-            common.when(Common::getStudySourcesGitIdentityName).thenReturn("Configured");
-            common.when(Common::getStudySourcesGitIdentityEmail).thenReturn("configured@example.org");
+            common.when(Common::getStudyConnectionsGitIdentityName).thenReturn("Configured");
+            common.when(Common::getStudyConnectionsGitIdentityEmail).thenReturn("configured@example.org");
             User[] users = {new User("user", "User", "u@example.org"),
                     new User("user", "User", "u@example.org"),
                     new User("user", " ", "u@example.org"),
@@ -99,7 +100,7 @@ public class GitStudySourceIOTest {
             String[] emails = {"configured@example.org", "u@example.org", "u@example.org",
                     "configured@example.org", "configured@example.org"};
             for (int i = 0; i < users.length; i++) {
-                common.when(Common::isStudySourcesGitIdentityUseUserDetails).thenReturn(i != 0);
+                common.when(Common::isStudyConnectionsGitIdentityUseUserDetails).thenReturn(i != 0);
                 try (var destination = io.preparePush(url, "main", access)) {
                     Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
                     Files.writeString(staged.resolve("study.jas"), "properties " + i);
@@ -189,7 +190,7 @@ public class GitStudySourceIOTest {
     @Test
     public void pushAuthenticationFailureIsSanitizedAndTemporaryFilesAreRemoved() throws Exception {
         try (var ignored = configuration(); var access = anonymous()) {
-            var failing = new GitStudySourceIO() {
+            var failing = new GitStudyRepositoryIO() {
                 @Override
                 protected Transport openTransport(Repository local, String value) throws IOException {
                     throw new org.eclipse.jgit.errors.TransportException("secret-marker authentication failed");
@@ -263,7 +264,7 @@ public class GitStudySourceIOTest {
     public void transportFailuresAndTimeoutsCleanUpWithoutExposingServerDetails() throws Exception {
         try (var ignored = configuration(); var access = anonymous()) {
             for (boolean timeout : new boolean[]{false, true}) {
-                var failing = new GitStudySourceIO() {
+                var failing = new GitStudyRepositoryIO() {
                     @Override
                     protected Transport openTransport(Repository local, String value) throws IOException {
                         throw new org.eclipse.jgit.errors.TransportException("remote-secret-marker",

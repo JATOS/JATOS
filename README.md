@@ -163,3 +163,25 @@ Existing MD5 hashes are upgraded after successful password authentication; users
 Password changes revoke sessions, while hash upgrades do not. The existing `User.passwordHash` column is reused.
 Accounts that never authenticate retain their legacy hashes until a password reset.
 Upgrade all nodes together: older JATOS versions cannot verify Argon2id hashes, including after rollback.
+
+
+### Study connections
+
+A study can have both a Git repository and a local-folder connection. Configure them
+under **More → Study Connections**. Saving or disconnecting one connection preserves
+the other; disconnecting Git removes only the study-specific Git credentials.
+
+The **Export** menu offers a study archive (.jzip), export to a local folder, and Git
+push. The **Import** menu offers local-folder import and Git pull. Missing outgoing
+connections can be configured directly from Export; saving then opens the transfer
+preview, where a separate confirmation starts the operation. Unavailable actions
+remain visible but disabled. Local folders are on the JATOS host and remain subject
+to the configured allowed roots.
+
+The API uses `/studies/{id}/connections` and the study-creation `connection` payload.
+The schema uses `StudyConnections` and `GitCredentials.study_connections_id`. PUT with `type: GIT` or `type: LOCAL_FOLDER` updates only that connection;
+`disconnect: true` removes only the selected connection. The request-only `type` is
+not stored or returned. Read `gitUrl` and `localFolderPath` to determine which
+connections are configured. Evolution 27 defines the renamed connection schema.
+
+Connection configuration uses `jatos.studyConnections` only.

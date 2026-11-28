@@ -154,14 +154,14 @@ public class Common {
     private static String openAiUrlBasePath;
     private static int openAiCallLimit;
     private static Duration openAiTimeout;
-    private static List<String> studySourcesLocalFolderAllowedRoots;
-    private static Duration studySourcesGitTimeout;
-    private static String studySourcesGitCredentialOrigin;
-    private static String studySourcesGitCredentialUsername;
-    private static String studySourcesGitCredentialSecret;
-    private static String studySourcesGitIdentityName;
-    private static String studySourcesGitIdentityEmail;
-    private static boolean studySourcesGitIdentityUseUserDetails;
+    private static List<String> studyConnectionsLocalFolderAllowedRoots;
+    private static Duration studyConnectionsGitTimeout;
+    private static String studyConnectionsGitCredentialsOrigin;
+    private static String studyConnectionsGitCredentialsUsername;
+    private static String studyConnectionsGitCredentialsSecret;
+    private static String studyConnectionsGitIdentityName;
+    private static String studyConnectionsGitIdentityEmail;
+    private static boolean studyConnectionsGitIdentityUseUserDetails;
 
     /**
      * List of regular expressions and their description as Pairs that define password restrictions (the regexes are
@@ -319,14 +319,14 @@ public class Common {
         openAiUrlBasePath = config.getString("jatos.openai.urlBasePath");
         openAiCallLimit = config.getInt("jatos.openai.callLimit");
         openAiTimeout = getDurationWithDefaultUnit(config, "jatos.openai.timeout", ChronoUnit.SECONDS);
-        studySourcesLocalFolderAllowedRoots = getStringList(config, "jatos.studySources.localFolder.allowedRoots");
-        studySourcesGitTimeout = getDurationWithDefaultUnit(config, "jatos.studySources.git.timeout", ChronoUnit.SECONDS);
-        studySourcesGitCredentialOrigin = config.getString("jatos.studySources.git.credentials.origin");
-        studySourcesGitCredentialUsername = config.getString("jatos.studySources.git.credentials.username");
-        studySourcesGitCredentialSecret = config.getString("jatos.studySources.git.credentials.secret");
-        studySourcesGitIdentityName = config.getString("jatos.studySources.git.identity.name");
-        studySourcesGitIdentityEmail = config.getString("jatos.studySources.git.identity.email");
-        studySourcesGitIdentityUseUserDetails = config.getBoolean("jatos.studySources.git.identity.useUserDetails");
+        studyConnectionsLocalFolderAllowedRoots = getStringList(config, "jatos.studyConnections.localFolder.allowedRoots");
+        studyConnectionsGitTimeout = getDurationWithDefaultUnit(config, "jatos.studyConnections.git.timeout", ChronoUnit.SECONDS);
+        studyConnectionsGitCredentialsOrigin = config.getString("jatos.studyConnections.git.credentials.origin");
+        studyConnectionsGitCredentialsUsername = config.getString("jatos.studyConnections.git.credentials.username");
+        studyConnectionsGitCredentialsSecret = config.getString("jatos.studyConnections.git.credentials.secret");
+        studyConnectionsGitIdentityName = config.getString("jatos.studyConnections.git.identity.name");
+        studyConnectionsGitIdentityEmail = config.getString("jatos.studyConnections.git.identity.email");
+        studyConnectionsGitIdentityUseUserDetails = config.getBoolean("jatos.studyConnections.git.identity.useUserDetails");
     }
 
     /**
@@ -1312,58 +1312,58 @@ public class Common {
     }
 
     /**
-     * Get the list of allowed root folders for study sources.
+     * Get the list of allowed root folders for study connections.
      */
-    public static List<String> getStudySourcesLocalFolderAllowedRoots() {
-        return studySourcesLocalFolderAllowedRoots;
+    public static List<String> getStudyConnectionsLocalFolderAllowedRoots() {
+        return studyConnectionsLocalFolderAllowedRoots;
     }
 
     /**
      * The git network timeout
      */
-    public static Duration getStudySourcesGitTimeout() {
-        return studySourcesGitTimeout;
+    public static Duration getStudyConnectionsGitTimeout() {
+        return studyConnectionsGitTimeout;
     }
 
     /**
      * The Git origin contains only scheme, host and optional port, never a repository path.
      */
-    public static String getStudySourcesGitCredentialOrigin() {
-        return studySourcesGitCredentialOrigin;
+    public static String getStudyConnectionsGitCredentialsOrigin() {
+        return studyConnectionsGitCredentialsOrigin;
     }
 
     /**
      * The Git username
      */
-    public static String getStudySourcesGitCredentialUsername() {
-        return studySourcesGitCredentialUsername;
+    public static String getStudyConnectionsGitCredentialsUsername() {
+        return studyConnectionsGitCredentialsUsername;
     }
 
     /**
      * The Git password or token
      */
-    public static String getStudySourcesGitCredentialSecret() {
-        return studySourcesGitCredentialSecret;
+    public static String getStudyConnectionsGitCredentialsSecret() {
+        return studyConnectionsGitCredentialsSecret;
     }
 
     /**
      * Author and committer identity for study pushes.
      */
-    public static String getStudySourcesGitIdentityName() {
-        return studySourcesGitIdentityName;
+    public static String getStudyConnectionsGitIdentityName() {
+        return studyConnectionsGitIdentityName;
     }
 
     /**
      * Author and committer's email for study pushes.
      */
-    public static String getStudySourcesGitIdentityEmail() {
-        return studySourcesGitIdentityEmail;
+    public static String getStudyConnectionsGitIdentityEmail() {
+        return studyConnectionsGitIdentityEmail;
     }
 
     /**
      * Use name/email of the signed-in user for git pushes; missing fields use the default identity.
      */
-    public static boolean isStudySourcesGitIdentityUseUserDetails() {
-        return studySourcesGitIdentityUseUserDetails;
+    public static boolean isStudyConnectionsGitIdentityUseUserDetails() {
+        return studyConnectionsGitIdentityUseUserDetails;
     }
 }

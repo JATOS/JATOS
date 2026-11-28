@@ -9,18 +9,18 @@ import java.util.Base64;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.mockStatic;
 
-public class GitCredentialEncryptionTest {
+public class GitCredentialsEncryptionTest {
 
-    private GitCredentialEncryption encryption(String secret) {
+    private GitCredentialsEncryption encryption(String secret) {
         try (MockedStatic<Common> common = mockStatic(Common.class)) {
             common.when(Common::getApplicationSecret).thenReturn(secret);
-            return new GitCredentialEncryption();
+            return new GitCredentialsEncryption();
         }
     }
 
     @Test
     public void roundTripsUsesFreshNoncesAndBindsContext() {
-        GitCredentialEncryption crypto = encryption("stable-random-application-secret-for-testing");
+        GitCredentialsEncryption crypto = encryption("stable-random-application-secret-for-testing");
         String secret = "token-with-unicode-ü-and-spaces ";
         String first = crypto.encrypt(secret, "owner/origin/user");
         String second = crypto.encrypt(secret, "owner/origin/user");
@@ -35,7 +35,7 @@ public class GitCredentialEncryptionTest {
 
     @Test
     public void rejectsTamperingMalformedDataAndUnknownVersionsWithoutEchoingInput() {
-        GitCredentialEncryption crypto = encryption("stable-random-application-secret-for-testing");
+        GitCredentialsEncryption crypto = encryption("stable-random-application-secret-for-testing");
         String original = crypto.encrypt("private-token", "context");
         String[] parts = original.split(":");
         byte[] bytes = Base64.getDecoder().decode(parts[2]);

@@ -11,7 +11,7 @@ import java.util.List;
 
 import static org.junit.Assert.*;
 
-public class StudySourcePersistenceTest extends JatosTest {
+public class StudyConnectionsPersistenceTest extends JatosTest {
 
     @Test public void callbacksFollowJoinedAndIndependentTransactionOutcomes() {
         var api = jpaApi;
@@ -38,9 +38,8 @@ public class StudySourcePersistenceTest extends JatosTest {
             Study study = new Study();
             study.setTitle("Source test");
             study.setOwner(em.find(User.class, admin.getUsername()));
-            StudySource source = new StudySource(study);
-            study.setStudySource(source);
-            source.setType(StudySource.Type.GIT);
+            StudyConnections source = new StudyConnections(study);
+            study.setStudyConnections(source);
             source.setGitUrl("https://example.org/repo.git");
 
             GitCredentials credentials = new GitCredentials(source);
@@ -50,23 +49,23 @@ public class StudySourcePersistenceTest extends JatosTest {
             source.setGitCredentials(credentials);
             em.persist(study);
             em.flush();
-            assertFalse(Json.toJson(study).has("studySource"));
+            assertFalse(Json.toJson(study).has("studyConnections"));
             assertFalse(Json.toJson(credentials).has("encryptedSecret"));
             return study.getId();
         });
         jpaApi.withTransaction(em -> {
-            StudySource source = em.find(Study.class, id).getStudySource();
+            StudyConnections source = em.find(Study.class, id).getStudyConnections();
             assertEquals("git-user", source.getGitCredentials().getUsername());
             assertEquals("https://example.org:8443", source.getGitCredentials().getOrigin());
-            source.getStudy().setStudySource(null);
+            source.getStudy().setStudyConnections(null);
         });
         jpaApi.withTransaction(em -> {
-            assertNull(em.find(StudySource.class, id));
-            assertNull(em.find(Study.class, id).getStudySource());
+            assertNull(em.find(StudyConnections.class, id));
+            assertNull(em.find(Study.class, id).getStudyConnections());
             assertEquals(Long.valueOf(0), em.createQuery("select count(c) from GitCredentials c", Long.class).getSingleResult());
             em.remove(em.find(Study.class, id));
         });
-        jpaApi.withTransaction(em -> { assertNull(em.find(StudySource.class, id)); });
+        jpaApi.withTransaction(em -> { assertNull(em.find(StudyConnections.class, id)); });
     }
 
     @Test public void userCredentialsRoundTripAndRemove() {

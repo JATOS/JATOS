@@ -39,7 +39,7 @@
                                     <button class="btn btn-study btn-sm text-nowrap d-none" id="changeMemberUsersAddAll" type="button" data-bs-tooltip="Give all users access to this study">
                                         Add All
                                     </button>
-                                    <button class="btn btn-study btn-sm text-nowrap d-none" id="changeMemberUsersRemoveAll" type="button" data-bs-tooltip="Remove access rights to this study from all users except the owner">
+                                    <button class="btn btn-outline-danger btn-sm text-nowrap d-none" id="changeMemberUsersRemoveAll" type="button" data-bs-tooltip="Remove access rights to this study from all users except the owner">
                                         Remove All
                                     </button>
                                 </div>
@@ -125,8 +125,8 @@
                         }
                         if (data.isOwner) return '<span class="text-muted">Transfer ownership before leaving</span>';
                         const transfer = data.isMember
-                            ? '<button type="button" class="btn btn-study transfer-study-owner ms-1">Make owner</button>' : '';
-                        return `<div class="text-nowrap"><button type="button" class="btn btn-study change-member-users-toggle">${data.isMember ? 'Remove' : 'Add'}</button>${transfer}</div>`;
+                            ? '<button type="button" class="btn btn-study transfer-study-owner me-1">Make owner</button>' : '';
+                        return `<div class="text-nowrap">${transfer}<button type="button" class="btn ${data.isMember ? 'btn-outline-danger' : 'btn-study'} change-member-users-toggle">${data.isMember ? 'Remove' : 'Add'}</button></div>`;
                     }
                 }
             ],

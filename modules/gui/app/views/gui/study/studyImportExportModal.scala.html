@@ -1,35 +1,35 @@
 @import play.api.mvc.RequestHeader
 @(implicit request: RequestHeader)
 
-@* Study sync Modal *@
-<div class="modal fade" id="studySyncModal" tabindex="-1" data-bs-config='{"backdrop":"true", "focus":true, "keyboard":false}'>
+@* Study import/export modal for Git and local folder connections *@
+<div class="modal fade" id="studyImportExportModal" tabindex="-1" data-bs-config='{"backdrop":"true", "focus":true, "keyboard":false}'>
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header align-items-start">
-                <h5 class="modal-title text-truncate flex-grow-1">Synchronize study</h5>
+                <h5 class="modal-title text-truncate flex-grow-1">Import/export study</h5>
                 <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <form id="studySyncForm" class="form-study">
-                    <p id="studySyncExplanation"></p>
+                <form id="studyImportExportForm" class="form-study">
+                    <p id="studyImportExportExplanation"></p>
                     <div class="row mb-3">
-                        <label class="col-4 col-form-label" for="studySyncProperties" data-bs-tooltip="Replace properties in the destination. Import adds or updates included components and inactivates omitted components. Export writes the study properties and components to the .jas file.">Properties</label>
+                        <label class="col-4 col-form-label" for="studyImportExportProperties" data-bs-tooltip="Replace properties in the destination. Import adds or updates included components and inactivates omitted components. Export writes the study properties and components to the .jas file.">Properties</label>
                         <div class="col-8 pt-2"><label class="switch no-info-icon">
-                            <input class="form-check-input checkbox-study" id="studySyncProperties" name="properties" type="checkbox">
+                            <input class="form-check-input checkbox-study" id="studyImportExportProperties" name="properties" type="checkbox">
                             <span class="slider slider-study round"></span>
-                        </label><div id="studySyncPropertiesAbsent" class="form-text d-none">No .jas file; existing properties are kept.</div></div>
+                        </label><div id="studyImportExportPropertiesAbsent" class="form-text d-none">No .jas file; existing properties are kept.</div></div>
                     </div>
                     <div class="row mb-3">
-                        <label class="col-4 col-form-label" for="studySyncAssets" data-bs-tooltip="Should the study assets directory be overwritten? This directory contains the study's files like HTML, CSS, and JavaScript files and images. Selected assets are replaced completely, never merged. An empty assets/ directory removes all existing assets.">Assets</label>
+                        <label class="col-4 col-form-label" for="studyImportExportAssets" data-bs-tooltip="Should the study assets directory be overwritten? This directory contains the study's files like HTML, CSS, and JavaScript files and images. Selected assets are replaced completely, never merged. An empty assets/ directory removes all existing assets.">Assets</label>
                         <div class="col-8 pt-2"><label class="switch no-info-icon">
-                            <input class="form-check-input checkbox-study" id="studySyncAssets" name="assets" type="checkbox">
+                            <input class="form-check-input checkbox-study" id="studyImportExportAssets" name="assets" type="checkbox">
                             <span class="slider slider-study round"></span>
-                        </label><div id="studySyncAssetsAbsent" class="form-text d-none">No assets/ directory; existing assets are kept.</div></div>
+                        </label><div id="studyImportExportAssetsAbsent" class="form-text d-none">No assets/ directory; existing assets are kept.</div></div>
                     </div>
                 </form>
             </div>
             <div class="modal-footer">
-                <button class="btn btn-study" id="studySyncConfirm" type="submit" disabled>Overwrite</button>
+                <button class="btn btn-study" id="studyImportExportConfirm" type="submit" disabled>Overwrite</button>
             </div>
         </div>
     </div>
@@ -42,64 +42,62 @@
     import * as FormValidation from "@routes.Assets.versioned("lib/jatos-gui/javascripts/formValidation.js")";
     import * as CopyToClipboard from "@routes.Assets.versioned("lib/jatos-gui/javascripts/copyToClipboard.js")";
 
-    const alerts = new Alerts.Named("study-sync");
+    const alerts = new Alerts.Named("study-import-export");
     let operation;
     let previewData;
-    const form = $("#studySyncForm");
-    const confirm = $("#studySyncConfirm");
+    const form = $("#studyImportExportForm");
+    const confirm = $("#studyImportExportConfirm");
 
     const operations = Object.freeze({
         gitPull: {
-            syncUrl: window.routes.Api.studyGitPull,
+            operationUrl: window.routes.Api.studyGitPull,
             git: true, exportOrPush: false,
             title: "Pull from Git", button: "Pull",
-            explanation: "Select what to replace in JATOS. Pull fetches the configured branch or tag again; it may have changed since this preview."
+            explanation: "Select what to replace in JATOS."
         },
         gitPush: {
-            syncUrl: window.routes.Api.studyGitPush,
+            operationUrl: window.routes.Api.studyGitPush,
             git: true, exportOrPush: true,
             title: "Push to Git", button: "Push",
-            explanation: "Select what to replace in the Git branch. Unrelated repository files are preserved. Push fetches the branch again and creates a commit only if content changed. Concurrent branch changes are rejected; no force push or merge is performed."
+            explanation: "Select what to replace in the Git branch. Unrelated repository files are preserved. Push only creates a commit if content changed."
         },
         localFolderImport: {
-            syncUrl: window.routes.Api.studyFolderImport,
+            operationUrl: window.routes.Api.studyFolderImport,
             git: false, exportOrPush: false,
             title: "Import from local folder", button: "Import",
             explanation: "Select what to replace in JATOS."
         },
         localFolderExport: {
-            syncUrl: window.routes.Api.studyFolderExport,
+            operationUrl: window.routes.Api.studyFolderExport,
             git: false, exportOrPush: true,
             title: "Export to local folder", button: "Export",
             explanation: "Select what to replace in the local folder. Unrelated root files, including .git, are preserved."
         }
     });
 
-    $("#studySyncModal").on("show.bs.modal", function(event) {
+    $("#studyImportExportModal").on("show.bs.modal", function(event) {
         previewData = null;
         const requestedOperation = $(event.relatedTarget).data("operation");
         const exportOrPush = requestedOperation === "EXPORT" || requestedOperation === "PUSH";
-        const operationName = window.study.sourceType === "GIT"
-            ? (exportOrPush ? "gitPush" : "gitPull")
-            : (exportOrPush ? "localFolderExport" : "localFolderImport");
+        const operationName = {PUSH: "gitPush", PULL: "gitPull", EXPORT: "localFolderExport", IMPORT: "localFolderImport"}[requestedOperation];
         operation = operations[operationName];
         prepareModal();
         $.ajax({
             beforeSend: WaitingModal.show,
-            url: operation.syncUrl(window.study.id),
+            url: operation.operationUrl(window.study.id),
             success: function(response) {
                 previewData = response.data;
                 generateModalSubtitles(previewData);
-                $("#studySyncProperties").prop("disabled", !previewData.propertiesAvailable).prop("checked", previewData.propertiesAvailable);
-                $("#studySyncAssets").prop("disabled", !previewData.assetsAvailable).prop("checked", previewData.assetsAvailable);
-                $("#studySyncPropertiesAbsent").toggleClass("d-none", previewData.propertiesAvailable);
-                $("#studySyncAssetsAbsent").toggleClass("d-none", previewData.assetsAvailable);
+                $("#studyImportExportProperties").prop("disabled", !previewData.propertiesAvailable).prop("checked", previewData.propertiesAvailable);
+                $("#studyImportExportAssets").prop("disabled", !previewData.assetsAvailable).prop("checked", previewData.assetsAvailable);
+                $("#studyImportExportPropertiesAbsent").toggleClass("d-none", previewData.propertiesAvailable);
+                $("#studyImportExportAssetsAbsent").toggleClass("d-none", previewData.assetsAvailable);
                 confirm.prop("disabled", false);
             },
-            error: response => alerts.error(response.responseJSON?.error?.message || "Could not preview study source.", 0, true),
+            error: response => alerts.error(response.responseJSON?.error?.message || "Could not preview study connection.", 0, true),
             complete: function() {
                 WaitingModal.hide();
-                $("#studySyncModal [data-bs-dismiss]").prop("disabled", false);
+                $("#studyImportExportModal [data-bs-dismiss]").prop("disabled", false);
             }
         });
     });
@@ -107,23 +105,22 @@
     function prepareModal() {
         alerts.hideAll();
         form[0].reset();
-        FormValidation.clear("#studySyncForm");
+        FormValidation.clear("#studyImportExportForm");
         form.find("input").prop("disabled", true);
         confirm.prop("disabled", true);
         // Keep the modal open until its preview request finishes.
-        $("#studySyncModal [data-bs-dismiss]").prop("disabled", true);
+        $("#studyImportExportModal [data-bs-dismiss]").prop("disabled", true);
 
-        Helpers.generateModalSubtitles("#studySyncModal", {
+        Helpers.generateModalSubtitles("#studyImportExportModal", {
             "Study": window.study.title,
-            "Source": window.study.sourceType
         }, true);
 
-        $("#studySyncModal .modal-title").text(operation.title);
+        $("#studyImportExportModal .modal-title").text(operation.title);
         confirm.text(operation.button);
-        $("#studySyncExplanation").text(operation.explanation);
-        $("#studySyncPropertiesAbsent").text(operation.exportOrPush ? "No properties available." : "No .jas file; existing properties are kept.");
-        $("#studySyncAssetsAbsent").text(operation.exportOrPush ? "The study has no assets directory; destination assets are kept." : "No assets/ directory; existing assets are kept.");
-        $("#studySyncPropertiesAbsent, #studySyncAssetsAbsent").addClass("d-none");
+        $("#studyImportExportExplanation").text(operation.explanation);
+        $("#studyImportExportPropertiesAbsent").text(operation.exportOrPush ? "No properties available." : "No .jas file; existing properties are kept.");
+        $("#studyImportExportAssetsAbsent").text(operation.exportOrPush ? "The study has no assets directory; destination assets are kept." : "No assets/ directory; existing assets are kept.");
+        $("#studyImportExportPropertiesAbsent, #studyImportExportAssetsAbsent").addClass("d-none");
     }
 
     function generateModalSubtitles(previewData) {
@@ -155,36 +152,36 @@
                 anonymous: "Anonymous access"
             }[previewData.credentialSource];
         } else {
-            details["Local folder"] = previewData.localFolderPath;
+            details["Local folder"] = $("<span>").addClass("font-monospace").text(previewData.localFolderPath);
         }
-        Helpers.generateModalSubtitles("#studySyncModal", details, true);
-        Helpers.activateTooltips("#studySyncModal .modal-subtitle");
+        Helpers.generateModalSubtitles("#studyImportExportModal", details, true);
+        Helpers.activateTooltips("#studyImportExportModal .modal-subtitle");
     }
 
 
-    $("#studySyncModal").on("hide.bs.modal", alerts.hideAll);
+    $("#studyImportExportModal").on("hide.bs.modal", alerts.hideAll);
 
     confirm.click(function(event) {
         event.preventDefault();
         if (!previewData || confirm.prop("disabled")) return;
         alerts.hideAll();
-        FormValidation.clear("#studySyncForm");
+        FormValidation.clear("#studyImportExportForm");
         const data = {
-            properties: $("#studySyncProperties").is(":checked"),
-            assets: $("#studySyncAssets").is(":checked")
+            properties: $("#studyImportExportProperties").is(":checked"),
+            assets: $("#studyImportExportAssets").is(":checked")
         };
-        $("#studySyncModal button").prop("disabled", true);
+        $("#studyImportExportModal button").prop("disabled", true);
         $.ajax({
             beforeSend: WaitingModal.show,
-            url: operation.syncUrl(window.study.id),
+            url: operation.operationUrl(window.study.id),
             type: "POST",
             contentType: "application/json",
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
             data: JSON.stringify(data),
             success: function(response) {
                 if (operation.exportOrPush) {
-                    $("#studySyncModal button").prop("disabled", false);
-                    $("#studySyncModal").modal("hide");
+                    $("#studyImportExportModal button").prop("disabled", false);
+                    $("#studyImportExportModal").modal("hide");
                     Alerts.success(response.message, 5000, true);
                 } else {
                     window.location.href = window.routes.Studies.study(window.study.id);
@@ -192,9 +189,9 @@
             },
             error: function(response) {
                 const error = response.responseJSON?.error;
-                if (error?.fields?.properties || error?.fields?.assets) FormValidation.show("#studySyncForm", error.fields);
-                else alerts.error(error?.message || "Could not synchronize study source.", 0, true);
-                $("#studySyncModal button").prop("disabled", false);
+                if (error?.fields?.properties || error?.fields?.assets) FormValidation.show("#studyImportExportForm", error.fields);
+                else alerts.error(error?.message || "Could not complete the study import/export operation.", 0, true);
+                $("#studyImportExportModal button").prop("disabled", false);
             },
             complete: WaitingModal.hide
         });

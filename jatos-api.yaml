@@ -193,7 +193,7 @@ paths:
     patch:
       summary: Update a user (admin or self)
       description: >-
-        Profile and Git credential changes are applied in one transaction. Only the
+        Profile and Git credentials changes are applied in one transaction. Only the
         authenticated user may change their own Git credentials; admin access to
         another user does not grant credential access. Name and email are read-only
         for external sign-in accounts (all methods except DB and LDAP).
@@ -476,25 +476,25 @@ paths:
         
         ### 3. Create From a Local Folder
         Creates a new JATOS study by importing study properties and assets from a folder on the computer running JATOS.
-        Use `application/json` with a `source` object containing `type: LOCAL_FOLDER`
+        Use `application/json` with a `connection` object containing `type: LOCAL_FOLDER`
         and `localFolderPath`, an absolute path on the computer running JATOS.
         Copies one root `.jas` file and `assets/` without modifying the source.
         The folder must contain a root `.jas` file or an `assets/` directory, or both.
         Missing properties use new-study defaults; missing assets produce an empty directory.
-        An existing UUID is rejected with HTTP 409, without overwriting the study.
-        The initiating user owns the new study. Source settings are saved for later synchronization.
+        An existing UUID is rejected, without overwriting the study.
+        The initiating user owns the new study. Source settings are saved for later import/export.
         Server mode with empty allowed roots disables folder sources; nonempty roots restrict both modes.
         Source requests cannot include study properties or any of the query parameters below.
 
         ### 4. Create From Git
         Creates a new JATOS study by downloading study properties and assets from a Git repository.
-        Use `application/json` with a `source` object containing `type: GIT`, `gitUrl`, and
+        Use `application/json` with a `connection` object containing `type: GIT`, `gitUrl`, and
         optionally `gitRef`, `anonymous`, `username`, and `secret`. Only HTTPS is supported.
         An empty ref selects the default branch; named branches and tags are supported.
         Credentials are selected once: explicit anonymous access, supplied study credentials,
         matching owner credentials, matching server credentials, then anonymous access.
         Authentication failures do not fall back to another credential. The repository must contain
-        a root .jas file and/or assets/ directory. Existing UUIDs are rejected with 409.
+        a root .jas file and/or assets/ directory. Existing UUIDs are rejected.
         Source settings and encrypted study credentials are saved only after successful creation.
       tags: [ study ]
       parameters:
@@ -559,7 +559,7 @@ paths:
             schema:
               oneOf:
                 - $ref: '#/components/schemas/StudyCreate'
-                - $ref: '#/components/schemas/StudySourceCreate'
+                - $ref: '#/components/schemas/StudyConnectionCreate'
           multipart/form-data:
             schema:
               type: object
@@ -666,7 +666,7 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundError"
 
-  /jatos/api/v1/studies/{id}/source/git/pull:
+  /jatos/api/v1/studies/{id}/connections/git/pull:
     parameters:
       - $ref: '#/components/parameters/StudyIdOrUuidParameter'
     get:
@@ -674,7 +674,7 @@ paths:
       description: >-
         Fetches the configured branch or tag and returns available content, resolved commit, and credential source.
         A .jas UUID differing from the target study is rejected, even for assets-only imports.
-        Requires study membership. Rejects studies without a configured GIT source.
+        Requires study membership. Rejects studies without a configured GIT connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -699,12 +699,12 @@ paths:
         Select properties, assets, or both. Selected assets replace the entire directory,
         never merge; an empty assets directory clears existing assets. Missing content
         cannot be selected. The .jas UUID must match. Existing ownership, membership,
-        source settings, batches and the internal assets directory name are preserved.
+        connection settings, batches and the internal assets directory name are preserved.
         A preview is optional. Each pull fetches the ref again, so it may apply a newer commit than the preview.
         Uses study credentials, matching owner credentials, matching global credentials, or anonymous access;
         explicit anonymous access overrides credentials. Authentication failures do not trigger fallback.
         No commits, merges, or pushes are made. Requires study membership. Rejects studies without a
-        configured GIT source.
+        configured GIT connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -713,14 +713,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StudySourceSyncUpdate'
+              $ref: '#/components/schemas/StudyConnectionsImportExportUpdate'
       responses:
         '200':
           description: Selected content pulled successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelopeStudySourceSyncResult'
+                $ref: '#/components/schemas/ApiEnvelopeStudyConnectionsImportExportResult'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -732,14 +732,14 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictError'
 
-  /jatos/api/v1/studies/{id}/source/git/push:
+  /jatos/api/v1/studies/{id}/connections/git/push:
     parameters:
       - $ref: '#/components/parameters/StudyIdOrUuidParameter'
     get:
       summary: Preview push to the configured Git branch
       description: >-
         Fetches the destination branch and checks its study identity. Returns the resolved branch, commitId,
-        credential source, and content available in JATOS. Requires study membership and a configured GIT source.
+        credential source, and content available in JATOS. Requires study membership and a configured GIT connection.
         Tags cannot be pushed to. This preview checks read access; write access and branch protection are checked
         during the push.
       tags: [ study ]
@@ -765,7 +765,7 @@ paths:
       description: >-
         Exports selected properties and/or assets to the configured default or named branch. A preview is optional.
         Replaces selected content completely, preserving unrelated repository files.
-        Source settings, credentials, and synchronization history are excluded. Requires study membership;
+        Source settings, credentials, and import/export history are excluded. Requires study membership;
         the selected credentials must have write access. Credential selection is the same as for pulling.
         Exported study properties retain their normal content. No force push or automatic merge is performed.
         Returns the resulting commit and changed=false if no new commit was needed. Tags and repositories without
@@ -778,7 +778,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StudySourceSyncUpdate'
+              $ref: '#/components/schemas/StudyConnectionsImportExportUpdate'
       responses:
         '200':
           description: Push completed, or selected content was already up to date
@@ -797,7 +797,7 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictError'
 
-  /jatos/api/v1/studies/{id}/source/folder/import:
+  /jatos/api/v1/studies/{id}/connections/folder/import:
     parameters:
       - $ref: '#/components/parameters/StudyIdOrUuidParameter'
     get:
@@ -805,7 +805,7 @@ paths:
       description: >-
         Stages the configured local folder and returns available content for confirmation.
         A .jas UUID differing from the target study is rejected, even for assets-only imports.
-        Requires study membership. Rejects studies without a configured LOCAL_FOLDER source.
+        Requires study membership. Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -815,7 +815,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelopeStudySourceSyncPreview'
+                $ref: '#/components/schemas/ApiEnvelopeStudyConnectionsImportExportPreview'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -830,8 +830,8 @@ paths:
         Select properties, assets, or both. Selected assets replace the entire directory,
         never merge; an empty assets directory clears existing assets. Missing content
         cannot be selected. The .jas UUID must match. Existing ownership, membership,
-        source settings, batches and the internal assets directory name are preserved.
-        Requires study membership. Rejects studies without a configured LOCAL_FOLDER source.
+        connection settings, batches and the internal assets directory name are preserved.
+        Requires study membership. Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -840,14 +840,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StudySourceSyncUpdate'
+              $ref: '#/components/schemas/StudyConnectionsImportExportUpdate'
       responses:
         '200':
           description: Selected content imported successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelopeStudySourceSyncResult'
+                $ref: '#/components/schemas/ApiEnvelopeStudyConnectionsImportExportResult'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -859,7 +859,7 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictError'
 
-  /jatos/api/v1/studies/{id}/source/folder/export:
+  /jatos/api/v1/studies/{id}/connections/folder/export:
     parameters:
       - $ref: '#/components/parameters/StudyIdOrUuidParameter'
     get:
@@ -867,7 +867,7 @@ paths:
       description: >-
         Returns available study content. Invalid destinations return an error, including a different
         .jas UUID, an invalid .jas, or multiple .jas files. No content is changed.
-        Requires study membership. Rejects studies without a configured LOCAL_FOLDER source.
+        Requires study membership. Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -877,7 +877,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelopeStudySourceSyncPreview'
+                $ref: '#/components/schemas/ApiEnvelopeStudyConnectionsImportExportPreview'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -894,9 +894,9 @@ paths:
         invalid .jas, or multiple .jas files block export, including assets-only export.
         Selected assets replace the entire destination assets directory without merging.
         Empty study assets clear destination assets; missing study assets cannot be exported.
-        Unrelated root files like .git are preserved. Source settings, credentials, and synchronization
+        Unrelated root files like .git are preserved. Source settings, credentials, and import/export
         history are excluded from the exported .jas. Requires study membership.
-        Rejects studies without a configured LOCAL_FOLDER source.
+        Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -905,14 +905,14 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StudySourceSyncUpdate'
+              $ref: '#/components/schemas/StudyConnectionsImportExportUpdate'
       responses:
         '200':
-          description: Selected content synchronized successfully
+          description: Selected content imported successfully
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelopeStudySourceSyncResult'
+                $ref: '#/components/schemas/ApiEnvelopeStudyConnectionsImportExportResult'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -924,15 +924,15 @@ paths:
         '409':
           $ref: '#/components/responses/ConflictError'
 
-  /jatos/api/v1/studies/{id}/source:
+  /jatos/api/v1/studies/{id}/connections:
     parameters:
       - $ref: '#/components/parameters/StudyIdOrUuidParameter'
     get:
-      summary: Get study source configuration
+      summary: Get study connections
       description: >-
-        Requires the study owner or an enabled superuser. Returns source settings
-        and credential metadata, never stored secrets. An unconfigured study returns
-        type NONE. Source settings are excluded from study exports.
+        Requires the study owner or an enabled superuser. Returns connection settings
+        and credential metadata. An unconfigured study returns
+        null for Git URL and local-folder path. Connection settings are excluded from study exports.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -942,7 +942,7 @@ paths:
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelopeStudySource'
+                $ref: '#/components/schemas/ApiEnvelopeStudyConnections'
         '401':
           $ref: '#/components/responses/UnauthorizedError'
         '403':
@@ -950,13 +950,13 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundError'
     put:
-      summary: Save study source configuration
+      summary: Update a study connection
       description: >-
-        Requires the study owner or an enabled superuser. This replaces source
-        configuration; it does not fetch or synchronize study content. Inactive
-        source fields are cleared. Switching away from Git removes study credentials.
-        Type NONE deletes source settings and credentials; previous study-log entries remain. Changing the repository origin requires removing or replacing saved
-        study credentials.
+        Requires the study owner or an enabled superuser. Saving connection settings
+        does not fetch or import or export study content.
+        Git and local-folder connections coexist. Type GIT or LOCAL_FOLDER updates only
+        that connection. Set disconnect to true to remove only the selected connection.
+        Changing the repository origin requires removing or replacing saved study credentials.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -965,7 +965,7 @@ paths:
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/StudySourceUpdate'
+              $ref: '#/components/schemas/StudyConnectionsUpdate'
             examples:
               git:
                 value:
@@ -978,14 +978,15 @@ paths:
                   localFolderPath: /srv/studies/example
               remove:
                 value:
-                  type: NONE
+                  type: GIT
+                  disconnect: true
       responses:
         '200':
-          description: Saved source configuration
+          description: Saved connection configuration
           content:
             application/json:
               schema:
-                $ref: '#/components/schemas/ApiEnvelopeStudySource'
+                $ref: '#/components/schemas/ApiEnvelopeStudyConnections'
         '400':
           $ref: '#/components/responses/BadRequestError'
         '401':
@@ -2465,8 +2466,10 @@ paths:
         '429':
           $ref: "#/components/responses/TooManyRequestsError"
 
+
 security:
   - BearerAuth: [ ]
+
 
 components:
   securitySchemes:
@@ -3186,11 +3189,11 @@ components:
       description: >-
         Present only in GET/PATCH user responses for the authenticated user's own
         account, not in user listings or responses for other users.
+        A null origin means no credentials are configured.
       properties:
-        configured: { type: boolean }
         origin: { type: string, nullable: true, example: 'https://github.com' }
         username: { type: string, nullable: true }
-      required: [ configured ]
+      required: [ origin, username ]
       additionalProperties: false
 
     UserGitCredentialsUpdate:
@@ -3220,7 +3223,7 @@ components:
           description: Delete credentials; cannot be combined with a nonempty secret.
       additionalProperties: false
 
-    StudySourceSyncPreview:
+    StudyConnectionsImportExportPreview:
       type: object
       required: [ localFolderPath, propertiesAvailable, assetsAvailable ]
       properties:
@@ -3265,7 +3268,7 @@ components:
         changed: { type: boolean, description: Whether a new commit was pushed }
         message: { type: string }
 
-    StudySourceSyncUpdate:
+    StudyConnectionsImportExportUpdate:
       type: object
       additionalProperties: false
       description: Select at least one available content type. Omitted selections default to false.
@@ -3273,7 +3276,7 @@ components:
         properties: { type: boolean, default: false }
         assets: { type: boolean, default: false }
 
-    StudySourceSyncResult:
+    StudyConnectionsImportExportResult:
       type: object
       required: [ studyId, propertiesUpdated, assetsUpdated, message ]
       properties:
@@ -3282,13 +3285,19 @@ components:
         assetsUpdated: { type: boolean, description: Whether assets were replaced in the destination for this operation. }
         message: { type: string }
 
-    StudySourceUpdate:
+    StudyConnectionsUpdate:
       type: object
       required: [ type ]
       properties:
+        disconnect:
+          type: boolean
+          default: false
+          description: Remove only the connection selected by type; its configuration fields are not required.
         type:
           type: string
-          enum: [ NONE, GIT, LOCAL_FOLDER ]
+          enum: [ GIT, LOCAL_FOLDER ]
+          writeOnly: true
+          description: Request-only selector identifying the connection to update or disconnect. Not stored or returned in responses.
         gitUrl:
           type: string
           nullable: true
@@ -3326,16 +3335,16 @@ components:
           writeOnly: true
           description: Remove study credentials; cannot be combined with a nonempty secret.
 
-    StudySource:
+    StudyConnections:
       allOf:
-        - $ref: '#/components/schemas/StudySourceUpdate'
+        - $ref: '#/components/schemas/StudyConnectionsUpdate'
         - type: object
           properties:
             credentialsConfigured: {type: boolean, readOnly: true}
             localFolderAllowed:
               type: boolean
               readOnly: true
-              description: Whether the installation currently permits local-folder sources.
+              description: Whether the installation currently permits local-folder connections.
 
     UserRoleChange:
       type: object
@@ -3348,19 +3357,20 @@ components:
       required: [ role ]
       additionalProperties: false
 
-    StudySourceCreate:
+    StudyConnectionCreate:
+      description: Create from a connection.
       type: object
       additionalProperties: false
-      required: [ source ]
+      required: [ connection ]
       properties:
-        source:
+        connection:
           oneOf:
-            - $ref: '#/components/schemas/LocalFolderStudySourceCreate'
-            - $ref: '#/components/schemas/GitStudySourceCreate'
+            - $ref: '#/components/schemas/LocalFolderStudyConnectionCreate'
+            - $ref: '#/components/schemas/GitStudyConnectionCreate'
       example:
-        source: {type: GIT, gitUrl: 'https://github.com/owner/study.git', gitRef: main}
+        connection: {type: GIT, gitUrl: 'https://github.com/owner/study.git', gitRef: main}
 
-    LocalFolderStudySourceCreate:
+    LocalFolderStudyConnectionCreate:
       type: object
       additionalProperties: false
       required: [ type, localFolderPath ]
@@ -3368,7 +3378,7 @@ components:
         type: { type: string, enum: [ LOCAL_FOLDER ] }
         localFolderPath: {type: string, maxLength: 4096, description: Absolute path on the computer running JATOS.}
 
-    GitStudySourceCreate:
+    GitStudyConnectionCreate:
       type: object
       additionalProperties: false
       required: [ type, gitUrl ]
@@ -3820,12 +3830,12 @@ components:
               items: {type: integer, format: int64}
           required: [ data ]
 
-    ApiEnvelopeStudySourceSyncResult:
+    ApiEnvelopeStudyConnectionsImportExportResult:
       allOf:
         - $ref: '#/components/schemas/ApiEnvelopeSuccess'
         - type: object
           properties:
-            data: { $ref: '#/components/schemas/StudySourceSyncResult' }
+            data: { $ref: '#/components/schemas/StudyConnectionsImportExportResult' }
           required: [ data ]
 
     ApiEnvelopeStudyGitPullPreview:
@@ -3852,18 +3862,18 @@ components:
             data: { $ref: '#/components/schemas/StudyGitPushResult' }
           required: [ data ]
 
-    ApiEnvelopeStudySourceSyncPreview:
+    ApiEnvelopeStudyConnectionsImportExportPreview:
       allOf:
         - $ref: '#/components/schemas/ApiEnvelopeSuccess'
         - type: object
           properties:
-            data: { $ref: '#/components/schemas/StudySourceSyncPreview' }
+            data: { $ref: '#/components/schemas/StudyConnectionsImportExportPreview' }
           required: [ data ]
 
-    ApiEnvelopeStudySource:
+    ApiEnvelopeStudyConnections:
       allOf:
         - $ref: '#/components/schemas/ApiEnvelopeSuccess'
         - type: object
           properties:
-            data: { $ref: '#/components/schemas/StudySource' }
+            data: { $ref: '#/components/schemas/StudyConnections' }
           required: [ data ]

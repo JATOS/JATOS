@@ -6,7 +6,7 @@ import exceptions.common.BadRequestException;
 import general.common.Common;
 import http.common.HttpUtils;
 import models.common.User;
-import models.gui.StudySourceProperties;
+import models.gui.StudyConnectionsProperties;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.Transport;
@@ -19,7 +19,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
-import utils.common.GitCredentialEncryption;
+import utils.common.GitCredentialsEncryption;
 
 import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
@@ -129,23 +129,23 @@ public class GitHttpsAccessTest {
     }
 
     private GitCredentialsResolver.ResolvedCredentials credentials(String secret) {
-        var props = new StudySourceProperties();
+        var props = new StudyConnectionsProperties();
         props.setGitUrl(url);
         props.setUsername("user");
         props.setSecret(secret);
-        return new GitCredentialsResolver(mock(GitCredentialEncryption.class)).forStudyCreation(props, new User("user", "User", "u@example.org"));
+        return new GitCredentialsResolver(mock(GitCredentialsEncryption.class)).forStudyCreation(props, new User("user", "User", "u@example.org"));
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private org.mockito.MockedStatic<Common> configuration(int timeout) {
         var common = mockStatic(Common.class);
         common.when(Common::getTmpPath).thenReturn(tmp.toString());
-        common.when(Common::getStudySourcesGitTimeout).thenReturn(java.time.Duration.ofSeconds(timeout));
+        common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(timeout));
         return common;
     }
 
-    private GitStudySourceIO trustedIO() {
-        return new GitStudySourceIO() {
+    private GitStudyRepositoryIO trustedIO() {
+        return new GitStudyRepositoryIO() {
             @Override
             protected Transport openTransport(Repository repository, String url) throws IOException {
                 TransportHttp http = (TransportHttp) super.openTransport(repository, url);
@@ -171,7 +171,7 @@ public class GitHttpsAccessTest {
                         } catch (java.security.GeneralSecurityException e) {throw new IOException(e);}
                     }
                 };
-                http.setHttpConnectionFactory(new GitStudySourceIO.OriginConnectionFactory(HttpUtils.getGitOriginFromRepositoryUrl(url), delegate));
+                http.setHttpConnectionFactory(new GitStudyRepositoryIO.OriginConnectionFactory(HttpUtils.getGitOriginFromRepositoryUrl(url), delegate));
                 return http;
             }
         };
@@ -202,7 +202,7 @@ public class GitHttpsAccessTest {
     @Test
     public void rejectsRedirectsAndUntrustedCertificatesAndTimesOut() throws Exception {
         try (var ignored = configuration(15); var access = credentials("token")) {
-            assertThrows(BadRequestException.class, () -> new GitStudySourceIO().stage(url, "main", access));
+            assertThrows(BadRequestException.class, () -> new GitStudyRepositoryIO().stage(url, "main", access));
             noStaging();
             redirect = true;
             requests.set(0);
@@ -222,7 +222,7 @@ public class GitHttpsAccessTest {
     @Test
     public void secondaryRequestsCannotSendHeadersToAnotherOrigin() {
         var delegate = mock(HttpConnectionFactory.class);
-        var factory = new GitStudySourceIO.OriginConnectionFactory("https://example.org", delegate);
+        var factory = new GitStudyRepositoryIO.OriginConnectionFactory("https://example.org", delegate);
         assertThrows(IOException.class, () -> factory.create(URI.create("https://other.example.org/objects/info/alternates").toURL()));
         assertThrows(IOException.class, () -> factory.create(URI.create("https://example.org:8443/objects/abc").toURL()));
         assertThrows(IOException.class, () -> factory.create(URI.create("http://example.org/objects/abc").toURL()));

@@ -3,6 +3,7 @@ package services.gui;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import exceptions.common.BadRequestException;
+import exceptions.common.FieldValidationException;
 import json.common.DefaultJson;
 import models.common.Study;
 import org.junit.Before;
@@ -16,8 +17,10 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.Assert.assertThrows;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -46,20 +49,22 @@ public class ApiServiceTest {
     }
 
     @Test
-    public void validateProps_withErrors_throwsBadRequestWithFirstError() {
+    public void validateProps_withErrors_throwsFieldValidationWithFirstErrorAndAllFields() {
         // Given
         Validatable<List<ValidationError>> props = () ->
-                Collections.singletonList(new ValidationError("title", "must not be empty"));
+                List.of(new ValidationError("title", "must not be empty"),
+                        new ValidationError("title", "must be valid"),
+                        new ValidationError("dirName", "is required"));
 
-        try {
-            // When
-            apiService.validateProps(props);
-        } catch (BadRequestException e) {
-            // Then
-            assertThat(e.getMessage()).isEqualTo("Error in field 'title' - must not be empty");
-            return;
-        }
-        throw new AssertionError("Expected BadRequestException");
+        // When
+        FieldValidationException exception = assertThrows(FieldValidationException.class,
+                () -> apiService.validateProps(props));
+
+        // Then
+        assertThat(exception.getMessage()).isEqualTo("Error in field 'title' - must not be empty");
+        assertThat(exception.getFieldErrors()).isEqualTo(Map.of(
+                "title", List.of("must not be empty", "must be valid"),
+                "dirName", List.of("is required")));
     }
 
     @Test

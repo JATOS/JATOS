@@ -18,6 +18,7 @@ $(document).on('click', '.info-card .info-card-copy', CopyToClipboard.onClick);
  * @param {boolean} [items[].addCopyBtn=false] - Add a CopyToClipboard button that copies the full original value.
  * @param {boolean} [items[].useMonospace=false] - Apply font-monospace to the displayed value.
  * @param {string} [items[].icon] - Bootstrap icon class displayed before the value, e.g. "bi-git".
+ * @param {string} [items[].labelIcon] - Bootstrap icon class displayed before the label.
  * @param {string} [items[].href] - Link destination for the value; opens in a new tab.
  * @returns {string} HTML for the info card, ready to insert into the page.
  */
@@ -44,12 +45,13 @@ function renderItem(item) {
         ? `<a class="${classes}" href="${escape(item.href)}" target="_blank" rel="noopener noreferrer" ${valueTooltip}>${escape(text)}</a>`
         : `<span class="${classes}" ${valueTooltip}>${escape(text)}</span>`;
     const icon = item.icon ? `<i class="${escape(item.icon)}"></i>` : "";
+    const labelIcon = item.labelIcon ? `<i class="${escape(item.labelIcon)} pe-1" aria-hidden="true"></i>` : "";
     const copy = item.addCopyBtn
         ? `<button type="button" class="btn btn-sm p-0 btn-clipboard info-card-copy no-info-icon" data-clipboard-text="${escape(value)}" data-bs-tooltip="Copy to clipboard"></button>`
         : "";
     return `
         <div class="col fs-6 d-flex align-items-baseline">
-            <span class="text-body-secondary text-nowrap"><span ${tooltip}>${escape(item.name)}</span>:</span>
+            <span class="text-body-secondary text-nowrap">${labelIcon}<span ${tooltip}>${escape(item.name)}</span>:</span>
             <span class="info-card-value ms-1 d-inline-flex align-items-center gap-1 user-select-all${shortened ? ' text-nowrap' : ' text-wrap'}">${icon}${content}${copy}</span>
         </div>`;
 }

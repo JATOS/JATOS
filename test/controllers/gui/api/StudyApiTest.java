@@ -58,7 +58,7 @@ public class StudyApiTest extends JatosTest {
             String html = contentAsString(route(application, request));
             assertThat(html.contains("id=\"removeStudy\"" )).isEqualTo(!user.equals(member));
             assertThat(html).contains("id=\"exportStudy\"", "data-operation=\"IMPORT\"", "data-operation=\"EXPORT\"");
-            assertThat(html.contains("href=\"#studySourceModal\"")).isEqualTo(!user.equals(member));
+            assertThat(html.contains("href=\"#studyConnectionsModal\"")).isEqualTo(!user.equals(member));
         }
         } finally {
             enabledField.setBoolean(null, previouslyEnabled);

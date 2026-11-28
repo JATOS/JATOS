@@ -176,7 +176,7 @@ class Toolbars {
                     "attr": {
                         "data-bs-tooltip": "Delete results in JATOS"
                     },
-                    "className": `btn ${this.btnClass} text-nowrap`,
+                    "className": "btn btn-outline-danger text-nowrap",
                     "action": this.deleteSelectedResultsCallback
                 }
             ]

@@ -1,0 +1,285 @@
+@import play.api.mvc.RequestHeader
+@(implicit request: RequestHeader)
+
+@* Edit study connections modal - does not import or export a study *@
+<div class="modal fade" id="studyConnectionsModal" tabindex="-1" data-bs-config='{"backdrop":"static", "focus":true, "keyboard":false}'>
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header align-items-start">
+                <h5 class="modal-title text-truncate flex-grow-1">Study Connections</h5>
+                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="studyConnectionsForm" class="form-study" autocomplete="off">
+                    <div class="row mb-3">
+                        <label class="col-sm-3 col-form-label" for="studyConnectionType" data-bs-tooltip="Edit one connection at a time. Saving or disconnecting it leaves the other connection unchanged.">Connection<span class="input-required" data-bs-tooltip="required"></span></label>
+                        <div class="col-sm-9">
+                            <select class="form-select" id="studyConnectionType" name="type">
+
+                                <option value="GIT">Git repository</option>
+                                <option value="LOCAL_FOLDER">Local folder</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div id="studyConnectionGit" class="d-none">
+                        <div class="row mb-3">
+                            <label class="col-sm-3 col-form-label" for="studyConnectionGitUrl" data-bs-tooltip="HTTPS only. Do not put a username or token in the URL.">Repository URL<span class="input-required" data-bs-tooltip="required"></span></label>
+                            <div class="col-sm-9">
+                                <input class="form-control" id="studyConnectionGitUrl" name="gitUrl" type="url" maxlength="2048" placeholder="https://github.com/your-account/your-study.git">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label class="col-sm-3 col-form-label" for="studyConnectionGitRef" data-bs-tooltip="Leave empty for the default branch. Commit IDs are not supported.">Branch or tag</label>
+                            <div class="col-sm-9">
+                                <input class="form-control" id="studyConnectionGitRef" name="gitRef" maxlength="255" placeholder="Default branch">
+                            </div>
+                        </div>
+                        <div class="card card-body mt-5">
+                            <div class="card-title px-2">
+                                <h5>Git credentials</h5>
+                            </div>
+
+                            <div class="row mb-3">
+                                <label class="col-sm-3 col-form-label" for="studyConnectionAnonymous" data-bs-tooltip="Use no Git credentials, even if credentials are configured for this study, its owner, or the server.">Anonymous access</label>
+                                <div class="col-sm-9 pt-2">
+                                    <label class="switch no-info-icon">
+                                        <input type="checkbox" class="form-check-input checkbox-study" id="studyConnectionAnonymous" name="anonymous">
+                                        <span class="slider slider-study round"></span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div id="studyConnectionRemoveCredentialsRow" class="row mb-3 d-none">
+                                <label class="col-sm-3 col-form-label" for="studyConnectionRemoveCredentials" data-bs-tooltip="Removes only this study's Git credentials. The connection, including the repository URL and branch, is kept.">Remove study credentials</label>
+                                <div class="col-sm-9 pt-2">
+                                    <label class="switch no-info-icon">
+                                        <input type="checkbox" class="form-check-input checkbox-study" id="studyConnectionRemoveCredentials" name="removeCredentials">
+                                        <span class="slider slider-study round"></span>
+                                    </label>
+                                </div>
+                            </div>
+                            <div class="row mb-2">
+                                <div class="col-sm-9 offset-sm-3">
+                                    <p id="studyConnectionCredentialStatus" class="text-muted mb-0"></p>
+                                </div>
+                            </div>
+                            <div id="studyConnectionCredentials" class="d-none">
+                                <div class="row mb-3">
+                                    <label class="col-sm-3 col-form-label" for="studyConnectionUsername">Git username</label>
+                                    <div class="col-sm-9">
+                                        <input class="form-control" id="studyConnectionUsername" name="username" maxlength="255" autocomplete="off">
+                                    </div>
+                                </div>
+                                <div class="row mb-3">
+                                    <label class="col-sm-3 col-form-label" for="studyConnectionSecret" data-bs-tooltip="Leave the password/token empty to keep the stored secret. Changing the username requires entering a password/token again.">Password or access token</label>
+                                    <div class="col-sm-9">
+                                        <div class="input-group">
+                                            <input class="form-control" id="studyConnectionSecret" name="secret" type="password" maxlength="16384" autocomplete="new-password">
+                                            <button class="btn btn-nav" id="studyConnectionSecretVisibility" type="button" aria-label="Show password or access token" aria-pressed="false" aria-controls="studyConnectionSecret">
+                                                <i class="bi-eye-slash-fill" aria-hidden="true"></i>
+                                            </button>
+                                        </div>
+                                        <div class="form-text">Stored passwords/tokens are never displayed.</div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                    <div id="studyConnectionFolder" class="row d-none mb-3">
+                        <label class="col-sm-3 col-form-label" for="studyConnectionFolderPath" data-bs-tooltip="An existing folder on the computer running JATOS. This is not necessarily this browser's computer. If allowed roots are configured, the folder must be within one of them.">Folder path<span class="input-required" data-bs-tooltip="required"></span></label>
+                        <div class="col-sm-9">
+                            <input class="form-control" id="studyConnectionFolderPath" name="localFolderPath" maxlength="4096" placeholder="/absolute/path/to/study">
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="button" class="btn btn-outline-danger d-none" id="studyConnectionDisconnect" data-bs-tooltip="Removes only the selected connection's settings. Other connections and the actual Git repository or local folder are kept.">Disconnect</button>
+                <button type="submit" form="studyConnectionsForm" class="btn btn-study" id="studyConnectionSave">Save</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script @{helper.CSPNonce.attr} type="module">
+    import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
+    import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
+    import * as FormValidation from "@routes.Assets.versioned("lib/jatos-gui/javascripts/formValidation.js")";
+
+    const alerts = new Alerts.Named("study-connection");
+    const form = $("#studyConnectionsForm");
+    const save = $("#studyConnectionSave");
+    let credentialsConfigured = false;
+    let pendingImportExport = null;
+    let requestedType = null;
+    let disconnect = false;
+    // Initialize menu availability from page settings until the modal loads the full connection data.
+    let connectionData = {localFolderAllowed: window.study.localFolderAllowed};
+
+    $(updateImportExportMenus());
+    $(document).on("study-lock-changed", updateImportExportMenus);
+
+    // Update Export and Import menu availability and tooltips based on connections, permissions, and the study lock.
+    function updateImportExportMenus() {
+        const owner = window.study.ownerUsername === window.signedinUser.username
+            || (window.common.isUserRoleAllowSuperuser && window.signedinUser.isSuperuser);
+        $(".study-import-export").each(function() {
+            const op = $(this).data("operation");
+            const git = op === "PUSH" || op === "PULL";
+            const configured = git ? !!window.study.gitUrl : !!window.study.localFolderPath;
+            const incoming = op === "IMPORT" || op === "PULL";
+            const reason = !git && !connectionData.localFolderAllowed ? "Local-folder connections are unavailable on this server."
+                : incoming && !configured ? "Configure this connection first."
+                : window.study.isLocked ? "Unlock this study first."
+                : !configured && !owner ? "Only the study owner can configure connections." : "";
+            $(this).prop("disabled", !!reason);
+            $(this).parent().attr("title", reason).attr("aria-label", reason ? $(this).text() + ": " + reason : null).attr("tabindex", reason ? "0" : null);
+        });
+    }
+
+    $("#studyConnectionDisconnect").on("click", function() {
+        disconnect = true;
+        form.trigger("submit");
+    });
+
+    $("#studyConnectionsModal").on("show.bs.modal", function(event) {
+        // Remember an import/export action so it can continue after its connection is configured.
+        pendingImportExport = $(event.relatedTarget).is(".study-import-export") ? event.relatedTarget : null;
+        const operation = $(pendingImportExport).data("operation");
+        requestedType = pendingImportExport ? (operation === "PUSH" || operation === "PULL" ? "GIT" : "LOCAL_FOLDER") : null;
+        disconnect = false;
+        form[0].reset();
+        FormValidation.clear("#studyConnectionsForm");
+        setSecretVisibility(false);
+        credentialsConfigured = false;
+        $("#studyConnectionDisconnect").addClass("d-none").prop("disabled", true);
+        $("#studyConnectionRemoveCredentialsRow").addClass("d-none");
+        $("#studyConnectionCredentialStatus").text("");
+        alerts.hideAll();
+        form.find("input, select").prop("disabled", true);
+        save.prop("disabled", true);
+        Helpers.generateModalSubtitles("#studyConnectionsModal", {"Study": window.study.title});
+        $.ajax({
+            url: window.routes.Api.getStudyConnections(window.study.id),
+            success: (response) => fillStudyConnectionsForm(response.data),
+            error: function(response) {
+                alerts.error(response.responseJSON?.error?.message || response.responseText || "Could not load study connection settings.", 0, true);
+            }
+        });
+    });
+
+    $("#studyConnectionsModal").on("hide.bs.modal", alerts.hideAll);
+
+    $("#studyConnectionsModal").on("hidden.bs.modal", function() {
+        pendingImportExport = null;
+        requestedType = null;
+        form[0].reset();
+        setSecretVisibility(false);
+        $("#studyConnectionUsername, #studyConnectionSecret").val("");
+    });
+
+    function fillStudyConnectionsForm(data) {
+        connectionData = data;
+        credentialsConfigured = data.credentialsConfigured;
+        form.find("input, select").prop("disabled", false);
+        const folderOption = $("#studyConnectionType option[value='LOCAL_FOLDER']");
+        folderOption.prop("disabled", !data.localFolderAllowed && !data.localFolderPath);
+        $("#studyConnectionType").val(requestedType || (data.gitUrl ? "GIT" : (data.localFolderAllowed || data.localFolderPath) ? "LOCAL_FOLDER" : "GIT"));
+        $("#studyConnectionGitUrl").val(data.gitUrl);
+        $("#studyConnectionGitRef").val(data.gitRef);
+        $("#studyConnectionFolderPath").val(data.localFolderPath);
+        $("#studyConnectionAnonymous").prop("checked", data.anonymous);
+        $("#studyConnectionUsername").val(data.username);
+        $("#studyConnectionCredentialStatus").text(data.credentialsConfigured ? "Study credentials are configured." : "No study credentials are configured.");
+        if (!data.localFolderAllowed && !!data.localFolderPath) {
+            alerts.warning("Local-folder connections require configured allowed roots in server mode. You can disconnect the folder or edit the Git connection.", 10000, true);
+        }
+        toggleFieldsByType();
+    }
+
+    function setSecretVisibility(visible) {
+        $("#studyConnectionSecret").attr("type", visible ? "text" : "password");
+        $("#studyConnectionSecretVisibility")
+            .attr("aria-label", visible ? "Hide password or access token" : "Show password or access token")
+            .attr("aria-pressed", String(visible))
+            .find("i").toggleClass("bi-eye-fill", visible).toggleClass("bi-eye-slash-fill", !visible);
+    }
+
+    $("#studyConnectionSecretVisibility").on("click", function() {
+        setSecretVisibility($("#studyConnectionSecret").attr("type") === "password");
+    });
+
+    function toggleFieldsByType() {
+        $("#studyConnectionType").prop("disabled", !!pendingImportExport);
+        const type = $("#studyConnectionType").val();
+        const git = type === "GIT";
+        const folder = type === "LOCAL_FOLDER";
+        $("#studyConnectionGit").toggleClass("d-none", !git).find("input, select").prop("disabled", !git);
+        $("#studyConnectionFolder").toggleClass("d-none", !folder).find("input").prop("disabled", !folder);
+        $("#studyConnectionRemoveCredentialsRow").toggleClass("d-none", !git || !credentialsConfigured);
+        $("#studyConnectionRemoveCredentials").prop("disabled", !git || !credentialsConfigured);
+        const replace = git && !$("#studyConnectionRemoveCredentials").is(":checked");
+        $("#studyConnectionCredentials").toggleClass("d-none", !replace).find("input").prop("disabled", !replace);
+        if (!replace) $("#studyConnectionSecret").val("");
+        save.prop("disabled", !type || (folder && !connectionData.localFolderAllowed));
+        const configured = !!(git ? connectionData.gitUrl : connectionData.localFolderPath);
+        $("#studyConnectionDisconnect").toggleClass("d-none", !configured).prop("disabled", !configured);
+    }
+
+    $("#studyConnectionType, #studyConnectionRemoveCredentials").on("change", toggleFieldsByType);
+
+    form.on("submit", function(event) {
+        event.preventDefault();
+        if (save.prop("disabled") && !disconnect) return;
+        FormValidation.clear("#studyConnectionsForm");
+        const data = form.serializeArray();
+        data.push({
+            name: "anonymous",
+            value: $("#studyConnectionAnonymous").is(":checked") ? "true" : "false"
+        });
+        data.push({
+            name: "removeCredentials",
+            value: $("#studyConnectionRemoveCredentials").is(":checked") ? "true" : "false"}
+        );
+        const jsonData = Object.fromEntries(data.map(field => [field.name, ["anonymous", "removeCredentials"].includes(field.name) ? field.value === "true" : field.value]));
+        jsonData.type = $("#studyConnectionType").val();
+        jsonData.disconnect = disconnect;
+        $("#studyConnectionsModal button").prop("disabled", true);
+        form.find("input, select").prop("disabled", true);
+        save.prop("disabled", true);
+        alerts.hideAll();
+        $.ajax({
+            url: window.routes.Api.saveStudyConnections(window.study.id),
+            type: "PUT",
+            contentType: "application/json",
+            headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
+            data: JSON.stringify(jsonData),
+            success: function(response) {
+                window.study.gitUrl = response.data.gitUrl;
+                window.study.localFolderPath = response.data.localFolderPath;
+                $(document).trigger('study-connections-changed');
+                connectionData = response.data;
+                updateImportExportMenus();
+                const next = disconnect ? null : pendingImportExport;
+                $("#studyConnectionsModal").one("hidden.bs.modal", function() {
+                    if (next) bootstrap.Modal.getOrCreateInstance(document.getElementById("studyImportExportModal")).show(next);
+                }).modal("hide");
+                Alerts.success("Study connection settings saved. Study content has not changed.", 5000, true);
+            },
+            error: function(response) {
+                const details = response.responseJSON?.error;
+                if (details?.fields) {
+                    FormValidation.show("#studyConnectionsForm", details.fields);
+                } else {
+                    alerts.error(details?.message || response.responseText || "Could not save study connection settings.", 0, true);
+                }
+            },
+            complete: function() {
+                disconnect = false;
+                $("#studyConnectionsModal button").prop("disabled", false);
+                form.find("input, select").prop("disabled", false);
+                toggleFieldsByType();
+            }
+        });
+    });
+</script>

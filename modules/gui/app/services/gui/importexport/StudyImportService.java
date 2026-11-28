@@ -12,7 +12,7 @@ import general.common.JpaTransactions;
 import models.common.Component;
 import models.common.Study;
 import models.gui.StagedStudySource;
-import models.gui.StudySourceSyncProperties;
+import models.gui.StudyConnectionsImportExportProperties;
 import org.hibernate.exception.ConstraintViolationException;
 import services.gui.BatchService;
 import services.gui.ComponentService;
@@ -68,10 +68,10 @@ public class StudyImportService {
      * Validates the staged identity and selected content, then applies selected properties. The caller replaces
      * selected assets in the same transaction. UUID validation also applies to assets-only imports.
      */
-    public void importPropertiesFromStagedSource(Study study, StagedStudySource staged, StudySourceSyncProperties props) {
+    public void importPropertiesFromStagedSource(Study study, StagedStudySource staged, StudyConnectionsImportExportProperties props) {
         Study imported = readStudyFromSource(study, staged);
         if (props.isProperties() && imported == null)
-            throw new BadRequestException("The source has no .jas file. Only assets can be synchronized.");
+            throw new BadRequestException("The source has no .jas file. Only assets can be imported.");
         if (props.isAssets() && staged.getAssets().isEmpty())
             throw new BadRequestException("The source has no assets/ directory. Existing assets are preserved.");
         if (props.isProperties()) {
@@ -86,7 +86,7 @@ public class StudyImportService {
         if (stagedSource.getProperties().isEmpty()) return null;
         Study importedStudy = deserializeStudyProperties(stagedSource.getProperties().orElseThrow());
         if (!target.getUuid().equals(importedStudy.getUuid()))
-            throw new BadRequestException("The source .jas UUID differs from this study's UUID. Synchronization was aborted.");
+            throw new BadRequestException("The source .jas UUID differs from this study's UUID. Import was aborted.");
         return importedStudy;
     }
 
@@ -111,7 +111,7 @@ public class StudyImportService {
 
     private ConflictException studySourceUuidConflict() {
         return new ConflictException(
-                "A study with this UUID already exists. If you own this study, you can change its source settings to use this folder.",
+                "A study with this UUID already exists. If you own this study, you can change its connection settings to use this folder.",
                 ErrorCode.INVALID_REQUEST);
     }
 

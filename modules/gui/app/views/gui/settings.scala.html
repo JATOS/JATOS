@@ -31,7 +31,7 @@
     window.common.resultDataMaxSize = @Common.getResultDataMaxSize;
     window.common.resultUploadsMaxFileSize = @Common.getResultUploadsMaxFileSize;
     window.common.resultUploadsLimitPerStudyRun = @Common.getResultUploadsLimitPerStudyRun;
-    window.common.isStudySourcesAllowedRootsEmpty = @Common.getStudySourcesLocalFolderAllowedRoots.isEmpty;
+    window.common.isStudySourcesAllowedRootsEmpty = @Common.getStudyConnectionsLocalFolderAllowedRoots.isEmpty;
 
     window.common.isLdapAllowed = @Common.isLdapAllowed;
 
@@ -71,9 +71,9 @@
     window.study.isActive = @study.get.isActive;
     window.study.isGroupStudy = @study.get.isGroupStudy;
     window.study.dirName = @StringUtils.javascriptValue(study.get.getDirName);
-    window.study.sourceType = @StringUtils.javascriptValue(Option(study.get.getStudySource).map(_.getType.toString).getOrElse("NONE"));
-    window.study.gitUrl = @StringUtils.javascriptValue(Option(study.get.getStudySource).map(_.getGitUrl).getOrElse(""));
-    window.study.localFolderPath = @StringUtils.javascriptValue(Option(study.get.getStudySource).map(_.getLocalFolderPath).getOrElse(""));
+    window.study.localFolderAllowed = @(!general.common.Common.isServer || !general.common.Common.getStudyConnectionsLocalFolderAllowedRoots.isEmpty);
+    window.study.localFolderPath = @StringUtils.javascriptValue(Option(study.get.getStudyConnections).map(_.getLocalFolderPath).getOrElse(""));
+    window.study.gitUrl = @StringUtils.javascriptValue(Option(study.get.getStudyConnections).map(_.getGitUrl).getOrElse(""));
     }
 
     @if(signedinUser.isDefined) {

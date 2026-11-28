@@ -45,12 +45,12 @@ public class UserApiTest extends JatosTest {
         var secret = api(path).patch(credentialUpdate(""));
         assertThat(secret.getStatus()).isEqualTo(400);
         assertThat(secret.asJson().path("error").path("fields").path("gitCredentials.secret").isArray()).isTrue();
-        assertThat(api(path).get().asJson().path("data").path("gitCredentials").path("configured").asBoolean()).isFalse();
+        assertThat(api(path).get().asJson().path("data").path("gitCredentials").hasNonNull("origin")).isFalse();
     }
 
     @Test
-    public void gitCredentialChangesAreLimitedToTheAuthenticatedUser() {
-        User user = createUser("git-credential-owner");
+    public void gitCredentialsChangesAreLimitedToTheAuthenticatedUser() {
+        User user = createUser("git-credentials-owner");
         String path = "/jatos/api/v1/users/" + user.getId();
         String token = createApiToken(user);
         assertThat(api(path).token(token).patch(credentialUpdate("personal-token")).getStatus()).isEqualTo(OK);
@@ -59,7 +59,7 @@ public class UserApiTest extends JatosTest {
         var removal = Json.newObject();
         removal.putObject("gitCredentials").put("removeCredentials", true);
         assertThat(api(path).patch(removal).getStatus()).isEqualTo(403);
-        assertThat(api(path).token(token).get().asJson().path("data").path("gitCredentials").path("configured").asBoolean()).isTrue();
+        assertThat(api(path).token(token).get().asJson().path("data").path("gitCredentials").hasNonNull("origin")).isTrue();
         assertThat(api(path).token(token).patch(removal).getStatus()).isEqualTo(OK);
     }
 
@@ -69,11 +69,12 @@ public class UserApiTest extends JatosTest {
         var saved = api(path).patch(credentialUpdate("first-token").put("name", "New name"));
         assertThat(saved.getStatus()).isEqualTo(OK);
         assertThat(saved.asJson().path("data").path("name").asText()).isEqualTo("New name");
-        assertThat(saved.asJson().path("data").path("gitCredentials").path("configured").asBoolean()).isTrue();
-        assertThat(saved.asJson().path("data").path("gitCredentials").size()).isEqualTo(3);
+        assertThat(saved.asJson().path("data").path("gitCredentials").hasNonNull("origin")).isTrue();
+        assertThat(saved.asJson().path("data").path("gitCredentials").size()).isEqualTo(2);
+        assertThat(saved.asJson().path("data").path("gitCredentials").has("configured")).isFalse();
         assertThat(saved.getBody()).doesNotContain("first-token", "encryptedSecret");
         assertThat(api(path).patch(Json.newObject().put("email", "test@example.org")).getStatus()).isEqualTo(OK);
-        assertThat(api(path).get().asJson().path("data").path("gitCredentials").path("configured").asBoolean()).isTrue();
+        assertThat(api(path).get().asJson().path("data").path("gitCredentials").hasNonNull("origin")).isTrue();
 
         var replacement = Json.newObject();
         replacement.putObject("gitCredentials").put("secret", "replacement-token");
@@ -87,7 +88,7 @@ public class UserApiTest extends JatosTest {
         var removal = Json.newObject();
         removal.putObject("gitCredentials").put("removeCredentials", true);
         assertThat(api(path).patch(removal).getStatus()).isEqualTo(OK);
-        assertThat(api(path).get().asJson().path("data").path("gitCredentials").path("configured").asBoolean()).isFalse();
+        assertThat(api(path).get().asJson().path("data").path("gitCredentials").hasNonNull("origin")).isFalse();
     }
 
     @Test
@@ -103,10 +104,10 @@ public class UserApiTest extends JatosTest {
         var conflicting = credentialUpdate("replacement-token");
         ((ObjectNode) conflicting.get("gitCredentials")).put("removeCredentials", true);
         assertThat(api(path).patch(conflicting).getStatus()).isEqualTo(400);
-        var crypto = application.injector().instanceOf(utils.common.GitCredentialEncryption.class);
+        var crypto = application.injector().instanceOf(utils.common.GitCredentialsEncryption.class);
         jpaApi.withTransaction(em -> {
-            var credential = em.find(User.class, admin.getUsername()).getGitCredentials();
-            assertThat(crypto.decrypt(credential.getEncryptedSecret(), GitCredentialsService.encryptionContext(credential)))
+            var credentials = em.find(User.class, admin.getUsername()).getGitCredentials();
+            assertThat(crypto.decrypt(credentials.getEncryptedSecret(), GitCredentialsService.encryptionContext(credentials)))
                     .isEqualTo("original-token");
         });
     }

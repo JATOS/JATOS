@@ -9,8 +9,8 @@ import general.common.JpaTransactions;
 import json.common.DomainJsonMapper;
 import models.common.Study;
 import models.gui.StagedStudySource;
-import models.gui.StudySourceProperties;
-import models.gui.StudySourceSyncProperties;
+import models.gui.StudyConnectionsProperties;
+import models.gui.StudyConnectionsImportExportProperties;
 import utils.common.IOUtils;
 
 import javax.inject.Inject;
@@ -23,7 +23,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
-import static models.common.StudySource.Type.LOCAL_FOLDER;
+import static models.gui.StudyConnectionsProperties.Type.LOCAL_FOLDER;
 
 /**
  * Creates studies from local folders and imports/exports content for existing studies.
@@ -33,25 +33,25 @@ public class LocalFolderStudyImportExport {
 
     private final LocalFolderStudySourceIO localFolderStudySourceIO;
     private final StudyImportService studyImportService;
-    private final StudySourceService studySourceService;
+    private final StudyConnectionsService studyConnectionsService;
     private final JpaTransactions transactions;
     private final DomainJsonMapper domainJsonMapper;
     private final IOUtils ioUtils;
-    private final StudySourceSyncIO studySourceSyncIO;
+    private final StudyImportExportFileOperations studyImportExportFileOperations;
 
     @Inject
     public LocalFolderStudyImportExport(LocalFolderStudySourceIO localFolderStudySourceIO,
                                         StudyImportService studyImportService,
-                                        StudySourceService studySourceService,
+                                        StudyConnectionsService studyConnectionsService,
                                         JpaTransactions transactions,
-                                        DomainJsonMapper domainJsonMapper, IOUtils ioUtils, StudySourceSyncIO studySourceSyncIO) {
+                                        DomainJsonMapper domainJsonMapper, IOUtils ioUtils, StudyImportExportFileOperations studyImportExportFileOperations) {
         this.localFolderStudySourceIO = localFolderStudySourceIO;
         this.studyImportService = studyImportService;
-        this.studySourceService = studySourceService;
+        this.studyConnectionsService = studyConnectionsService;
         this.transactions = transactions;
         this.domainJsonMapper = domainJsonMapper;
         this.ioUtils = ioUtils;
-        this.studySourceSyncIO = studySourceSyncIO;
+        this.studyImportExportFileOperations = studyImportExportFileOperations;
     }
 
     /**
@@ -88,10 +88,10 @@ public class LocalFolderStudyImportExport {
         try {
             return transactions.withTransaction(em -> {
                 Study study = studyImportService.createStudyFromStagedSource(stagedStudySource, preparedStudy);
-                StudySourceProperties props = new StudySourceProperties();
+                StudyConnectionsProperties props = new StudyConnectionsProperties();
                 props.setType(LOCAL_FOLDER);
                 props.setLocalFolderPath(localFolderPath);
-                studySourceService.save(study.getId(), props);
+                studyConnectionsService.save(study.getId(), props);
                 JsonNode result = domainJsonMapper.studyAsJsonForApi(study, false, false);
                 closeStagedSourceBeforeCommit(stagedStudySource);
                 return result;
@@ -118,7 +118,7 @@ public class LocalFolderStudyImportExport {
      */
     public ImportPreview previewImport(Study study, String folder) throws IOException {
         try (StagedStudySource staged = stage(folder)) {
-            studySourceSyncIO.checkSourceOutsideAssets(folder, study.getDirName());
+            studyImportExportFileOperations.checkSourceOutsideAssets(folder, study.getDirName());
             studyImportService.readStudyFromSource(study, staged);
             return new ImportPreview(staged.getProperties().isPresent(), staged.getAssets().isPresent());
         }
@@ -127,12 +127,12 @@ public class LocalFolderStudyImportExport {
     /**
      * Imports selected properties and assets into an existing study.
      */
-    public void importFromLocalFolder(Study study, String folder, StudySourceSyncProperties props) throws IOException {
+    public void importFromLocalFolder(Study study, String folder, StudyConnectionsImportExportProperties props) throws IOException {
         try (StagedStudySource staged = stage(folder)) {
-            studySourceSyncIO.checkSourceOutsideAssets(folder, study.getDirName());
+            studyImportExportFileOperations.checkSourceOutsideAssets(folder, study.getDirName());
             studyImportService.importPropertiesFromStagedSource(study, staged, props);
             if (props.isAssets())
-                studySourceSyncIO.replaceAssets(staged.getAssets().orElseThrow(), study.getDirName());
+                studyImportExportFileOperations.replaceAssets(staged.getAssets().orElseThrow(), study.getDirName());
         }
     }
 
@@ -151,7 +151,7 @@ public class LocalFolderStudyImportExport {
      * Rejects an existing .jas file belonging to another study. Export repeats these checks before writing.
      */
     public ExportPreview previewExport(Study study, String localFolderStr) throws IOException {
-        var allowedRoots = Common.getStudySourcesLocalFolderAllowedRoots();
+        var allowedRoots = Common.getStudyConnectionsLocalFolderAllowedRoots();
         if (Common.isServer() && allowedRoots.isEmpty())
             throw new BadRequestException("Local-folder sources require configured allowed roots in server mode.");
         if (!Path.of(localFolderStr).isAbsolute())
@@ -159,7 +159,7 @@ public class LocalFolderStudyImportExport {
 
         Path localFolder = ioUtils.resolveReadableDirectoryWithinRoots(localFolderStr, allowedRoots)
                 .orElseThrow(() -> new BadRequestException("The local folder must be inside a configured allowed root."));
-        studySourceSyncIO.checkSourceOutsideAssets(localFolder.toString(), study.getDirName());
+        studyImportExportFileOperations.checkSourceOutsideAssets(localFolder.toString(), study.getDirName());
 
         if (!Files.isWritable(localFolder)) throw new BadRequestException("The local folder is not writable.");
 
@@ -214,7 +214,7 @@ public class LocalFolderStudyImportExport {
     /**
      * Exports selected properties and assets to the local folder, preserving unrelated files.
      */
-    public void exportToLocalFolder(Study study, String folder, StudySourceSyncProperties props) throws IOException {
+    public void exportToLocalFolder(Study study, String folder, StudyConnectionsImportExportProperties props) throws IOException {
         ExportPreview preview = previewExport(study, folder);
         if (props.isAssets() && !preview.assetsAvailable())
             throw new BadRequestException("The study has no assets directory. Existing destination assets are preserved.");
@@ -261,7 +261,7 @@ public class LocalFolderStudyImportExport {
     /**
      * Writes selected properties and assets to temporary storage.
      */
-    private void stageSelectedContent(Study study, StudySourceSyncProperties props, Path staged, String filename) throws IOException {
+    private void stageSelectedContent(Study study, StudyConnectionsImportExportProperties props, Path staged, String filename) throws IOException {
         if (props.isProperties()) domainJsonMapper.studyAsJsonForIO(study, staged.resolve(filename));
         if (props.isAssets()) {
             Path assets = ioUtils.getStudyAssetsDir(study.getDirName());

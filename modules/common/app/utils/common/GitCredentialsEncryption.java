@@ -19,7 +19,7 @@ import java.util.Base64;
  * Encrypts Git credentials; v1 fixes both the key derivation and ciphertext format.
  */
 @Singleton
-public class GitCredentialEncryption {
+public class GitCredentialsEncryption {
 
     private static final byte[] KEY_PURPOSE = "jatos-git-credentials-v1".getBytes(StandardCharsets.UTF_8);
     private static final int NONCE_BYTES = 12;
@@ -29,7 +29,7 @@ public class GitCredentialEncryption {
     private final SecureRandom random = new SecureRandom();
 
     @Inject
-    public GitCredentialEncryption() {
+    public GitCredentialsEncryption() {
         String secret = Common.getApplicationSecret();
         if (secret == null) {
             throw new IllegalStateException("Configure a stable JATOS secret before storing Git credentials.");
@@ -46,7 +46,7 @@ public class GitCredentialEncryption {
             byte[] derived = SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();
             try {key = new SecretKeySpec(derived, "AES");} finally {Arrays.fill(derived, (byte) 0);}
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Git credential encryption is unavailable.", e);
+            throw new IllegalStateException("Git credentials encryption is unavailable.", e);
         } finally {
             spec.clearPassword();
             Arrays.fill(chars, '\0');
@@ -66,7 +66,7 @@ public class GitCredentialEncryption {
             return "v1:" + Base64.getEncoder().encodeToString(nonce) + ":"
                     + Base64.getEncoder().encodeToString(cipher.doFinal(plaintext));
         } catch (GeneralSecurityException e) {
-            throw new IllegalStateException("Git credential encryption failed.", e);
+            throw new IllegalStateException("Git credentials encryption failed.", e);
         } finally {
             Arrays.fill(plaintext, (byte) 0);
         }

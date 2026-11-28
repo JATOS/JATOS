@@ -31,7 +31,7 @@ public class LocalFolderStudySourceIO {
      * Copies allowed study content from a local folder into temporary storage.
      */
     public StagedStudySource stage(String folder) throws IOException {
-        var roots = Common.getStudySourcesLocalFolderAllowedRoots();
+        var roots = Common.getStudyConnectionsLocalFolderAllowedRoots();
         if (Common.isServer() && roots.isEmpty()) {
             throw new BadRequestException("Local-folder sources require configured allowed roots in server mode.", CONFIG_ERROR);
         }

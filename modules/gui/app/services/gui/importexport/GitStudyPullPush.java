@@ -9,14 +9,14 @@ import general.common.StudyLogger;
 import http.common.Http.Context;
 import json.common.DomainJsonMapper;
 import models.common.Study;
-import models.common.StudySource;
+import models.common.StudyConnections;
 import models.common.User;
-import models.gui.StudySourceProperties;
-import models.gui.StudySourceSyncProperties;
+import models.gui.StudyConnectionsProperties;
+import models.gui.StudyConnectionsImportExportProperties;
 import services.gui.importexport.GitCredentialsResolver.ResolvedCredentials;
-import services.gui.importexport.GitStudySourceIO.FetchedStudy;
-import services.gui.importexport.GitStudySourceIO.PushResult;
-import services.gui.importexport.StudySourceSync.GitPreview;
+import services.gui.importexport.GitStudyRepositoryIO.FetchedStudy;
+import services.gui.importexport.GitStudyRepositoryIO.PushResult;
+import services.gui.importexport.StudyConnectionsImportExport.GitPreview;
 import utils.common.IOUtils;
 
 import javax.inject.Inject;
@@ -32,39 +32,39 @@ import static exceptions.common.JatosException.unchecked;
  * Creates studies from Git and pulls or pushes selected study content.
  */
 @Singleton
-public class GitStudyImportExport {
+public class GitStudyPullPush {
 
     private final JpaTransactions transactions;
     private final GitCredentialsResolver gitCredentialsResolver;
-    private final GitStudySourceIO gitStudySourceIO;
+    private final GitStudyRepositoryIO gitStudyRepositoryIO;
     private final StudyImportService studyImportService;
-    private final StudySourceService studySourceService;
+    private final StudyConnectionsService studyConnectionsService;
     private final DomainJsonMapper domainJsonMapper;
     private final StudyLogger studyLogger;
     private final UserDao userDao;
-    private final StudySourceSyncIO studySourceSyncIO;
+    private final StudyImportExportFileOperations studyImportExportFileOperations;
     private final IOUtils ioUtils;
 
     @Inject
-    public GitStudyImportExport(JpaTransactions transactions,
+    public GitStudyPullPush(JpaTransactions transactions,
                                 GitCredentialsResolver gitCredentialsResolver,
-                                GitStudySourceIO gitStudySourceIO,
+                                GitStudyRepositoryIO gitStudyRepositoryIO,
                                 StudyImportService studyImportService,
-                                StudySourceService studySourceService,
+                                StudyConnectionsService studyConnectionsService,
                                 DomainJsonMapper domainJsonMapper,
                                 StudyLogger studyLogger,
                                 UserDao userDao,
-                                StudySourceSyncIO studySourceSyncIO,
+                                StudyImportExportFileOperations studyImportExportFileOperations,
                                 IOUtils ioUtils) {
         this.transactions = transactions;
         this.gitCredentialsResolver = gitCredentialsResolver;
-        this.gitStudySourceIO = gitStudySourceIO;
+        this.gitStudyRepositoryIO = gitStudyRepositoryIO;
         this.studyImportService = studyImportService;
-        this.studySourceService = studySourceService;
+        this.studyConnectionsService = studyConnectionsService;
         this.domainJsonMapper = domainJsonMapper;
         this.studyLogger = studyLogger;
         this.userDao = userDao;
-        this.studySourceSyncIO = studySourceSyncIO;
+        this.studyImportExportFileOperations = studyImportExportFileOperations;
         this.ioUtils = ioUtils;
     }
 
@@ -73,13 +73,13 @@ public class GitStudyImportExport {
      * returning.
      */
     public GitPreview previewPull(Study study) throws IOException {
-        var source = gitSource(study);
+        var connection = gitConnection(study);
         try (var credentials = gitCredentialsResolver.forExistingStudy(study);
-             var fetchedStudy = gitStudySourceIO.stage(source.getGitUrl(), source.getGitRef(), credentials)) {
+             var fetchedStudy = gitStudyRepositoryIO.stage(connection.getGitUrl(), connection.getGitRef(), credentials)) {
             studyImportService.readStudyFromSource(study, fetchedStudy.content());
             return new GitPreview(
-                    source.getGitUrl(),
-                    source.getGitRef(),
+                    connection.getGitUrl(),
+                    connection.getGitRef(),
                     fetchedStudy.commitId(),
                     credentials.source(),
                     fetchedStudy.content().getProperties().isPresent(),
@@ -91,13 +91,13 @@ public class GitStudyImportExport {
      * Pulls selected study content from Git and returns the commit ID. Checks the UUID and available content on every
      * pull.
      */
-    public String pullFromGit(Study study, StudySourceSyncProperties props) throws IOException {
-        var source = gitSource(study);
+    public String pullFromGit(Study study, StudyConnectionsImportExportProperties props) throws IOException {
+        var connection = gitConnection(study);
         try (var credentials = gitCredentialsResolver.forExistingStudy(study);
-             var fetchedStudy = gitStudySourceIO.stage(source.getGitUrl(), source.getGitRef(), credentials)) {
+             var fetchedStudy = gitStudyRepositoryIO.stage(connection.getGitUrl(), connection.getGitRef(), credentials)) {
             studyImportService.importPropertiesFromStagedSource(study, fetchedStudy.content(), props);
             if (props.isAssets())
-                studySourceSyncIO.replaceAssets(fetchedStudy.content().getAssets().orElseThrow(), study.getDirName());
+                studyImportExportFileOperations.replaceAssets(fetchedStudy.content().getAssets().orElseThrow(), study.getDirName());
             return fetchedStudy.commitId();
         }
     }
@@ -106,12 +106,12 @@ public class GitStudyImportExport {
      * Fetches the destination branch and checks its study identity before pushing.
      */
     public GitPreview previewPush(Study study) throws IOException {
-        var source = gitSource(study);
+        var connection = gitConnection(study);
         try (var credentials = gitCredentialsResolver.forExistingStudy(study);
-             var destination = gitStudySourceIO.preparePush(source.getGitUrl(), source.getGitRef(), credentials)) {
+             var destination = gitStudyRepositoryIO.preparePush(connection.getGitUrl(), connection.getGitRef(), credentials)) {
             studyImportService.readStudyFromSource(study, destination.fetchedStudy().content());
             return new GitPreview(
-                    source.getGitUrl(),
+                    connection.getGitUrl(),
                     destination.branch(),
                     destination.fetchedStudy().commitId(),
                     credentials.source(),
@@ -123,10 +123,10 @@ public class GitStudyImportExport {
     /**
      * Exports selected study content and pushes a commit to the configured branch.
      */
-    public PushResult pushToGit(Study study, StudySourceSyncProperties props) throws IOException {
-        var source = gitSource(study);
+    public PushResult pushToGit(Study study, StudyConnectionsImportExportProperties props) throws IOException {
+        var connection = gitConnection(study);
         try (var credentials = gitCredentialsResolver.forExistingStudy(study);
-             var destination = gitStudySourceIO.preparePush(source.getGitUrl(), source.getGitRef(), credentials)) {
+             var destination = gitStudyRepositoryIO.preparePush(connection.getGitUrl(), connection.getGitRef(), credentials)) {
             var content = destination.fetchedStudy().content();
             studyImportService.readStudyFromSource(study, content);
             Path staged = Files.createDirectory(content.getDirectory().resolve("export"));
@@ -138,27 +138,27 @@ public class GitStudyImportExport {
                 Path assets = ioUtils.getStudyAssetsDir(study.getDirName());
                 LocalFolderStudySourceIO.copySourceDirectory(assets, assets, staged.resolve("assets"));
             }
-            return gitStudySourceIO.push(destination, source.getGitUrl(), credentials, staged,
+            return gitStudyRepositoryIO.push(destination, connection.getGitUrl(), credentials, staged,
                     props.isProperties(), props.isAssets(), Context.current().args().get(SIGNEDIN_USER));
         }
     }
 
-    private StudySource gitSource(Study study) {
-        var source = study.getStudySource();
-        if (source == null || source.getType() != StudySource.Type.GIT)
-            throw new BadRequestException("This study has no configured Git source.");
-        return source;
+    private StudyConnections gitConnection(Study study) {
+        var connection = study.getStudyConnections();
+        if (connection == null || connection.getGitUrl() == null)
+            throw new BadRequestException("This study has no configured Git connection.");
+        return connection;
     }
 
     public record CreationResult(JsonNode study, String message) {}
 
     /**
-     * Creates a study from Git and saves its source settings. An existing study UUID causes an error.
+     * Creates a study from Git and saves its connection settings. An existing study UUID causes an error.
      */
-    public CreationResult createStudyFromGit(StudySourceProperties props) {
+    public CreationResult createStudyFromGit(StudyConnectionsProperties props) {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         try (ResolvedCredentials access = resolveCredentials(props, signedinUser);
-             FetchedStudy fetchedStudy = gitStudySourceIO.stage(props.getGitUrl(), props.getGitRef(), access)) {
+             FetchedStudy fetchedStudy = gitStudyRepositoryIO.stage(props.getGitUrl(), props.getGitRef(), access)) {
 
             Study preparedStudy = studyImportService.prepareStudyFromStagedSource(fetchedStudy.content());
             String scope = fetchedStudy.content().getProperties().isPresent()
@@ -171,18 +171,18 @@ public class GitStudyImportExport {
                 throw studyImportService.translateStudyCreationConflict(e, preparedStudy.getUuid());
             }
         } catch (IOException e) {
-            throw new ImportExportException("Could not read or clean up the Git study source.");
+            throw new ImportExportException("Could not read or clean up the Git study connection.");
         }
     }
 
     /**
-     * Creates the study and its source settings in a transaction.
+     * Creates the study and its connection settings in a transaction.
      */
-    private JsonNode createStudyInTransaction(StudySourceProperties props, FetchedStudy fetchedStudy,
+    private JsonNode createStudyInTransaction(StudyConnectionsProperties props, FetchedStudy fetchedStudy,
                                               Study preparedStudy, User signedinUser, String scope) {
         return transactions.withTransaction(em -> {
             Study study = studyImportService.createStudyFromStagedSource(fetchedStudy.content(), preparedStudy);
-            studySourceService.save(study.getId(), props);
+            studyConnectionsService.save(study.getId(), props);
 
             String uuid = study.getUuid();
             String userName = signedinUser.getName();
@@ -196,7 +196,7 @@ public class GitStudyImportExport {
         });
     }
 
-    private ResolvedCredentials resolveCredentials(StudySourceProperties props, User user) {
+    private ResolvedCredentials resolveCredentials(StudyConnectionsProperties props, User user) {
         return transactions.withTransaction(em -> {
             User managedUser = userDao.findByUsername(user.getUsername());
             return gitCredentialsResolver.forStudyCreation(props, managedUser);

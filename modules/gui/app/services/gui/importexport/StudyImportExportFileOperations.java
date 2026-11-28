@@ -16,10 +16,10 @@ import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Filesystem operations for source synchronization, including recovery of replaced assets.
+ * Filesystem operations for source import/export, including recovery of replaced assets.
  */
 @Singleton
-public class StudySourceSyncIO {
+public class StudyImportExportFileOperations {
 
     private static final Set<Path> ACTIVE = ConcurrentHashMap.newKeySet();
 
@@ -27,12 +27,12 @@ public class StudySourceSyncIO {
     private final IOUtils ioUtils;
 
     @Inject
-    public StudySourceSyncIO(JpaTransactions transactions, IOUtils ioUtils) {
+    public StudyImportExportFileOperations(JpaTransactions transactions, IOUtils ioUtils) {
         this.transactions = transactions;
         this.ioUtils = ioUtils;
     }
 
-    public record SyncLock(Path file, FileChannel channel, FileLock lock) implements AutoCloseable {
+    public record ImportExportLock(Path file, FileChannel channel, FileLock lock) implements AutoCloseable {
         @SuppressWarnings("EmptyTryBlock")
         @Override
         public void close() throws IOException {
@@ -43,12 +43,12 @@ public class StudySourceSyncIO {
     }
 
     /**
-     * Locks a study to prevent simultaneous synchronization. FileLock coordinates processes; ACTIVE prevents threads in
+     * Locks a study to prevent simultaneous import/export. FileLock coordinates processes; ACTIVE prevents threads in
      * this JVM from opening a second channel. On some systems, closing a second channel could release the first
      * channel's lock.
      */
-    public SyncLock lock(long studyId) throws IOException {
-        Path locks = IOUtils.tmpDir().resolve("study-sync-locks");
+    public ImportExportLock lock(long studyId) throws IOException {
+        Path locks = IOUtils.tmpDir().resolve("study-import-export-locks");
         Files.createDirectories(locks);
         Path file = locks.resolve(studyId + ".lock").toAbsolutePath().normalize();
         if (!ACTIVE.add(file)) throw busy();
@@ -57,7 +57,7 @@ public class StudySourceSyncIO {
             channel = FileChannel.open(file, StandardOpenOption.CREATE, StandardOpenOption.WRITE, LinkOption.NOFOLLOW_LINKS);
             FileLock lock = channel.tryLock(0, 1, false);
             if (lock == null) throw busy();
-            return new SyncLock(file, channel, lock);
+            return new ImportExportLock(file, channel, lock);
         } catch (IOException | RuntimeException e) {
             try {if (channel != null) channel.close();} finally {ACTIVE.remove(file);}
             throw e;
@@ -65,7 +65,7 @@ public class StudySourceSyncIO {
     }
 
     private ConflictException busy() {
-        return new ConflictException("This study is already being synchronized. Try again shortly.");
+        return new ConflictException("This study is already being imported or exported. Try again shortly.");
     }
 
     /**
@@ -93,12 +93,12 @@ public class StudySourceSyncIO {
     public void replaceAssets(Path source, String studyAssetsDirName) throws IOException {
         Path destination = ioUtils.getStudyAssetsDir(studyAssetsDirName, false);
         // This temporary directory has to be in the same filesystem as the destination.
-        Path tmp = Files.createTempDirectory(Path.of(Common.getStudyAssetsRootPath()), ".study-sync-");
+        Path tmp = Files.createTempDirectory(Path.of(Common.getStudyAssetsRootPath()), ".study-import-export-");
         Path replacement = tmp.resolve("new");
         Path backup = tmp.resolve("old");
         // Mutable state captured by the transaction callbacks.
         ReplacementState state = new ReplacementState();
-        transactions.afterCompletion("Finish synchronized study assets",
+        transactions.afterCompletion("Finish imported study assets",
                 () -> IOUtils.deleteRecursivelyIfExists(tmp),
                 () -> {
                     if (state.newMoved) IOUtils.deleteRecursivelyIfExists(destination);

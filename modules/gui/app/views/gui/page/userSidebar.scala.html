@@ -111,6 +111,10 @@
                         <div class="card-title px-2">
                             <h5 data-bs-tooltip="These credentials can be used by studies you own when no study credentials are configured. You can configure credentials for one origin.">Git credentials</h5>
                         </div>
+                        <div class="mb-3">
+                            <i class="bi-exclamation-triangle text-warning pe-1"></i>
+                            Other members of studies you own can use these credentials to pull from and push to Git when no study credentials are configured. They cannot view your stored password or access token.
+                        </div>
 
                         <div class="row mb-3 d-none" id="myGitRemoveRow">
                             <label for="myGitRemove" class="col-sm-3 col-form-label">Remove Git credentials</label>
@@ -229,7 +233,7 @@
                 </div>
                 <div class="modal-footer">
                     <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                    <button type="button" class="btn btn-danger" id="deleteMyUserConfirm">Delete</button>
+                    <button type="button" class="btn btn-outline-danger" id="deleteMyUserConfirm">Delete</button>
                 </div>
             </form>
         </div>
@@ -293,11 +297,11 @@
     function fillUserSettingsForm(data) {
         $("#myUserSettingsName").val(data.name);
         $("#myUserSettingsEmail").val(data.email);
-        const credentials = data.gitCredentials;
-        gitCredentialsConfigured = credentials.configured;
-        $("#myGitOrigin").val(credentials.origin);
-        $("#myGitUsername").val(credentials.username);
-        $("#myGitRemoveRow").toggleClass("d-none", !credentials.configured);
+        const credential = data.gitCredentials;
+        gitCredentialsConfigured = !!credential.origin;
+        $("#myGitOrigin").val(credential.origin);
+        $("#myGitUsername").val(credential.username);
+        $("#myGitRemoveRow").toggleClass("d-none", !gitCredentialsConfigured);
         settingsForm.find("input, button[type='submit']").prop("disabled", false);
         $("#myUserSettingsName, #myUserSettingsEmail").prop("readonly", !editableProfile);
     }

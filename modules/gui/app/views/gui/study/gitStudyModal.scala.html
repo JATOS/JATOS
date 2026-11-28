@@ -99,14 +99,14 @@
         alerts.hideAll();
 
         const anonymous = $("#gitStudyAnonymous").is(":checked");
-        const source = {
+        const connection = {
             type: "GIT",
             gitUrl: $("#gitStudyUrl").val(),
             gitRef: $("#gitStudyRef").val(),
             anonymous};
         if (!anonymous) {
-            source.username = $("#gitStudyUsername").val();
-            source.secret = $("#gitStudySecret").val();
+            connection.username = $("#gitStudyUsername").val();
+            connection.secret = $("#gitStudySecret").val();
         }
         modal.find("input, button").prop("disabled", true);
         $.ajax({
@@ -115,7 +115,7 @@
             type: "POST",
             contentType: "application/json",
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
-            data: JSON.stringify({source}),
+            data: JSON.stringify({connection}),
             success: response => { window.location.href = window.routes.Studies.study(response.data.id); },
             error: function(response) {
                 const error = response.responseJSON?.error;

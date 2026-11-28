@@ -1,4 +1,4 @@
-# Git credential storage
+# Git credentials storage
 
 HTTPS Git passwords and tokens can be managed in **My settings → Git credentials**
 and in the **Study Source** modal. Credential fallback and Git network operations
@@ -64,7 +64,7 @@ and handling redirects; parsing an origin alone is not that enforcement.
 
 ## Encryption
 
-`GitCredentialEncryption` uses Java's built-in cryptographic APIs, without a
+`GitCredentialsEncryption` uses Java's built-in cryptographic APIs, without a
 new dependency. It derives a 256-bit AES key once per instance from
 `play.http.secret.key`, using PBKDF2-HMAC-SHA256 with 210,000 iterations and
 the fixed purpose-specific salt `jatos-git-credentials-v1`. The salt separates

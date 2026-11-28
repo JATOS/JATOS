@@ -2,7 +2,6 @@ package models.gui;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 import http.common.HttpUtils;
-import models.common.StudySource;
 import play.data.validation.Constraints;
 import play.data.validation.Constraints.Validatable;
 import play.data.validation.ValidationError;
@@ -15,15 +14,19 @@ import static com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY;
 import static com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY;
 
 /**
- * Input and output DTO for source settings. Secrets are write-only; source settings are never part of study exports.
+ * Input and output DTO for connection settings. Secrets are write-only; connection settings are never part of study
+ * exports.
  */
 @Constraints.Validate
-public class StudySourceProperties implements Validatable<List<ValidationError>> {
+public class StudyConnectionsProperties implements Validatable<List<ValidationError>> {
 
     /**
-     * Selected source kind; NONE deletes the study's source settings incl. the study-specific Git credentials.
+     * Connection to update. GIT and LOCAL_FOLDER preserve the other connection.
      */
-    private StudySource.Type type;
+    public enum Type {GIT, LOCAL_FOLDER}
+
+    @JsonProperty(access = WRITE_ONLY)
+    private Type type;
 
     /**
      * HTTPS repository URL without embedded credentials.
@@ -74,29 +77,18 @@ public class StudySourceProperties implements Validatable<List<ValidationError>>
     @JsonProperty(access = READ_ONLY)
     private boolean localFolderAllowed;
 
-    public boolean isCredentialsConfigured() {
-        return credentialsConfigured;
-    }
-
-    public void setCredentialsConfigured(boolean value) {
-        credentialsConfigured = value;
-    }
-
-    public boolean isLocalFolderAllowed() {
-        return localFolderAllowed;
-    }
-
-    public void setLocalFolderAllowed(boolean value) {
-        localFolderAllowed = value;
-    }
+    /**
+     * Flag that causes the removal of this study connection
+     */
+    private boolean disconnect;
 
     @Override
     public List<ValidationError> validate() {
         List<ValidationError> errors = new ArrayList<>();
 
-        if (type == null) errors.add(new ValidationError("type", "Specify a source type: NONE, GIT, or LOCAL_FOLDER."));
+        if (type == null) errors.add(new ValidationError("type", "Specify a connection type: GIT or LOCAL_FOLDER."));
 
-        if (type == StudySource.Type.GIT) {
+        if (type == Type.GIT && !disconnect) {
             try {
                 if (gitUrl == null || gitUrl.length() > 2048)
                     throw new IllegalArgumentException("Use an HTTPS Git URL of at most 2048 characters.");
@@ -119,7 +111,7 @@ public class StudySourceProperties implements Validatable<List<ValidationError>>
             }
         }
 
-        if (type == StudySource.Type.LOCAL_FOLDER) {
+        if (type == Type.LOCAL_FOLDER && !disconnect) {
             try {
                 if (localFolderPath == null || localFolderPath.isBlank() || localFolderPath.length() > 4096
                         || !Path.of(localFolderPath).isAbsolute()) throw new IllegalArgumentException();
@@ -144,11 +136,11 @@ public class StudySourceProperties implements Validatable<List<ValidationError>>
         return true;
     }
 
-    public StudySource.Type getType() {
+    public Type getType() {
         return type;
     }
 
-    public void setType(StudySource.Type value) {
+    public void setType(Type value) {
         type = value;
     }
 
@@ -206,5 +198,29 @@ public class StudySourceProperties implements Validatable<List<ValidationError>>
 
     public void setSecret(String value) {
         secret = value;
+    }
+
+    public boolean isCredentialsConfigured() {
+        return credentialsConfigured;
+    }
+
+    public void setCredentialsConfigured(boolean value) {
+        credentialsConfigured = value;
+    }
+
+    public boolean isLocalFolderAllowed() {
+        return localFolderAllowed;
+    }
+
+    public void setLocalFolderAllowed(boolean value) {
+        localFolderAllowed = value;
+    }
+
+    public boolean isDisconnect() {
+        return disconnect;
+    }
+
+    public void setDisconnect(boolean value) {
+        disconnect = value;
     }
 }

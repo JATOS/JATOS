@@ -19,8 +19,8 @@ import json.common.StrictJson;
 import models.common.Study;
 import models.common.User;
 import models.gui.StudyProperties;
-import models.gui.StudySourceProperties;
-import models.gui.StudySourceSyncProperties;
+import models.gui.StudyConnectionsProperties;
+import models.gui.StudyConnectionsImportExportProperties;
 import org.apache.pekko.stream.javadsl.FileIO;
 import org.apache.pekko.stream.javadsl.Source;
 import org.apache.pekko.util.ByteString;
@@ -32,7 +32,7 @@ import services.gui.ApiService;
 import services.gui.AuthorizationService;
 import services.gui.StudyService;
 import services.gui.importexport.*;
-import services.gui.importexport.StudySourceSync.SyncResult;
+import services.gui.importexport.StudyConnectionsImportExport.ImportExportResult;
 import utils.common.IOUtils;
 
 import javax.inject.Inject;
@@ -56,11 +56,11 @@ public class StudyApi extends Controller {
     private final AuthorizationService authorizationService;
     private final ApiService apiService;
     private final StudyService studyService;
-    private final StudySourceService studySourceService;
-    private final StudySourceSync studySourceSync;
+    private final StudyConnectionsService studyConnectionsService;
+    private final StudyConnectionsImportExport studyConnectionsImportExport;
     private final StudyArchiveImportExport studyArchiveImportExport;
     private final LocalFolderStudyImportExport localFolderStudyImportExport;
-    private final GitStudyImportExport gitStudyImportExport;
+    private final GitStudyPullPush gitStudyPullPush;
     private final UserDao userDao;
     private final StudyDao studyDao;
     private final DomainJsonMapper domainJsonMapper;
@@ -71,11 +71,11 @@ public class StudyApi extends Controller {
     StudyApi(AuthorizationService authorizationService,
              ApiService apiService,
              StudyService studyService,
-             StudySourceService studySourceService,
-             StudySourceSync studySourceSync,
+             StudyConnectionsService studyConnectionsService,
+             StudyConnectionsImportExport studyConnectionsImportExport,
              StudyArchiveImportExport studyArchiveImportExport,
              LocalFolderStudyImportExport localFolderStudyImportExport,
-             GitStudyImportExport gitStudyImportExport,
+             GitStudyPullPush gitStudyPullPush,
              UserDao userDao,
              StudyDao studyDao,
              DomainJsonMapper domainJsonMapper,
@@ -84,11 +84,11 @@ public class StudyApi extends Controller {
         this.authorizationService = authorizationService;
         this.apiService = apiService;
         this.studyService = studyService;
-        this.studySourceService = studySourceService;
-        this.studySourceSync = studySourceSync;
+        this.studyConnectionsService = studyConnectionsService;
+        this.studyConnectionsImportExport = studyConnectionsImportExport;
         this.studyArchiveImportExport = studyArchiveImportExport;
         this.localFolderStudyImportExport = localFolderStudyImportExport;
-        this.gitStudyImportExport = gitStudyImportExport;
+        this.gitStudyPullPush = gitStudyPullPush;
         this.userDao = userDao;
         this.studyDao = studyDao;
         this.domainJsonMapper = domainJsonMapper;
@@ -142,7 +142,7 @@ public class StudyApi extends Controller {
 
     /**
      * Dispatches the request based on the {@code Content-Type} header: 1) ZIP / multipart upload → import a study
-     * archive 2) JSON → create a study from properties or a configured source.
+     * archive 2) JSON → create a study from properties or a configured connection.
      *
      * StudyUploadBodyParser selects the parser by content type, spilling binary archives to disk while preserving the
      * normal JSON and multipart limits.
@@ -167,13 +167,13 @@ public class StudyApi extends Controller {
             if (json == null) {
                 throw new BadRequestException("Request body is empty or not valid JSON", INVALID_JSON);
             }
-            if (json.has("source")) {
+            if (json.has("connection")) {
                 for (String option : List.of("keepProperties", "keepAssets", "keepCurrentAssetsName", "renameAssets")) {
                     if (request.queryString().containsKey(option)) {
-                        throw new BadRequestException("Query parameter '" + option + "' is not supported for source-based creation.", INVALID_REQUEST);
+                        throw new BadRequestException("Query parameter '" + option + "' is not supported for connection-based creation.", INVALID_REQUEST);
                     }
                 }
-                return createStudyFromSource(json);
+                return createStudyFromConnection(json);
             } else {
                 return createStudyFromJson(json, renameAssets);
             }
@@ -182,10 +182,12 @@ public class StudyApi extends Controller {
         throw new HttpException(UNSUPPORTED_MEDIA_TYPE, "Wrong 'Content-Type' " + contentType, WRONG_CONTENT_TYPE);
     }
 
-    private Result createStudyFromSource(JsonNode json) {
-        JsonNode source = json.get("source");
-        if (!source.isObject()) throw new BadRequestException("'source' must be a JSON object.", INVALID_REQUEST);
-        StudySourceProperties props = strictJson.updateFromJson(new StudySourceProperties(), source);
+    private Result createStudyFromConnection(JsonNode json) {
+        JsonNode connection = json.get("connection");
+        if (!connection.isObject()) throw new BadRequestException("'connection' must be a JSON object.", INVALID_REQUEST);
+        StudyConnectionsProperties props = strictJson.updateFromJson(new StudyConnectionsProperties(), connection);
+        if (props.isDisconnect())
+            throw new BadRequestException("Cannot disconnect a connection when creating a study.", INVALID_REQUEST);
         if (props.isRemoveCredentials())
             throw new BadRequestException("Cannot remove credentials when creating a study.", INVALID_REQUEST);
         apiService.validateProps(props);
@@ -194,7 +196,7 @@ public class StudyApi extends Controller {
                 if (props.getUsername() != null && !props.getUsername().isEmpty()
                         && (props.getSecret() == null || props.getSecret().isEmpty()))
                     throw new FieldValidationException("secret", "Provide a Git password or token with the username.");
-                var result = gitStudyImportExport.createStudyFromGit(props);
+                var result = gitStudyPullPush.createStudyFromGit(props);
                 Context.current().response().putFlash(SUCCESS, result.message());
                 return created(ApiEnvelope.wrap(result.message(), result.study()).asJsonNode());
             }
@@ -204,7 +206,7 @@ public class StudyApi extends Controller {
                 return created(ApiEnvelope.wrap(result.message(), result.study()).asJsonNode());
             }
             default ->
-                    throw new BadRequestException("Unsupported source type. Use GIT or LOCAL_FOLDER.", INVALID_REQUEST);
+                    throw new BadRequestException("Unsupported connection type. Use GIT or LOCAL_FOLDER.", INVALID_REQUEST);
         }
     }
 
@@ -476,35 +478,35 @@ public class StudyApi extends Controller {
     }
 
     /**
-     * GET request that returns the study source configuration.
+     * GET request that returns the study connections configuration.
      */
     @Async(Executor.IO)
     @Transactional
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
-    public Result getStudySource(String id) {
+    public Result getStudyConnections(String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.checkStudyOwner(study, user, false);
-        StudySourceProperties props = studySourceService.get(study.getId());
+        StudyConnectionsProperties props = studyConnectionsService.get(study.getId());
         return ok(ApiEnvelope.wrap(props).asJsonNode());
     }
 
     /**
-     * PUT request to update study source configuration without synchronizing content.
+     * PUT request to update study connections configuration without synchronizing content.
      */
     @Async(Executor.IO)
     @Transactional
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result saveStudySource(Http.Request request, String id) {
+    public Result saveStudyConnections(Http.Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.checkStudyOwner(study, user, false);
         JsonNode json = apiService.getJsonFromBody(request);
         if (!json.isObject()) throw new BadRequestException("Request body is not a JSON object", INVALID_JSON);
-        StudySourceProperties props = strictJson.updateFromJson(new StudySourceProperties(), json);
+        StudyConnectionsProperties props = strictJson.updateFromJson(new StudyConnectionsProperties(), json);
         apiService.validateProps(props);
-        StudySourceProperties settings = studySourceService.save(study.getId(), props);
+        StudyConnectionsProperties settings = studyConnectionsService.save(study.getId(), props);
         return ok(ApiEnvelope.wrap(settings).asJsonNode());
     }
 
@@ -518,7 +520,7 @@ public class StudyApi extends Controller {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessStudy(study, user, true);
-        var preview = studySourceSync.previewImport(study.getId());
+        var preview = studyConnectionsImportExport.previewImportFromFolder(study.getId());
         return ok(ApiEnvelope.wrap(preview).asJsonNode());
     }
 
@@ -532,7 +534,7 @@ public class StudyApi extends Controller {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessStudy(study, user, true);
-        var preview = studySourceSync.previewExport(study.getId());
+        var preview = studyConnectionsImportExport.previewExportToFolder(study.getId());
         return ok(ApiEnvelope.wrap(preview).asJsonNode());
     }
 
@@ -542,8 +544,8 @@ public class StudyApi extends Controller {
     public Result importStudyFromFolder(Http.Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
-        StudySourceSyncProperties props = readStudySourceSyncProperties(request);
-        SyncResult result = studySourceSync.importFromFolder(study.getId(), props);
+        StudyConnectionsImportExportProperties props = readStudyConnectionsImportExportProperties(request);
+        ImportExportResult result = studyConnectionsImportExport.importFromFolder(study.getId(), props);
         Context.current().response().putFlash(SUCCESS, result.message());
         return ok(ApiEnvelope.wrap(result.message(), Json.toJson(result)).asJsonNode());
     }
@@ -554,13 +556,13 @@ public class StudyApi extends Controller {
     public Result exportStudyToFolder(Http.Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
-        StudySourceSyncProperties props = readStudySourceSyncProperties(request);
-        SyncResult result = studySourceSync.exportToFolder(study.getId(), props);
+        StudyConnectionsImportExportProperties props = readStudyConnectionsImportExportProperties(request);
+        ImportExportResult result = studyConnectionsImportExport.exportToFolder(study.getId(), props);
         return ok(ApiEnvelope.wrap(result.message(), Json.toJson(result)).asJsonNode());
     }
 
     /**
-     * Preview the configured Git source for a study member.
+     * Preview the configured Git connection for a study member.
      */
     @Async(Executor.IO)
     @Transactional
@@ -569,7 +571,7 @@ public class StudyApi extends Controller {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessStudy(study, user, true);
-        var preview = studySourceSync.previewGitPull(study.getId());
+        var preview = studyConnectionsImportExport.previewGitPull(study.getId());
         return ok(ApiEnvelope.wrap(preview).asJsonNode());
     }
 
@@ -579,8 +581,8 @@ public class StudyApi extends Controller {
     public Result pullStudyFromGit(Http.Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
-        StudySourceSyncProperties props = readStudySourceSyncProperties(request);
-        SyncResult result = studySourceSync.pullFromGit(study.getId(), props);
+        StudyConnectionsImportExportProperties props = readStudyConnectionsImportExportProperties(request);
+        ImportExportResult result = studyConnectionsImportExport.pullFromGit(study.getId(), props);
         Context.current().response().putFlash(SUCCESS, result.message());
         return ok(ApiEnvelope.wrap(result.message(), Json.toJson(result)).asJsonNode());
     }
@@ -595,7 +597,7 @@ public class StudyApi extends Controller {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessStudy(study, user, true);
-        var preview = studySourceSync.previewGitPush(study.getId());
+        var preview = studyConnectionsImportExport.previewGitPush(study.getId());
         return ok(ApiEnvelope.wrap(preview).asJsonNode());
     }
 
@@ -605,14 +607,14 @@ public class StudyApi extends Controller {
     public Result pushStudyToGit(Http.Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
-        var result = studySourceSync.pushToGit(study.getId(), readStudySourceSyncProperties(request));
+        var result = studyConnectionsImportExport.pushToGit(study.getId(), readStudyConnectionsImportExportProperties(request));
         return ok(ApiEnvelope.wrap(result.message(), Json.toJson(result)).asJsonNode());
     }
 
-    private StudySourceSyncProperties readStudySourceSyncProperties(Http.Request request) {
+    private StudyConnectionsImportExportProperties readStudyConnectionsImportExportProperties(Http.Request request) {
         JsonNode json = apiService.getJsonFromBody(request);
         if (!json.isObject()) throw new BadRequestException("Request body is not a JSON object", INVALID_JSON);
-        StudySourceSyncProperties props = strictJson.updateFromJson(new StudySourceSyncProperties(), json);
+        StudyConnectionsImportExportProperties props = strictJson.updateFromJson(new StudyConnectionsImportExportProperties(), json);
         apiService.validateProps(props);
         return props;
     }

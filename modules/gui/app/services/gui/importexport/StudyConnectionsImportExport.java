@@ -8,9 +8,9 @@ import general.common.JpaTransactions;
 import general.common.StudyLogger;
 import http.common.Http.Context;
 import models.common.Study;
-import models.common.StudySource;
+import models.common.StudyConnections;
 import models.common.User;
-import models.gui.StudySourceSyncProperties;
+import models.gui.StudyConnectionsImportExportProperties;
 import services.gui.AuthorizationService;
 
 import javax.inject.Inject;
@@ -18,41 +18,39 @@ import javax.inject.Singleton;
 import java.io.IOException;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
-import static models.common.StudySource.Type.LOCAL_FOLDER;
-import static models.common.StudySource.Type.NONE;
 
 /**
- * Synchronizes content from the configured study source without changing source settings or credentials.
+ * Imports and exports content through the configured study connection without changing connection settings or credentials.
  */
 @Singleton
-public class StudySourceSync {
+public class StudyConnectionsImportExport {
 
     private final JpaTransactions transactions;
     private final StudyDao studyDao;
     private final UserDao userDao;
     private final AuthorizationService authorizationService;
-    private final StudySourceSyncIO studySourceSyncIO;
+    private final StudyImportExportFileOperations studyImportExportFileOperations;
     private final StudyLogger studyLogger;
     private final LocalFolderStudyImportExport localFolderStudyImportExport;
-    private final GitStudyImportExport gitStudyImportExport;
+    private final GitStudyPullPush gitStudyPullPush;
 
     @Inject
-    public StudySourceSync(JpaTransactions transactions,
-                           StudyDao studyDao,
-                           UserDao userDao,
-                           AuthorizationService authorizationService,
-                           StudySourceSyncIO studySourceSyncIO,
-                           StudyLogger studyLogger,
-                           LocalFolderStudyImportExport localFolderStudyImportExport,
-                           GitStudyImportExport gitStudyImportExport) {
+    public StudyConnectionsImportExport(JpaTransactions transactions,
+                                StudyDao studyDao,
+                                UserDao userDao,
+                                AuthorizationService authorizationService,
+                                StudyImportExportFileOperations studyImportExportFileOperations,
+                                StudyLogger studyLogger,
+                                LocalFolderStudyImportExport localFolderStudyImportExport,
+                                GitStudyPullPush gitStudyPullPush) {
         this.transactions = transactions;
         this.studyDao = studyDao;
         this.userDao = userDao;
         this.authorizationService = authorizationService;
-        this.studySourceSyncIO = studySourceSyncIO;
+        this.studyImportExportFileOperations = studyImportExportFileOperations;
         this.studyLogger = studyLogger;
         this.localFolderStudyImportExport = localFolderStudyImportExport;
-        this.gitStudyImportExport = gitStudyImportExport;
+        this.gitStudyPullPush = gitStudyPullPush;
     }
 
     public record LocalFolderPreview(String localFolderPath,
@@ -68,7 +66,7 @@ public class StudySourceSync {
             boolean assetsAvailable) {}
 
     // Used for local folder import/export and git pull (but not push)
-    public record SyncResult(
+    public record ImportExportResult(
             long studyId,
             boolean propertiesUpdated,
             boolean assetsUpdated,
@@ -83,8 +81,8 @@ public class StudySourceSync {
     /**
      * Checks which properties and assets can be imported from the local folder.
      */
-    public LocalFolderPreview previewImport(long studyId) {
-        Study study = studyDao.findByIdWithSourceAndLock(studyId);
+    public LocalFolderPreview previewImportFromFolder(long studyId) {
+        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
         String localFolderPath = getLocalFolder(study);
         try {
             var preview = localFolderStudyImportExport.previewImport(study, localFolderPath);
@@ -93,15 +91,45 @@ public class StudySourceSync {
                     preview.propertiesAvailable(),
                     preview.assetsAvailable());
         } catch (IOException e) {
-            throw new ImportExportException("Could not read the study source: " + e.getMessage());
+            throw new ImportExportException("Could not read the study connection: " + e.getMessage());
+        }
+    }
+
+    /**
+     * Imports selected content from the local folder.
+     */
+    @SuppressWarnings("try")
+    public ImportExportResult importFromFolder(long studyId, StudyConnectionsImportExportProperties props) {
+        try (var ignored = studyImportExportFileOperations.lock(studyId)) {
+            return transactions.withNewTransaction(em -> {
+                Study study = getAuthorizedStudy(studyId);
+                String folder = getLocalFolder(study);
+
+                try {
+                    localFolderStudyImportExport.importFromLocalFolder(study, folder, props);
+                    User signedinUser = Context.current().args().get(SIGNEDIN_USER);
+
+                    String scope = props.isProperties() ? (props.isAssets() ? "properties and assets" : "properties") : "assets";
+                    String studyUuid = study.getUuid();
+                    String userName = signedinUser.getName();
+                    transactions.afterCommit("Log study import/export",
+                            () -> studyLogger.log(studyUuid, userName, "Imported " + scope + " from local folder: " + folder));
+                    return new ImportExportResult(study.getId(), props.isProperties(), props.isAssets(),
+                            "Imported " + scope + " from local folder.");
+                } catch (IOException e) {
+                    throw new ImportExportException("Could not complete the study import/export operation: " + e.getMessage());
+                }
+            });
+        } catch (IOException e) {
+            throw new ImportExportException("Could not access the study import/export lock.");
         }
     }
 
     /**
      * Checks which study content can be exported to the local folder.
      */
-    public LocalFolderPreview previewExport(long studyId) {
-        Study study = studyDao.findByIdWithSourceAndLock(studyId);
+    public LocalFolderPreview previewExportToFolder(long studyId) {
+        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
         String localFolderPath = getLocalFolder(study);
         try {
             var preview = localFolderStudyImportExport.previewExport(study, localFolderPath);
@@ -115,41 +143,11 @@ public class StudySourceSync {
     }
 
     /**
-     * Imports selected content from the local folder.
-     */
-    @SuppressWarnings("try")
-    public SyncResult importFromFolder(long studyId, StudySourceSyncProperties props) {
-        try (var ignored = studySourceSyncIO.lock(studyId)) {
-            return transactions.withNewTransaction(em -> {
-                Study study = getAuthorizedStudy(studyId);
-                String folder = getLocalFolder(study);
-
-                try {
-                    localFolderStudyImportExport.importFromLocalFolder(study, folder, props);
-                    User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-
-                    String scope = props.isProperties() ? (props.isAssets() ? "properties and assets" : "properties") : "assets";
-                    String studyUuid = study.getUuid();
-                    String userName = signedinUser.getName();
-                    transactions.afterCommit("Log study synchronization",
-                            () -> studyLogger.log(studyUuid, userName, "Imported " + scope + " from local folder: " + folder));
-                    return new SyncResult(study.getId(), props.isProperties(), props.isAssets(),
-                            "Imported " + scope + " from local folder.");
-                } catch (IOException e) {
-                    throw new ImportExportException("Could not synchronize study source: " + e.getMessage());
-                }
-            });
-        } catch (IOException e) {
-            throw new ImportExportException("Could not access the study synchronization lock.");
-        }
-    }
-
-    /**
      * Exports selected content to the local folder.
      */
     @SuppressWarnings("try")
-    public SyncResult exportToFolder(long studyId, StudySourceSyncProperties props) {
-        try (var ignored = studySourceSyncIO.lock(studyId)) {
+    public ImportExportResult exportToFolder(long studyId, StudyConnectionsImportExportProperties props) {
+        try (var ignored = studyImportExportFileOperations.lock(studyId)) {
             return transactions.withNewTransaction(em -> {
                 Study study = getAuthorizedStudy(studyId);
                 String folder = getLocalFolder(study);
@@ -164,10 +162,10 @@ public class StudySourceSync {
                 String userName = user.getName();
                 String message = "Exported " + scope + " to local folder.";
                 transactions.afterCommit("Log local-folder export", () -> studyLogger.log(studyUuid, userName, "Exported " + scope + " to local folder: " + folder));
-                return new SyncResult(studyId, props.isProperties(), props.isAssets(), message);
+                return new ImportExportResult(studyId, props.isProperties(), props.isAssets(), message);
             });
         } catch (IOException e) {
-            throw new ImportExportException("Could not access the study synchronization lock.");
+            throw new ImportExportException("Could not access the study import/export lock.");
         }
     }
 
@@ -175,11 +173,11 @@ public class StudySourceSync {
      * Checks which properties and assets can be pulled from Git.
      */
     public GitPreview previewGitPull(long studyId) {
-        Study study = studyDao.findByIdWithSourceAndLock(studyId);
+        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
         try {
-            return gitStudyImportExport.previewPull(study);
+            return gitStudyPullPush.previewPull(study);
         } catch (IOException e) {
-            throw new ImportExportException("Could not read or clean up the Git study source.");
+            throw new ImportExportException("Could not read or clean up the Git study connection.");
         }
     }
 
@@ -187,27 +185,27 @@ public class StudySourceSync {
      * Pulls selected content from Git into the study.
      */
     @SuppressWarnings("try")
-    public SyncResult pullFromGit(long studyId, StudySourceSyncProperties props) {
-        try (var ignored = studySourceSyncIO.lock(studyId)) {
+    public ImportExportResult pullFromGit(long studyId, StudyConnectionsImportExportProperties props) {
+        try (var ignored = studyImportExportFileOperations.lock(studyId)) {
             return transactions.withNewTransaction(em -> {
                 Study study = getAuthorizedStudy(studyId);
                 try {
-                    String commit = gitStudyImportExport.pullFromGit(study, props);
+                    String commit = gitStudyPullPush.pullFromGit(study, props);
                     String scope = props.isProperties() ? (props.isAssets() ? "properties and assets" : "properties") : "assets";
                     String uuid = study.getUuid();
                     User user = Context.current().args().get(SIGNEDIN_USER);
                     String userName = user.getName();
                     String message = "Pulled " + scope + " from Git at commit " + commit + ".";
-                    String url = study.getStudySource().getGitUrl();
+                    String url = study.getStudyConnections().getGitUrl();
                     transactions.afterCommit("Log Git pull",
                             () -> studyLogger.log(uuid, userName, message + " Repository: " + url));
-                    return new SyncResult(studyId, props.isProperties(), props.isAssets(), message);
+                    return new ImportExportResult(studyId, props.isProperties(), props.isAssets(), message);
                 } catch (IOException e) {
-                    throw new ImportExportException("Could not pull or clean up the Git study source.");
+                    throw new ImportExportException("Could not pull or clean up the Git study connection.");
                 }
             });
         } catch (IOException e) {
-            throw new ImportExportException("Could not access the study synchronization lock.");
+            throw new ImportExportException("Could not access the study import/export lock.");
         }
     }
 
@@ -215,26 +213,26 @@ public class StudySourceSync {
      * Checks the configured Git branch before exporting study content.
      */
     public GitPreview previewGitPush(long studyId) {
-        Study study = studyDao.findByIdWithSourceAndLock(studyId);
+        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
         try {
-            return gitStudyImportExport.previewPush(study);
+            return gitStudyPullPush.previewPush(study);
         } catch (IOException e) {
             throw new ImportExportException("Could not preview or clean up the Git destination.");
         }
     }
 
     /**
-     * Pushes selected content under the same study lock and member permissions as other synchronization.
+     * Pushes selected content under the same study lock and member permissions as other import/export.
      */
     @SuppressWarnings("try")
-    public GitPushResult pushToGit(long studyId, StudySourceSyncProperties props) {
-        try (var ignored = studySourceSyncIO.lock(studyId)) {
+    public GitPushResult pushToGit(long studyId, StudyConnectionsImportExportProperties props) {
+        try (var ignored = studyImportExportFileOperations.lock(studyId)) {
             return transactions.withNewTransaction(em -> {
                 Study study = getAuthorizedStudy(studyId);
                 try {
                     // Flush before the remote operation: a successful Git push cannot be rolled back by the database.
                     em.flush();
-                    var result = gitStudyImportExport.pushToGit(study, props);
+                    var result = gitStudyPullPush.pushToGit(study, props);
                     String scope = props.isProperties() ? (props.isAssets() ? "properties and assets" : "properties") : "assets";
                     String message = result.changed()
                             ? "Pushed " + scope + " to Git at commit " + result.commitId() + "."
@@ -242,7 +240,7 @@ public class StudySourceSync {
                     String uuid = study.getUuid();
                     User user = Context.current().args().get(SIGNEDIN_USER);
                     String userName = user.getName();
-                    String url = study.getStudySource().getGitUrl();
+                    String url = study.getStudyConnections().getGitUrl();
                     transactions.afterCommit("Log Git push",
                             () -> studyLogger.log(uuid, userName, message + " Repository: " + url));
                     return new GitPushResult(studyId, result.commitId(), result.changed(), message);
@@ -251,26 +249,26 @@ public class StudySourceSync {
                 }
             });
         } catch (IOException e) {
-            throw new ImportExportException("Could not access the study synchronization lock.");
+            throw new ImportExportException("Could not access the study import/export lock.");
         }
     }
 
     private Study getAuthorizedStudy(long id) {
         User actor = Context.current().args().get(SIGNEDIN_USER);
-        // Use the same lock order as source configuration and read current membership under the study lock.
+        // Use the same lock order as connection configuration and read current membership under the study lock.
         User user = userDao.findByUsernameAndLock(actor);
-        Study study = studyDao.findByIdWithSourceAndLock(id);
+        Study study = studyDao.findByIdWithConnectionsAndLock(id);
         authorizationService.canUserAccessStudy(study, user, true);
         return study;
     }
 
     private String getLocalFolder(Study study) {
-        StudySource source = study.getStudySource();
-        if (source == null || source.getType() == NONE)
-            throw new BadRequestException("This study has no configured source.");
-        if (source.getType() != LOCAL_FOLDER)
-            throw new BadRequestException("This study has no configured local-folder source.");
-        return source.getLocalFolderPath();
+        StudyConnections connection = study.getStudyConnections();
+        if (connection == null)
+            throw new BadRequestException("This study has no configured connection.");
+        if (connection.getLocalFolderPath() == null)
+            throw new BadRequestException("This study has no configured local-folder connection.");
+        return connection.getLocalFolderPath();
     }
 
 

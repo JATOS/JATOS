@@ -49,7 +49,7 @@ public class UserProperties implements Validatable<List<ValidationError>> {
     private boolean active = true;
 
     /**
-     * Optional credential update; omission leaves the user's credentials unchanged.
+     * Optional credentials update; omission leaves the user's credentials unchanged.
      */
     private GitCredentialsProperties gitCredentials;
 
@@ -89,6 +89,7 @@ public class UserProperties implements Validatable<List<ValidationError>> {
         return gitCredentials;
     }
 
+    @SuppressWarnings("unused")
     public void setGitCredentials(GitCredentialsProperties gitCredentials) {
         this.gitCredentials = gitCredentials;
     }

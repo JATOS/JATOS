@@ -14,7 +14,7 @@ function show({
         title = "This is a title",
         text = "",
         btnText = "xxx",
-        btnClass = "btn-danger",
+        btnClass = "btn-outline-danger",
         safetyCheck = false,
         safetyCheckClass = "form-danger",
         action }) {
@@ -24,7 +24,7 @@ function show({
     $('#confirmationModalSafetyCheckbox').prop('checked', false);
     if (safetyCheckClass) $('#confirmationModalSafetyCheckbox').parent().addClass(safetyCheckClass);
     $('#confirmationModalConfirmed').text(btnText);
-    $('#confirmationModalConfirmed').addClass(btnClass);
+    $('#confirmationModalConfirmed').attr('class', 'btn').addClass(btnClass);
     $('#confirmationModal').modal('show');
     $('#confirmationModalConfirmed').off('click').on('click', function() {
         const safetyChecked = $('#confirmationModalSafetyCheckbox').prop('checked');

@@ -7,12 +7,12 @@ import http.common.HttpUtils;
 import models.common.GitCredentials;
 import models.common.Study;
 import models.common.User;
-import models.gui.StudySourceProperties;
+import models.gui.StudyConnectionsProperties;
 import org.eclipse.jgit.transport.CredentialItem;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
-import utils.common.GitCredentialEncryption;
+import utils.common.GitCredentialsEncryption;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -20,26 +20,26 @@ import javax.inject.Singleton;
 import static general.common.ApiEnvelope.ErrorCode.CONFIG_ERROR;
 
 /**
- * Selects one credential before accessing Git. Callers authorize access and supply managed owners in a transaction. A
- * failed authentication never falls back to another credential. Only the configured HTTPS origin receives it.
- * Credentials can be stored in the database for a study source or a user, with encrypted secrets, or supplied globally
+ * Selects one credentials before accessing Git. Callers authorize access and supply managed owners in a transaction. A
+ * failed authentication never falls back to another credentials. Only the configured HTTPS origin receives it.
+ * Credentials can be stored in the database for a study connection or a user, with encrypted secrets, or supplied globally
  * through jatos.conf. Selection order is study credentials, matching owner credentials, matching global credentials,
  * then anonymous access. Explicit anonymous access overrides all configured credentials.
  */
 @Singleton
 public class GitCredentialsResolver {
 
-    private final GitCredentialEncryption encryption;
+    private final GitCredentialsEncryption encryption;
 
     @Inject
-    public GitCredentialsResolver(GitCredentialEncryption encryption) {
+    public GitCredentialsResolver(GitCredentialsEncryption encryption) {
         this.encryption = encryption;
     }
 
     /**
-     * Selects credentials for a new study from validated study source settings and its future owner.
+     * Selects credentials for a new study from validated study connection settings and its future owner.
      */
-    public ResolvedCredentials forStudyCreation(StudySourceProperties props, User owner) {
+    public ResolvedCredentials forStudyCreation(StudyConnectionsProperties props, User owner) {
         String origin = HttpUtils.getGitOriginFromRepositoryUrl(props.getGitUrl());
         if (props.isAnonymous()) {
             return resolveAnonymousCredentials(origin);
@@ -54,13 +54,13 @@ public class GitCredentialsResolver {
      * Selects credentials for an existing study, honoring its anonymous override and stored credentials.
      */
     public ResolvedCredentials forExistingStudy(Study study) {
-        var studySource = study.getStudySource();
-        String origin = HttpUtils.getGitOriginFromRepositoryUrl(studySource.getGitUrl());
-        if (studySource.isAnonymous()) {
+        var studyConnections = study.getStudyConnections();
+        String origin = HttpUtils.getGitOriginFromRepositoryUrl(studyConnections.getGitUrl());
+        if (studyConnections.isAnonymous()) {
             return resolveAnonymousCredentials(origin);
         }
-        if (studySource.getGitCredentials() != null) {
-            return resolveStoredCredentials(origin, "study", studySource.getGitCredentials());
+        if (studyConnections.getGitCredentials() != null) {
+            return resolveStoredCredentials(origin, "study", studyConnections.getGitCredentials());
         }
         return resolveOwnerOrGlobalCredentials(origin, study.getOwner());
     }
@@ -69,9 +69,9 @@ public class GitCredentialsResolver {
      * Uses matching owner credentials, otherwise considers global credentials.
      */
     private ResolvedCredentials resolveOwnerOrGlobalCredentials(String origin, User owner) {
-        GitCredentials credential = owner.getGitCredentials();
-        if (credential != null && origin.equals(credential.getOrigin())) {
-            return resolveStoredCredentials(origin, "owner", credential);
+        GitCredentials credentials = owner.getGitCredentials();
+        if (credentials != null && origin.equals(credentials.getOrigin())) {
+            return resolveStoredCredentials(origin, "owner", credentials);
         }
         return resolveGlobalOrAnonymousCredentials(origin);
     }
@@ -80,9 +80,9 @@ public class GitCredentialsResolver {
      * Validates global settings and uses their credentials for a matching origin, otherwise returns anonymous access.
      */
     private ResolvedCredentials resolveGlobalOrAnonymousCredentials(String origin) {
-        String configuredOrigin = Common.getStudySourcesGitCredentialOrigin();
-        String username = Common.getStudySourcesGitCredentialUsername();
-        String secret = Common.getStudySourcesGitCredentialSecret();
+        String configuredOrigin = Common.getStudyConnectionsGitCredentialsOrigin();
+        String username = Common.getStudyConnectionsGitCredentialsUsername();
+        String secret = Common.getStudyConnectionsGitCredentialsSecret();
         if (Strings.isNullOrEmpty(configuredOrigin) && Strings.isNullOrEmpty(username) && Strings.isNullOrEmpty(secret))
             return resolveAnonymousCredentials(origin);
         String normalizedOrigin;
@@ -100,14 +100,14 @@ public class GitCredentialsResolver {
     }
 
     /**
-     * Checks the stored credential origin and decrypts its secret; failures never trigger a fallback.
+     * Checks the stored credentials origin and decrypts its secret; failures never trigger a fallback.
      */
-    private ResolvedCredentials resolveStoredCredentials(String origin, String source, GitCredentials credential) {
-        if (!origin.equals(credential.getOrigin()))
-            throw new BadRequestException("The stored Git credential origin does not match the repository. Replace or remove it.");
+    private ResolvedCredentials resolveStoredCredentials(String origin, String source, GitCredentials credentials) {
+        if (!origin.equals(credentials.getOrigin()))
+            throw new BadRequestException("The stored Git credentials origin does not match the repository. Replace or remove it.");
         try {
-            String decryptedSecret = encryption.decrypt(credential.getEncryptedSecret(), GitCredentialsService.encryptionContext(credential));
-            return new ResolvedCredentials(origin, source, credential.getUsername(), decryptedSecret);
+            String decryptedSecret = encryption.decrypt(credentials.getEncryptedSecret(), GitCredentialsService.encryptionContext(credentials));
+            return new ResolvedCredentials(origin, source, credentials.getUsername(), decryptedSecret);
         } catch (IllegalStateException e) {
             throw new BadRequestException("Stored Git credentials cannot be decrypted. Enter the password or token again.");
         }
@@ -139,7 +139,7 @@ public class GitCredentialsResolver {
         }
 
         /**
-         * Returns the credential source label for feedback, without revealing credentials.
+         * Returns the credentials source label for feedback, without revealing credentials.
          */
         public String source() {
             return source;
@@ -154,7 +154,7 @@ public class GitCredentialsResolver {
         }
 
         /**
-         * Reports whether the selected provider can supply the requested credential items.
+         * Reports whether the selected provider can supply the requested credentials items.
          */
         @Override
         public boolean supports(CredentialItem... items) {
@@ -174,7 +174,7 @@ public class GitCredentialsResolver {
         }
 
         /**
-         * Clears the password held by the delegated credential provider.
+         * Clears the password held by the delegated credentials provider.
          */
         @Override
         public void close() {

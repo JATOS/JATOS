@@ -8,7 +8,7 @@ import java.sql.Timestamp;
 import java.util.Objects;
 
 /**
- * Git HTTPS credentials owned exclusively by a study source or a user. Never serialize this entity.
+ * Git HTTPS credentials owned exclusively by a study connection or a user. Never serialize this entity.
  */
 @Entity
 @Table(name = "GitCredentials")
@@ -20,9 +20,9 @@ public class GitCredentials {
     private Long id;
 
     @OneToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "study_source_id", unique = true,
-            foreignKey = @ForeignKey(name = "FK_git_credentials_source"))
-    private StudySource studySource;
+    @JoinColumn(name = "study_connections_id", unique = true,
+            foreignKey = @ForeignKey(name = "FK_git_credentials_connection"))
+    private StudyConnections studyConnections;
 
     @OneToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "user_username", unique = true,
@@ -53,8 +53,8 @@ public class GitCredentials {
     protected GitCredentials() {
     }
 
-    public GitCredentials(StudySource source) {
-        studySource = Objects.requireNonNull(source);
+    public GitCredentials(StudyConnections connection) {
+        studyConnections = Objects.requireNonNull(connection);
     }
 
     public GitCredentials(User user) {
@@ -64,22 +64,23 @@ public class GitCredentials {
     @PrePersist
     @PreUpdate
     private void validateOwner() {
-        if ((studySource == null) == (user == null))
-            throw new IllegalStateException("Credentials require exactly one owner: study source or user");
+        if ((studyConnections == null) == (user == null))
+            throw new IllegalStateException("Credentials require exactly one owner: study connection or user");
     }
 
     public Long getId() {
         return id;
     }
 
-    public StudySource getStudySource() {
-        return studySource;
+    public StudyConnections getStudyConnections() {
+        return studyConnections;
     }
 
     public User getUser() {
         return user;
     }
 
+    @SuppressWarnings("unused")
     public Timestamp getCreatedAt() {
         return createdAt;
     }

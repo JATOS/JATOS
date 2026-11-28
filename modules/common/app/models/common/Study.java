@@ -199,7 +199,7 @@ public class Study {
      */
     @JsonIgnore
     @OneToOne(mappedBy = "study", cascade = CascadeType.ALL, orphanRemoval = true)
-    private StudySource studySource;
+    private StudyConnections studyConnections;
 
     public Study() {
         this.uuid = UUID.randomUUID().toString();
@@ -489,14 +489,14 @@ public class Study {
     }
 
     @JsonIgnore
-    public StudySource getStudySource() {
-        return studySource;
+    public StudyConnections getStudyConnections() {
+        return studyConnections;
     }
 
-    public void setStudySource(StudySource value) {
+    public void setStudyConnections(StudyConnections value) {
         if (value != null && value.getStudy() != this)
             throw new IllegalArgumentException("Configuration must belong to this study");
-        studySource = value;
+        studyConnections = value;
     }
 
     @Override

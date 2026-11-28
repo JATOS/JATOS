@@ -2,19 +2,12 @@ package models.gui;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
 
-import static com.fasterxml.jackson.annotation.JsonProperty.Access.READ_ONLY;
 import static com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY;
 
 /**
- * User credential settings. Stored secrets are never returned to the client.
+ * User credentials settings. Stored secrets are never returned to the client.
  */
 public class GitCredentialsProperties {
-
-    /**
-     * Whether a credential is stored.
-     */
-    @JsonProperty(access = READ_ONLY)
-    private boolean configured;
 
     /**
      * HTTPS origin to which these credentials may be sent.
@@ -33,18 +26,10 @@ public class GitCredentialsProperties {
     private String secret;
 
     /**
-     * Explicitly remove the stored credential when saving settings.
+     * Explicitly remove the stored credentials when saving settings.
      */
     @JsonProperty(access = WRITE_ONLY)
     private boolean removeCredentials;
-
-    public boolean isConfigured() {
-        return configured;
-    }
-
-    public void setConfigured(boolean configured) {
-        this.configured = configured;
-    }
 
     public String getOrigin() {
         return origin;

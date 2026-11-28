@@ -6,15 +6,15 @@ import general.common.Common;
 import http.common.Http.Context;
 import models.common.Study;
 import models.common.User;
-import models.gui.StudySourceSyncProperties;
+import models.gui.StudyConnectionsImportExportProperties;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import play.libs.Json;
 import services.gui.importexport.LocalFolderStudyImportExport;
-import services.gui.importexport.StudySourceSync;
-import services.gui.importexport.StudySourceSyncIO;
+import services.gui.importexport.StudyConnectionsImportExport;
+import services.gui.importexport.StudyImportExportFileOperations;
 import testutils.JatosTest;
 import utils.common.IOUtils;
 
@@ -35,7 +35,7 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
     private Path assets;
     private long studyId;
     private String uuid;
-    private StudySourceSync sync;
+    private StudyConnectionsImportExport sync;
     private LocalFolderStudyImportExport exporter;
 
     @Before
@@ -53,7 +53,7 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
         Files.delete(assets.resolve("old.txt"));
         Files.writeString(assets.resolve("new.txt"), "JATOS");
         jpaApi.withTransaction(em -> {em.find(Study.class, studyId).setTitle("Exported title");});
-        sync = application.injector().instanceOf(StudySourceSync.class);
+        sync = application.injector().instanceOf(StudyConnectionsImportExport.class);
     }
 
     private void writeJas(String id) throws Exception {
@@ -61,15 +61,15 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
                 .set("data", Json.newObject().put("uuid", id).put("title", "External").put("dirName", "export-test")).toString());
     }
 
-    private StudySourceSyncProperties selection(boolean properties, boolean files) {
-        var props = new StudySourceSyncProperties();
+    private StudyConnectionsImportExportProperties selection(boolean properties, boolean files) {
+        var props = new StudyConnectionsImportExportProperties();
         props.setProperties(properties);
         props.setAssets(files);
         return props;
     }
 
     private String endpoint() {
-        return "/jatos/api/v1/studies/" + studyId + "/source/folder/export";
+        return "/jatos/api/v1/studies/" + studyId + "/connections/folder/export";
     }
 
     private void noTemporaryFiles() throws Exception {
@@ -81,7 +81,7 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
     @Test
     public void exportsBothAndPreservesUnrelatedFiles() throws Exception {
         jpaApi.withTransaction(em -> {
-            var source = em.find(Study.class, studyId).getStudySource();
+            var source = em.find(Study.class, studyId).getStudyConnections();
             var credentials = new models.common.GitCredentials(source);
             credentials.setUsername("private-git-user");
             credentials.setOrigin("https://private-git.example.org");
@@ -95,7 +95,7 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
         String jas = Files.readString(folder.resolve("custom.jas"));
         assertEquals("Exported title", Json.parse(jas).path("data").path("title").asText());
         assertEquals(uuid, Json.parse(jas).path("data").path("uuid").asText());
-        for (String privateField : List.of("studySource", "gitCredentials", "encryptedSecret", "localFolderPath"))
+        for (String privateField : List.of("studyConnections", "gitCredentials", "encryptedSecret", "localFolderPath"))
             assertFalse(jas.contains(privateField));
         assertFalse(jas.contains(folder.toString()));
         assertFalse(jas.contains("encrypted-secret-test-marker"));
@@ -194,10 +194,10 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
             return null;
         }).when(failingExporter).exportToLocalFolder(any(), anyString(), any());
         var injector = application.injector();
-        var failing = new StudySourceSync(jpaApi, injector.instanceOf(daos.common.StudyDao.class),
+        var failing = new StudyConnectionsImportExport(jpaApi, injector.instanceOf(daos.common.StudyDao.class),
                 injector.instanceOf(daos.common.UserDao.class), injector.instanceOf(AuthorizationService.class),
-                injector.instanceOf(StudySourceSyncIO.class), injector.instanceOf(general.common.StudyLogger.class), failingExporter,
-                injector.instanceOf(services.gui.importexport.GitStudyImportExport.class));
+                injector.instanceOf(StudyImportExportFileOperations.class), injector.instanceOf(general.common.StudyLogger.class), failingExporter,
+                injector.instanceOf(services.gui.importexport.GitStudyPullPush.class));
         assertThrows(RuntimeException.class, () -> failing.exportToFolder(studyId, selection(true, true)));
         assertEquals(original, Files.readString(folder.resolve("custom.jas")));
         assertEquals("external", Files.readString(folder.resolve("assets/old.txt")));
@@ -227,10 +227,11 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
 
     @Test
     public void folderEndpointsRejectNonFolderSources() throws Exception {
-        String importUrl = "/jatos/api/v1/studies/" + studyId + "/source/folder/import";
+        String importUrl = "/jatos/api/v1/studies/" + studyId + "/connections/folder/import";
         var body = Json.newObject().put("assets", true);
-        for (var type : List.of(models.common.StudySource.Type.NONE, models.common.StudySource.Type.GIT)) {
-            jpaApi.withTransaction(em -> {em.find(Study.class, studyId).getStudySource().setType(type);});
+        for (String gitUrl : java.util.Arrays.asList(null, "https://example.org/study.git")) {
+            jpaApi.withTransaction(em -> {em.find(Study.class, studyId).getStudyConnections().setGitUrl(gitUrl);
+                em.find(Study.class, studyId).getStudyConnections().setLocalFolderPath(null);});
             for (String url : List.of(importUrl, endpoint())) {
                 assertEquals(400, api(url).get().getStatus());
                 assertEquals(400, api(url).post(body).getStatus());
@@ -245,13 +246,13 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
     public void honorsAllowedRootsAndSharesImportLock() throws Exception {
         try (var common = mockStatic(Common.class, CALLS_REAL_METHODS)) {
             common.when(Common::isServer).thenReturn(true);
-            common.when(Common::getStudySourcesLocalFolderAllowedRoots).thenReturn(List.of());
+            common.when(Common::getStudyConnectionsLocalFolderAllowedRoots).thenReturn(List.of());
             assertThrows(BadRequestException.class, () -> sync.exportToFolder(studyId, selection(true, true)));
             common.when(Common::isServer).thenReturn(false);
-            common.when(Common::getStudySourcesLocalFolderAllowedRoots).thenReturn(List.of(temporary.newFolder("other").toPath().toString()));
+            common.when(Common::getStudyConnectionsLocalFolderAllowedRoots).thenReturn(List.of(temporary.newFolder("other").toPath().toString()));
             assertThrows(BadRequestException.class, () -> sync.exportToFolder(studyId, selection(true, true)));
         }
-        try (var ignored = application.injector().instanceOf(StudySourceSyncIO.class).lock(studyId)) {
+        try (var ignored = application.injector().instanceOf(StudyImportExportFileOperations.class).lock(studyId)) {
             assertEquals(409, assertThrows(ConflictException.class, () -> sync.exportToFolder(studyId, selection(true, true))).getHttpStatus());
         }
         noTemporaryFiles();
@@ -273,7 +274,7 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
         assertFalse(Files.exists(folder.resolve("assets")));
         assertEquals("External", Json.parse(Files.readString(folder.resolve("custom.jas"))).path("data").path("title").asText());
         jpaApi.withTransaction(em -> {
-            em.find(Study.class, studyId).getStudySource().setLocalFolderPath(assets.toString());
+            em.find(Study.class, studyId).getStudyConnections().setLocalFolderPath(assets.toString());
         });
         assertThrows(BadRequestException.class, () -> sync.exportToFolder(studyId, selection(true, true)));
         noTemporaryFiles();

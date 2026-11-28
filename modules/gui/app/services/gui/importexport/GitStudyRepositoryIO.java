@@ -44,7 +44,7 @@ import java.util.Set;
  * not currently supported. JGit performs the Git operations inside Java; users do not need Git installed.
  */
 @Singleton
-public class GitStudySourceIO {
+public class GitStudyRepositoryIO {
 
     public record FetchedStudy(StagedStudySource content, String commitId) implements AutoCloseable {
         @Override
@@ -110,7 +110,7 @@ public class GitStudySourceIO {
             repository.getConfig().setBoolean("http", null, "sslVerify", true);
             try (Transport transport = openTransport(repository, url.trim())) {
                 transport.setCredentialsProvider(credentials);
-                transport.setTimeout(Math.toIntExact(Common.getStudySourcesGitTimeout().getSeconds()));
+                transport.setTimeout(Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds()));
                 transport.setCheckFetchedObjects(true);
                 try (FetchConnection connection = transport.openFetch()) {
                     Ref selected = selectRef(connection.getRefsMap(), ref);
@@ -152,9 +152,9 @@ public class GitStudySourceIO {
             boolean changed = !tree.equals(parent.getTree().getId());
             ObjectId commit = base;
             if (changed) {
-                String name = Common.getStudySourcesGitIdentityName();
-                String email = Common.getStudySourcesGitIdentityEmail();
-                if (Common.isStudySourcesGitIdentityUseUserDetails() && user != null) {
+                String name = Common.getStudyConnectionsGitIdentityName();
+                String email = Common.getStudyConnectionsGitIdentityEmail();
+                if (Common.isStudyConnectionsGitIdentityUseUserDetails() && user != null) {
                     if (user.getName() != null && !user.getName().isBlank()) name = user.getName();
                     if (user.getEmail() != null && !user.getEmail().isBlank()) email = user.getEmail();
                 }
@@ -221,7 +221,7 @@ public class GitStudySourceIO {
                             String branch, ObjectId base, ObjectId commit) throws IOException {
         try (Transport transport = openTransport(repository, url.trim())) {
             transport.setCredentialsProvider(credentials);
-            transport.setTimeout(Math.toIntExact(Common.getStudySourcesGitTimeout().getSeconds()));
+            transport.setTimeout(Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds()));
             var update = new RemoteRefUpdate(repository, null, commit, branch, false, null, base);
             transport.push(NullProgressMonitor.INSTANCE, List.of(update));
             switch (update.getStatus()) {
@@ -246,7 +246,7 @@ public class GitStudySourceIO {
      */
     private ObjectId fetchRevision(Repository repository, String url, String ref,
                                    ResolvedCredentials credentials) throws IOException {
-        int timeout = Math.toIntExact(Common.getStudySourcesGitTimeout().getSeconds());
+        int timeout = Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds());
         try (Transport transport = openTransport(repository, url.trim())) {
             transport.setCredentialsProvider(credentials);
             transport.setTimeout(timeout);

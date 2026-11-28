@@ -66,16 +66,16 @@ public class StudyDao extends AbstractDao {
     /**
      * Loads and locks a study and refreshes the source and credentials loaded before that lock.
      */
-    public Study findByIdWithSourceAndLock(long studyId) {
+    public Study findByIdWithConnectionsAndLock(long studyId) {
         return withTransaction(em -> {
             Study study = findById(studyId);
             if (study == null) return null;
             boolean alreadyLocked = em.getLockMode(study) == LockModeType.PESSIMISTIC_WRITE;
             study = findAndLock(study);
-            if (!alreadyLocked && study.getStudySource() != null) {
-                em.refresh(study.getStudySource());
-                if (study.getStudySource().getGitCredentials() != null) {
-                    em.refresh(study.getStudySource().getGitCredentials());
+            if (!alreadyLocked && study.getStudyConnections() != null) {
+                em.refresh(study.getStudyConnections());
+                if (study.getStudyConnections().getGitCredentials() != null) {
+                    em.refresh(study.getStudyConnections().getGitCredentials());
                 }
             }
             return study;

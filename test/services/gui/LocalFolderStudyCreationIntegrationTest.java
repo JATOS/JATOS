@@ -3,7 +3,7 @@ package services.gui;
 import general.common.Common;
 import http.common.Http.Context;
 import models.common.Study;
-import models.common.StudySource;
+import models.common.StudyConnections;
 import models.common.User;
 import org.junit.Before;
 import org.junit.Rule;
@@ -35,12 +35,12 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
     public void setupFolder() throws Exception {
         service = application.injector().instanceOf(LocalFolderStudyImportExport.class);
         Context.current().args().put(SIGNEDIN_USER, admin);
-        source = temporary.newFolder("source").toPath();
+        source = temporary.newFolder("connection").toPath();
     }
 
     private com.fasterxml.jackson.databind.node.ObjectNode sourceRequest(String path) {
         var body = Json.newObject();
-        body.set("source", Json.newObject().put("type", "LOCAL_FOLDER").put("localFolderPath", path));
+        body.set("connection", Json.newObject().put("type", "LOCAL_FOLDER").put("localFolderPath", path));
         return body;
     }
 
@@ -49,9 +49,9 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
         String url = "/jatos/api/v1/studies";
         var mixed = sourceRequest(source.toString()).put("title", "Override");
         assertEquals(400, api(url).post(mixed).getStatus());
-        assertEquals(400, api(url).post(Json.newObject().putNull("source")).getStatus());
+        assertEquals(400, api(url).post(Json.newObject().putNull("connection")).getStatus());
         var unsupported = sourceRequest(source.toString());
-        ((com.fasterxml.jackson.databind.node.ObjectNode) unsupported.get("source")).put("type", "GIT");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) unsupported.get("connection")).put("type", "GIT");
         assertEquals(400, api(url).post(unsupported).getStatus());
         for (String option : List.of("keepProperties", "keepAssets", "keepCurrentAssetsName", "renameAssets")) {
             assertEquals(400, api(url + "?" + option + "=true").post(sourceRequest(source.toString())).getStatus());
@@ -86,8 +86,8 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
             assertEquals(uuid, study.getUuid());
             assertEquals(admin.getUsername(), study.getOwner().getUsername());
             assertTrue(study.getUserList().contains(study.getOwner()));
-            assertEquals(StudySource.Type.LOCAL_FOLDER, study.getStudySource().getType());
-            assertEquals(source.toString(), study.getStudySource().getLocalFolderPath());
+            assertNotNull(study.getStudyConnections().getLocalFolderPath());
+            assertEquals(source.toString(), study.getStudyConnections().getLocalFolderPath());
         });
         assertEquals("example", Files.readString(IOUtils.generateStudyAssetsPath("folder-assets").resolve("index.html")));
         var duplicate = api("/jatos/api/v1/studies").post(sourceRequest(source.toString()));
@@ -121,6 +121,7 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
                 .header("Cookie", "PLAY_SESSION=test-session")
                 .cookie(play.mvc.Http.Cookie.builder("PLAY_SESSION", "test-session").build())
                 .session("username", admin.getUsername())
+                .session("sessionVersion", String.valueOf(admin.getSessionVersion()))
                 .session("signinTime", String.valueOf(System.currentTimeMillis()))
                 .session("lastActivityTime", String.valueOf(System.currentTimeMillis()))
                 .session("csrfToken", csrf)
@@ -180,7 +181,7 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
         assertEquals(response.getBody(), 400, response.getStatus());
         try (var common = mockStatic(Common.class, CALLS_REAL_METHODS)) {
             common.when(Common::isServer).thenReturn(true);
-            common.when(Common::getStudySourcesLocalFolderAllowedRoots).thenReturn(List.of());
+            common.when(Common::getStudyConnectionsLocalFolderAllowedRoots).thenReturn(List.of());
             assertThrows(exceptions.common.BadRequestException.class, () -> service.createStudyFromLocalFolder(source.toString()));
         }
         assertNoStaging();

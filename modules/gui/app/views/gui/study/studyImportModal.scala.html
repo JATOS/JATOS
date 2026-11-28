@@ -210,9 +210,9 @@
 
     function getStudyInfoCard(title, uuid, dirName) {
         return InfoCard.render([
-            {"name": "Study title", "value": title},
-            {"name": "Study UUID", "value": uuid, "tooltip": "Universally unique identifier - used to keep track of studies between different JATOS instances"},
-            {"name": "Study assets", "value": dirName, "tooltip": "Name of the directory that is linked to this study. In there all your study's assets, e.g. HTML, JavaScript, CSS, and images, will be saved."}
+            {"name": "Title", "value": title},
+            {"name": "UUID", "value": uuid, "tooltip": "Universally unique identifier - used to keep track of studies between different JATOS instances"},
+            {"name": "Assets", "value": dirName, "tooltip": "Name of the directory that is linked to this study. In there all your study's assets, e.g. HTML, JavaScript, CSS, and images, will be saved."}
         ]);
     }
 
