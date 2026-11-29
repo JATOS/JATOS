@@ -172,23 +172,4 @@ public class Components extends Controller {
         return ok(RequestScopeMessaging.asJson());
     }
 
-    /**
-     * DELETE request to remove a component.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    @Transactional
-    public Result remove(Long studyId, Long componentId) {
-        Study study = studyDao.findByIdWithComponents(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Component component = componentDao.findByIdWithStudy(componentId);
-        authorizationService.canUserAccessStudy(study, signedinUser, true);
-        authorizationService.canUserAccessComponent(component, signedinUser);
-
-        componentService.remove(component);
-        RequestScopeMessaging.success("Component deleted. Its files (including its HTML "
-            + "file) remain in the study assets directory.");
-        return ok(RequestScopeMessaging.asJson());
-    }
-
 }

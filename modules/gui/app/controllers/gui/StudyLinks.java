@@ -303,28 +303,6 @@ public class StudyLinks extends Controller {
     }
 
     /**
-     * POST request to change the property 'active' of a StudyLink.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    public Result toggleStudyLinkActive(Long studyId, Long batchId, String studyCode, Boolean active) {
-        Study study = studyDao.findById(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Batch batch = batchDao.findById(batchId);
-        StudyLink studyLink = studyLinkDao.findByStudyCode(studyCode);
-        authorizationService.canUserAccessStudy(study, signedinUser);
-        authorizationService.canUserAccessBatch(batch, signedinUser);
-
-        if (!batch.equals(studyLink.getBatch())) {
-            return forbidden("Not allowed to change this study link.");
-        }
-
-        studyLink.setActive(active);
-        studyLinkDao.merge(studyLink);
-        return ok(defaultJson.objAsJsonNode(studyLink.isActive()));
-    }
-
-    /**
      * POST request to change a Worker's comment. Traditionally, comments are stored with the Worker and not with the
      * StudyLink.
      */

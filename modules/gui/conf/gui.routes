@@ -5,7 +5,6 @@
 
 # Admin controller
 GET      /jatos/admin                                                       @controllers.gui.Admin.administration(request: Request)
-GET      /jatos/status                                                      @controllers.gui.Admin.status()
 GET      /jatos/studyManager                                                @controllers.gui.Admin.studyManager(request: Request)
 GET      /jatos/allStudiesData                                              @controllers.gui.Admin.allStudiesData()
 GET      /jatos/studiesData                                                 @controllers.gui.Admin.studiesDataByUser(username)
@@ -53,10 +52,7 @@ POST     /jatos/import/studyConfirmed                                       @con
 DELETE   /jatos/import/study                                                @controllers.gui.ImportExport.cancelStudyImport()
 
 # ApiTokens controller
-GET      /jatos/user/allApiTokenData                                        @auth.gui.ApiTokens.allTokenDataByUser()
 POST     /jatos/user/apiToken                                               @auth.gui.ApiTokens.generate(name, expires: Integer)
-DELETE   /jatos/user/apiToken/:id                                           @auth.gui.ApiTokens.remove(id: Long)
-POST     /jatos/user/apiToken/:id/active                                    @auth.gui.ApiTokens.toggleActive(id: Long, active: Boolean)
 
 # Users controller
 GET      /jatos/userManager                                                 @controllers.gui.Users.userManager(request: Request)
@@ -90,7 +86,6 @@ GET      /jatos/:studyId/results                                            @con
 POST     /jatos/study                                                       @controllers.gui.Studies.submitCreated(request: Request)
 GET      /jatos/:studyId/properties                                         @controllers.gui.Studies.properties(studyId: Long)
 POST     /jatos/:studyId/properties                                         @controllers.gui.Studies.submitEdited(request: Request, studyId: Long)
-POST     /jatos/:studyId/properties/description                             @controllers.gui.Studies.submitDescription(request: Request, studyId: Long)
 POST     /jatos/:studyId/memberUser                                         @controllers.gui.Studies.toggleMemberUser(studyId: Long, username, isMember: Boolean)
 POST     /jatos/:studyId/memberUsers                                        @controllers.gui.Studies.addAllMemberUsers(studyId: Long)
 DELETE   /jatos/:studyId/memberUsers                                        @controllers.gui.Studies.removeAllMemberUsers(studyId: Long)
@@ -111,7 +106,6 @@ GET      /jatos/:studyId/batch/:batchId/properties                          @con
 POST     /jatos/:studyId/batch/:batchId/properties                          @controllers.gui.StudyLinks.submitEditedBatchProperties(request: Request, studyId: Long, batchId: Long)
 GET      /jatos/:studyId/batch/:batchId/studyLinksSetupData                 @controllers.gui.StudyLinks.studyLinksSetupData(studyId: Long, batchId: Long)
 GET      /jatos/:studyId/batch/:batchId/studyLinksData                      @controllers.gui.StudyLinks.studyLinksData(studyId: Long, batchId: Long, workerType)
-POST     /jatos/:studyId/batch/:batchId/studyLink/:studyCode                @controllers.gui.StudyLinks.toggleStudyLinkActive(studyId: Long, batchId: Long, studyCode, active: Boolean)
 DELETE   /jatos/:studyId/batch/:batchId                                     @controllers.gui.StudyLinks.removeBatch(studyId: Long, batchId: Long)
 GET      /jatos/:studyId/batch/:batchId                                     @controllers.gui.StudyLinks.batchById(studyId: Long, batchId: Long)
 GET      /jatos/:studyId/batches                                            @controllers.gui.StudyLinks.batchesByStudy(studyId: Long)
@@ -122,7 +116,6 @@ POST     /jatos/worker/:workerId/comment                                    @con
 POST     /jatos/:studyId/component                                          @controllers.gui.Components.submitCreated(request: Request, studyId: Long)
 GET      /jatos/:studyId/:componentId/properties                            @controllers.gui.Components.properties(studyId: Long, componentId: Long)
 POST     /jatos/:studyId/:componentId/properties                            @controllers.gui.Components.submitEdited(request: Request, studyId: Long, componentId: Long)
-DELETE   /jatos/:studyId/:componentId                                       @controllers.gui.Components.remove(studyId: Long, componentId: Long)
 GET      /jatos/:studyId/:componentId/run                                   @controllers.gui.Components.runComponent(studyId: Long, componentId: Long, batchId: Long ?= -1, frames: Long ?= 1, hSplit: Long ?= 1, vSplit: Long ?= 1)
 GET      /jatos/:studyId/:componentId/clone                                 @controllers.gui.Components.cloneComponent(studyId: Long, componentId: Long)
 

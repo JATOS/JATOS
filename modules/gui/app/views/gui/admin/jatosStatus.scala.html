@@ -86,8 +86,9 @@
 
     (() => {
         $.getJSON({
-            url: window.routes.Admin.status,
-            success: function(status) {
+            url: window.routes.Api.adminStatus,
+            success: function(response) {
+                const status = response.data;
                 $("#jatosStatusStudies").text(`${status.studyCount} (${status.studyCountTotal})`);
                 $("#jatosStatusStudyResults").text(`${status.studyResultCount} (${status.studyResultCountTotal})`);
                 $("#jatosStatusWorkers").text(`${status.workerCount} (${status.workerCountTotal})`);

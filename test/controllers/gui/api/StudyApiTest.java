@@ -25,7 +25,7 @@ import static play.test.Helpers.*;
 public class StudyApiTest extends JatosTest {
 
     @Test
-    public void membershipGuiIdentifiesOwnerAndRestrictsControls() throws Exception {
+    public void membershipGuiIdentifiesOwnerAndInitiallyHidesManagementControls() throws Exception {
         Study study = importAndGetExampleStudy();
         User member = createUser("gui-member");
         assertThat(api("/jatos/api/v1/studies/" + study.getId() + "/members/" + member.getId())
@@ -39,27 +39,39 @@ public class StudyApiTest extends JatosTest {
         boolean previouslyEnabled = enabledField.getBoolean(null);
         enabledField.setBoolean(null, true);
         try {
-        for (User user : java.util.List.of(admin, member, superuser)) {
-            var request = fakeRequest(GET, "/jatos/" + study.getId() + "/memberUsers")
-                    .cookie(play.mvc.Http.Cookie.builder("PLAY_SESSION", "test-session").build())
-                    .session("username", user.getUsername())
-                    .session("signinTime", String.valueOf(System.currentTimeMillis()))
-                    .session("lastActivityTime", String.valueOf(System.currentTimeMillis()));
-            var result = route(application, request);
-            assertThat(result.status()).isEqualTo(OK);
-            JsonNode body = Json.parse(contentAsString(result));
-            assertThat(body.path("isOwner").asBoolean()).isEqualTo(!user.equals(member));
-            for (JsonNode row : body.path("data")) {
-                assertThat(row.path("isOwner").asBoolean())
-                        .isEqualTo(row.path("username").asText().equals(admin.getUsername()));
-                assertThat(row.path("id").asLong()).isPositive();
+            for (User user : java.util.List.of(admin, member, superuser)) {
+                var request = fakeRequest(GET, "/jatos/" + study.getId() + "/memberUsers")
+                        .cookie(play.mvc.Http.Cookie.builder("PLAY_SESSION", "test-session").build())
+                        .session("username", user.getUsername())
+                        .session("sessionVersion", String.valueOf(user.getSessionVersion()))
+                        .session("signinTime", String.valueOf(System.currentTimeMillis()))
+                        .session("lastActivityTime", String.valueOf(System.currentTimeMillis()));
+                var result = route(application, request);
+                assertThat(result.status()).isEqualTo(OK);
+                JsonNode body = Json.parse(contentAsString(result));
+                assertThat(body.path("isOwner").asBoolean()).isEqualTo(!user.equals(member));
+                for (JsonNode row : body.path("data")) {
+                    assertThat(row.path("isOwner").asBoolean())
+                            .isEqualTo(row.path("username").asText().equals(admin.getUsername()));
+                    assertThat(row.path("id").asLong()).isPositive();
+                }
+                request.uri("/jatos/" + study.getId());
+                var page = route(application, request);
+                assertThat(page.status()).isEqualTo(OK);
+                var document = org.jsoup.Jsoup.parse(contentAsString(page));
+                // The server renders these controls hidden for everyone. Browser JavaScript reveals them
+                // for owners and enabled superusers; HTML presence alone does not establish visibility.
+                for (String selector : java.util.List.of("#removeStudy", "a[href='#studyConnectionsModal']")) {
+                    var control = document.selectFirst(selector);
+                    assertThat(control).as(selector).isNotNull();
+                    var ownerAction = control.closest(".study-owner-action");
+                    assertThat(ownerAction).as(selector + " owner-only container").isNotNull();
+                    assertThat(ownerAction.hasClass("d-none")).as(selector + " initially hidden").isTrue();
+                }
+                assertThat(document.select("#exportStudy")).hasSize(1);
+                assertThat(document.select("[data-operation=IMPORT]")).isNotEmpty();
+                assertThat(document.select("[data-operation=EXPORT]")).isNotEmpty();
             }
-            request.uri("/jatos/" + study.getId());
-            String html = contentAsString(route(application, request));
-            assertThat(html.contains("id=\"removeStudy\"" )).isEqualTo(!user.equals(member));
-            assertThat(html).contains("id=\"exportStudy\"", "data-operation=\"IMPORT\"", "data-operation=\"EXPORT\"");
-            assertThat(html.contains("href=\"#studyConnectionsModal\"")).isEqualTo(!user.equals(member));
-        }
         } finally {
             enabledField.setBoolean(null, previouslyEnabled);
         }

@@ -19,7 +19,6 @@ import models.common.*;
 import models.gui.StudyProperties;
 import play.data.Form;
 import play.data.FormFactory;
-import play.data.validation.ValidationError;
 import play.mvc.Controller;
 import play.mvc.Http;
 import play.mvc.Result;
@@ -165,27 +164,6 @@ public class Studies extends Controller {
         } catch (IOException e) {
             return badRequest(form.withError(StudyProperties.DIR_NAME, e.getMessage()).errorsAsJson());
         }
-        return ok();
-    }
-
-    /**
-     * POST request to update study properties
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    public Result submitDescription(Http.Request request, Long studyId) {
-        Study study = studyDao.findById(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        authorizationService.canUserAccessStudy(study, signedinUser, true);
-
-        String description = request.body().asText();
-
-        StudyProperties sp = new StudyProperties();
-        sp.setDescription(description);
-        List<ValidationError> errors = sp.validateDescription();
-        if (!errors.isEmpty()) return badRequest(errors.getFirst().message());
-
-        studyService.updateDescription(study, description);
         return ok();
     }
 

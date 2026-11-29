@@ -86,12 +86,12 @@
     $("#studyDescriptionEditorSave").click(function() {
         const markdown = Editor.getValue("#studyDescriptionEditor");
         $.ajax({
-            type: 'POST',
-            url: window.routes.Studies.submitDescription(window.study.id),
+            type: 'PATCH',
+            url: window.routes.Api.updateStudy(window.study.id),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            contentType: 'text/plain; charset=utf-8',
+            contentType: 'application/json',
             processData: false,
-            data: markdown,
+            data: JSON.stringify({description: markdown}),
             success: function() {
                 $("#studyDescription").data("markdown", markdown);
                 draw();
@@ -100,7 +100,7 @@
             },
             error: function(err) {
                 alerts.warning("The study description was not saved.", 5000, true);
-                const errMsg = err.responseText ? err.responseText : "Couldn't save study description";
+                const errMsg = err.responseJSON?.error?.message ?? "Couldn't save study description";
                 alerts.error(errMsg, 0, true);
             }
         });

@@ -2,8 +2,8 @@
 @(implicit request: RequestHeader)
 
 @*
-* Global routes to JATOS GUI endpoints that cannot be reached by non-templates (e.g. JS modules in extra files)
-* The content is redundant to gui.routes
+* Global GUI and API routes used by browser JavaScript (including modules in extra files).
+* Keep these URLs aligned with gui.routes and api.routes.
 *@
 
 <script @{helper.CSPNonce.attr} type="module">
@@ -13,6 +13,12 @@
     window.routes = {};
 
     window.routes.Api = {};
+    window.routes.Api.adminStatus = `${basePath}jatos/api/v1/admin/status`;
+    window.routes.Api.userTokens = (userId) => `${basePath}jatos/api/v1/users/${userId}/tokens`;
+    window.routes.Api.updateToken = (id) => `${basePath}jatos/api/v1/tokens/${id}`;
+    window.routes.Api.deleteToken = (id) => `${basePath}jatos/api/v1/tokens/${id}`;
+    window.routes.Api.updateStudyCode = (code) => `${basePath}jatos/api/v1/studyCodes/${encodeURIComponent(code)}`;
+    window.routes.Api.deleteComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
     window.routes.Api.testToken = `${basePath}jatos/api/v1/admin/token`;
     window.routes.Api.exportStudy = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}`;
     window.routes.Api.deleteStudy = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}`;
@@ -46,10 +52,7 @@
     window.routes.Api.getStudyConnections = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections`;
     window.routes.Api.saveStudyConnections = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections`;
     window.routes.ApiTokens = {};
-    window.routes.ApiTokens.allTokenDataByUser = `${basePath}jatos/user/allApiTokenData`;
     window.routes.ApiTokens.generate = (name, expires) => `${basePath}jatos/user/apiToken?name=${name}&expires=${expires}`;
-    window.routes.ApiTokens.remove = (id) => `${basePath}jatos/user/apiToken/${id}`;
-    window.routes.ApiTokens.toggleActive = (id, active) => `${basePath}jatos/user/apiToken/${id}/active?active=${active}`;
 
     window.routes.Signin = {};
     window.routes.Signin.signin = `${basePath}jatos/signin`;
@@ -75,7 +78,6 @@
     window.routes.Studies.submitCreated = `${basePath}jatos/study`;
     window.routes.Studies.properties = (studyId) => `${basePath}jatos/${studyId}/properties`;
     window.routes.Studies.submitEdited = (studyId) => `${basePath}jatos/${studyId}/properties`;
-    window.routes.Studies.submitDescription = (studyId) => `${basePath}jatos/${studyId}/properties/description`;
     window.routes.Studies.toggleLock = (studyId) => `${basePath}jatos/${studyId}/lock/toggle`;
     window.routes.Studies.runStudy = (studyId, frames = 1, hSplit = 1, vSplit = 1) => `${basePath}jatos/${studyId}/run?frames=${frames}&hSplit=${hSplit}&vSplit=${vSplit}`;
     window.routes.Studies.cloneStudy = (studyId) => `${basePath}jatos/${studyId}/clone`;
@@ -88,7 +90,6 @@
     window.routes.Studies.memberUsers = (studyId) => `${basePath}jatos/${studyId}/memberUsers`;
 
     window.routes.Components = {};
-    window.routes.Components.remove = (studyId, componentId) => `${basePath}jatos/${studyId}/${componentId}`;
     window.routes.Components.runComponent = (studyId, componentId, frames = 1, hSplit = 1, vSplit = 1) => `${basePath}jatos/${studyId}/${componentId}/run?frames=${frames}&hSplit=${hSplit}&vSplit=${vSplit}`;
     window.routes.Components.cloneComponent = (studyId, componentId) => `${basePath}jatos/${studyId}/${componentId}/clone`;
     window.routes.Components.submitCreated = (studyId) => `${basePath}jatos/${studyId}/component`;
@@ -123,7 +124,6 @@
     window.routes.StudyLinks.studyLinksSetupData = (studyId, batchId) => `${basePath}jatos/${studyId}/batch/${batchId}/studyLinksSetupData`;
     window.routes.StudyLinks.toggleAllowedWorkerType = (studyId, batchId, workerType, allow) => `${basePath}jatos/${studyId}/batch/${batchId}/properties/workerType/${workerType}?allow=${allow}`;
     window.routes.StudyLinks.studyLinksData = (studyId, batchId, workerType) => `${basePath}jatos/${studyId}/batch/${batchId}/studyLinksData?workerType=${workerType}`;
-    window.routes.StudyLinks.toggleStudyLinkActive = (studyId, batchId, studyCode, active) => `${basePath}jatos/${studyId}/batch/${batchId}/studyLink/${studyCode}?active=${active}`;
     window.routes.StudyLinks.editWorkerComment = (workerId) => `${basePath}jatos/worker/${workerId}/comment`;
 
     window.routes.ImportExport = {};
@@ -145,7 +145,6 @@
 
     window.routes.Admin = {};
     window.routes.Admin.studyManager = `${basePath}jatos/studyManager`;
-    window.routes.Admin.status = `${basePath}jatos/status`;
     window.routes.Admin.allStudiesData = `${basePath}jatos/allStudiesData`;
     window.routes.Admin.studyAssetsSize = (studyId) => `${basePath}jatos/${studyId}/studyAssetsSize`;
     window.routes.Admin.resultDataSize = (studyId) => `${basePath}jatos/${studyId}/resultDataSize`;

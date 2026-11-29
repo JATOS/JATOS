@@ -144,15 +144,6 @@ public class Admin extends Controller {
     }
 
     /**
-     * Returns some status values
-     */
-    @Async(Executor.IO)
-    @Auth(roles = ADMIN)
-    public Result status() {
-        return ok(adminService.getAdminStatus());
-    }
-
-    /**
      * Returns study manager page
      */
     @Async(Executor.IO)

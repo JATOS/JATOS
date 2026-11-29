@@ -108,8 +108,8 @@
         }
         apiTokensTable = $('#apiTokensTable').DataTable({
             "ajax": {
-                "url" : window.routes.ApiTokens.allTokenDataByUser,
-                "error": (err) => err.responseJSON ? alerts.error(err.responseJSON?.error?.message, 0, true) : alerts.error("Cannot read token data", 0, true)
+                "url" : window.routes.Api.userTokens(window.signedinUser.id),
+                "error": (err) => alerts.error(err.responseJSON?.error?.message ?? "Cannot read token data", 0, true)
             },
             "dom": `<'row'<'col-sm-12'B>>
                     <'row'<'col-sm-12'tr>>
@@ -249,15 +249,17 @@
         const data = apiTokensTable.row(tr).data();
         const active = $(checkbox).is(':checked');
         $.ajax({
-            url : window.routes.ApiTokens.toggleActive(data.id, active),
-            type : "POST",
+            url : window.routes.Api.updateToken(data.id),
+            type : "PATCH",
+            contentType: "application/json",
+            data: JSON.stringify({active}),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            success: function() {
-                data.active = active;
+            success: function(response) {
+                data.active = response.data.active;
                 $(checkbox).prop('checked', data.active);
                 disableRow(tr, data);
             },
-            error: (err) => err.responseJSON ? alerts.error(err.responseJSON?.error?.message, 0, true) : alerts.error("Token activity couldn't be toggled", 0, true)
+            error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Token activity couldn't be toggled", 0, true)
         });
     });
 
@@ -274,11 +276,11 @@
             btnText: 'Delete',
             action: function() {
                 $.ajax({
-                    url : window.routes.ApiTokens.remove(data.id),
+                    url : window.routes.Api.deleteToken(data.id),
                     type : "DELETE",
                     headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
                     success: () => apiTokensTable.ajax.reload(null, false),
-                    error: (err) => err.responseJSON ? alerts.error(err.responseJSON?.error?.message, 0, true) : alerts.error("Token couldn't be deleted", 0, true)
+                    error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Token couldn't be deleted", 0, true)
                 });
             }
         });

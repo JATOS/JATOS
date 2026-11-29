@@ -210,15 +210,15 @@
             <p><b class="text-danger">This cannot be undone.</b></p>`;
         const action = function() {
             $.ajax({
-                url : window.routes.Components.remove(window.study.id, componentId),
+                url : window.routes.Api.deleteComponent(componentId),
                 type : 'DELETE',
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
                 beforeSend: WaitingModal.show,
-                success : function(result) {
-                    Alerts.showList(JSON.parse(result), undefined, true);
+                success : function() {
+                    Alerts.success("Component deleted. Its files (including its HTML file) remain in the study assets directory.", 5000, true);
                     componentsTable.ajax.reload();
                 },
-                error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't delete component", 0, true),
+                error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't delete component", 0, true),
                 complete: WaitingModal.hide
             });
         };
