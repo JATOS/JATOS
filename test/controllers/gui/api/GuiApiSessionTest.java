@@ -40,6 +40,30 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void titleOnlyStudyCreationWorksWithSessionAndCsrf() {
+        User user = createUser("gui-study-creator");
+        String path = "/studies?renameAssets=false";
+        var body = Json.newObject().put("title", "New study ä 日本語");
+        assertThat(route(application, request(user, POST, path)
+                .header("Csrf-Token", "invalid").bodyJson(body)).status()).isEqualTo(FORBIDDEN);
+
+        Result result = route(application, request(user, POST, path).bodyJson(body));
+        assertThat(result.status()).as(contentAsString(result)).isEqualTo(CREATED);
+        JsonNode data = Json.parse(contentAsString(result)).path("data");
+        assertThat(data.path("id").asLong()).isPositive();
+        assertThat(data.path("title").asText()).isEqualTo(body.path("title").asText());
+        Study study = getStudy(data.path("id").asLong());
+        assertThat(study.getOwner().getUsername()).isEqualTo(user.getUsername());
+        assertThat(study.getBatchList()).hasSize(1);
+        assertThat(study.getComponentList()).isEmpty();
+        assertThat(study.getDirName()).isEqualTo(study.getUuid());
+        assertThat(java.nio.file.Files.isDirectory(java.nio.file.Path.of(
+                general.common.Common.getStudyAssetsRootPath(), study.getDirName()))).isTrue();
+        assertThat(route(application, request(user, GET, "/studies/" + study.getId() + "/properties"))
+                .status()).isEqualTo(OK);
+    }
+
+    @Test
     public void statusAndTokenManagementWorkWithSessions() {
         assertThat(ok(request(admin, GET, "/admin/status")).path("data").path("userCount").asInt())
                 .isGreaterThanOrEqualTo(1);

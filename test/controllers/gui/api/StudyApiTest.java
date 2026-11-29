@@ -172,6 +172,17 @@ public class StudyApiTest extends JatosTest {
         assertThat(data.get("id")).isNotNull();
     }
 
+    @Test
+    public void createStudy_withEmptyTitle_returnsFieldErrorsForCreatorForm() {
+        WSResponse response = api("/jatos/api/v1/studies?renameAssets=false")
+                .post(Json.newObject().put("title", ""));
+
+        assertThat(response.getStatus()).isEqualTo(BAD_REQUEST);
+        JsonNode error = response.asJson().path("error");
+        assertThat(error.path("code").asText()).isEqualTo("VALIDATION_ERROR");
+        assertThat(error.path("fields").path("title").get(0).asText()).isEqualTo("Missing title");
+    }
+
     /** Existing-study imports must serialize lazy associations after the import transaction has committed. */
     @Test
     public void importExistingStudy_keepPropertiesAndAssets_returnsCompleteResponse() throws Exception {

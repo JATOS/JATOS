@@ -83,7 +83,6 @@ GET      /jatos/:studyId/tableData                                          @con
 GET      /jatos/:studyId/results                                            @controllers.gui.StudyResults.studysStudyResults(request: Request, studyId: Long)
 
 # Studies controller
-POST     /jatos/study                                                       @controllers.gui.Studies.submitCreated(request: Request)
 GET      /jatos/:studyId/properties                                         @controllers.gui.Studies.properties(studyId: Long)
 POST     /jatos/:studyId/properties                                         @controllers.gui.Studies.submitEdited(request: Request, studyId: Long)
 POST     /jatos/:studyId/memberUser                                         @controllers.gui.Studies.toggleMemberUser(studyId: Long, username, isMember: Boolean)

@@ -117,20 +117,6 @@ public class Studies extends Controller {
     }
 
     /**
-     * POST request to create a new study.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    public Result submitCreated(Http.Request request) {
-        Form<StudyProperties> form = formFactory.form(StudyProperties.class).bindFromRequest(request);
-        if (form.hasErrors()) return badRequest(form.errorsAsJson());
-
-        StudyProperties studyProperties = form.get();
-        Study study = studyService.createAndPersistStudyAndAssetsDir(studyProperties, false);
-        return ok(String.valueOf(study.getId()));
-    }
-
-    /**
      * GET request that returns the study properties as JSON.
      */
     @Async(Executor.IO)
