@@ -170,6 +170,7 @@ class Toolbars {
 
         new $.fn.dataTable.Buttons(dataTable, {
             "name": "deleteButton",
+            "dom": { "button": { "className": "btn" } },
             "buttons": [
                 {
                     "text": '<i class="bi-x-circle-fill pe-1"></i>Delete',
