@@ -184,7 +184,8 @@ public class StudyApi extends Controller {
 
     private Result createStudyFromConnection(JsonNode json) {
         JsonNode connection = json.get("connection");
-        if (!connection.isObject()) throw new BadRequestException("'connection' must be a JSON object.", INVALID_REQUEST);
+        if (!connection.isObject())
+            throw new BadRequestException("'connection' must be a JSON object.", INVALID_REQUEST);
         StudyConnectionsProperties props = strictJson.updateFromJson(new StudyConnectionsProperties(), connection);
         if (props.isDisconnect())
             throw new BadRequestException("Cannot disconnect a connection when creating a study.", INVALID_REQUEST);
@@ -355,6 +356,9 @@ public class StudyApi extends Controller {
         boolean isAdminNonMember = signedinUser.isAdmin() && !isMemberOrSuperuser;
 
         JsonNode json = apiService.getJsonFromBody(request);
+        if (json.has("locked")) {
+            throw new BadRequestException("The study is locked. Use the study lock endpoint to unlock it.");
+        }
         ObjectNode jsonObj = apiService.normalizeJsonInputField(json, "studyInput");
 
         // Admins who are not members: only allow toggling "active"
@@ -370,7 +374,7 @@ public class StudyApi extends Controller {
             return ok(ApiEnvelope.wrap(responseJson).asJsonNode());
         }
 
-        authorizationService.canUserAccessStudy(study, signedinUser, true);
+        authorizationService.canUserAccessStudy(study, signedinUser);
 
         StudyProperties props = studyService.bindToProperties(study);
         props = strictJson.updateFromJson(props, jsonObj);
@@ -380,6 +384,32 @@ public class StudyApi extends Controller {
 
         JsonNode studyNode = domainJsonMapper.studyAsJsonForApi(study, false, false);
         return ok(ApiEnvelope.wrap(studyNode).asJsonNode());
+    }
+
+    /**
+     * Sets the study lock without changing any other properties.
+     */
+    @Async(Executor.IO)
+    @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
+    @BodyParser.Of(ApiJsonBodyParser.class)
+    @Transactional
+    public Result updateStudyLock(play.mvc.Http.Request request, String id) {
+        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
+        Study study = studyService.getStudyFromIdOrUuid(id);
+        authorizationService.canUserAccessStudy(study, signedinUser);
+
+        JsonNode json = apiService.getJsonFromBody(request);
+        if (!json.isObject() || json.size() != 1 || !json.path("locked").isBoolean()) {
+            throw new BadRequestException("Expected only 'locked', a boolean.");
+        }
+        boolean locked = json.get("locked").booleanValue();
+        if (study.isLocked() != locked) {
+            study.setLocked(locked);
+            studyDao.merge(study);
+            studyLogger.log(study, signedinUser, locked ? "Locked study" : "Unlocked study");
+        }
+        return ok(ApiEnvelope.wrap(Json.newObject().put("id", study.getId())
+                .put("locked", study.isLocked())).asJsonNode());
     }
 
     /**

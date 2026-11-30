@@ -13,8 +13,6 @@ import json.common.DomainJsonMapper;
 import models.common.User;
 import models.common.User.Role;
 import models.gui.ChangePasswordProperties;
-import models.gui.NewUserProperties;
-import models.gui.UserProperties;
 import play.data.DynamicForm;
 import play.data.Form;
 import play.data.FormFactory;
@@ -117,50 +115,6 @@ public class Users extends Controller {
     public Result signedinUserData() {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         return ok(domainJsonMapper.getSingleUserData(signedinUser));
-    }
-
-    /**
-     * Handles POST request of user create form. Only users with Role ADMIN are allowed to create new users.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = ADMIN)
-    public Result create(Http.Request request) {
-        Form<NewUserProperties> form = formFactory.form(NewUserProperties.class).bindFromRequest(request);
-        if (form.hasErrors()) return badRequest(form.errorsAsJson());
-        User newUser = userService.registerUser(form.get());
-        return ok(domainJsonMapper.getSingleUserData(newUser));
-    }
-
-    /**
-     * Handles POST request of user edit profile form (except password and roles). This POST can come from the user
-     * themselves or from an admin user to edit another user.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, ADMIN, SUPERUSER})
-    public Result edit(Http.Request request) {
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        DynamicForm requestData = formFactory.form().bindFromRequest(request);
-        String username = requestData.get("username");
-        String normalizedUsernameOfUserToChange = User.normalizeUsername(username);
-        User user = userDao.findByUsername(normalizedUsernameOfUserToChange);
-        if (user == null) return badRequest("User doesn't exist");
-
-        if (user.isOauthGoogle() || user.isOidc() || user.isOrcid() || user.isSram() || user.isConext()) {
-            return forbidden(user.getAuthMethod() + " authenticated users can't have their profile changed.");
-        }
-
-        if (!signedinUser.isAdmin() && !normalizedUsernameOfUserToChange.equals(signedinUser.getUsername())) {
-            return forbidden("You are not allowed to get data for this user.");
-        }
-
-        Form<UserProperties> form = formFactory.form(UserProperties.class).bindFromRequest(request);
-        if (form.hasErrors()) return badRequest(form.errorsAsJson());
-
-        // Update user in the database: so far it's only the user's name
-        user.setName(form.get().getName());
-        user.setEmail(form.get().getEmail());
-        userDao.merge(user);
-        return ok();
     }
 
     /**

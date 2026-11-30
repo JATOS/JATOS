@@ -20,6 +20,7 @@
     // Study
     window.routes.Api.importOrCreateStudy = `${basePath}jatos/api/v1/studies`;
     window.routes.Api.getStudyProperties = (id) => `${basePath}jatos/api/v1/studies/${id}/properties`;
+    window.routes.Api.updateStudyLock = (id) => `${basePath}jatos/api/v1/studies/${id}/lock`;
     window.routes.Api.updateStudy = (id) => `${basePath}jatos/api/v1/studies/${id}/properties`;
     window.routes.Api.exportStudy = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}`;
     window.routes.Api.deleteStudy = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}`;
@@ -74,6 +75,7 @@
     window.routes.Api.exportResultMetadata = (isApiCall) => `${basePath}jatos/api/v1/results/metadata?isApiCall=${isApiCall}`;
 
     // User
+    window.routes.Api.createUser = () => `${basePath}jatos/api/v1/users`;
     window.routes.Api.getUser = (id) => `${basePath}jatos/api/v1/users/${id}`;
     window.routes.Api.updateUser = (id) => `${basePath}jatos/api/v1/users/${id}`;
     window.routes.Api.changeUserRole = (id) => `${basePath}jatos/api/v1/users/${id}/roles`;
@@ -105,11 +107,9 @@
     window.routes.Home.branding = `${basePath}jatos/branding`;
 
     window.routes.Studies = {};
-    window.routes.Studies.toggleLock = (studyId) => `${basePath}jatos/${studyId}/lock/toggle`;
     window.routes.Studies.runStudy = (studyId, frames = 1, hSplit = 1, vSplit = 1) => `${basePath}jatos/${studyId}/run?frames=${frames}&hSplit=${hSplit}&vSplit=${vSplit}`;
     window.routes.Studies.cloneStudy = (studyId) => `${basePath}jatos/${studyId}/clone`;
     window.routes.Studies.tableDataByStudy = (studyId) => `${basePath}jatos/${studyId}/componentsTableData`;
-    window.routes.Studies.changeComponentOrder = (studyId, componentId, newPosition) => `${basePath}jatos/${studyId}/componentOrder?componentId=${componentId}&newPosition=${newPosition}`;
     window.routes.Studies.study = (studyId) => `${basePath}jatos/${studyId}`;
     window.routes.Studies.toggleMemberUser = (studyId, username, isMember) => `${basePath}jatos/${studyId}/memberUser?username=${username}&isMember=${isMember}`;
     window.routes.Studies.addAllMemberUsers = (studyId) => `${basePath}jatos/${studyId}/memberUsers`;
@@ -152,13 +152,11 @@
 
     window.routes.Users = {};
     window.routes.Users.signedinUserData = `${basePath}jatos/user/signedinUser`;
-    window.routes.Users.edit = () => `${basePath}jatos/user/profile`;
     window.routes.Users.remove = () => `${basePath}jatos/user/delete`;
     window.routes.Users.changePasswordByUser = `${basePath}jatos/user/passwordByUser`;
     window.routes.Users.changePasswordByAdmin = `${basePath}jatos/user/passwordByAdmin`;
     window.routes.Users.userManager = `${basePath}jatos/userManager`;
     window.routes.Users.allUserData = `${basePath}jatos/user/allUserData`;
-    window.routes.Users.create = `${basePath}jatos/user`;
     window.routes.Users.toggleRole = (role, value) => `${basePath}jatos/user/properties/role?role=${role}&value=${value}`;
     window.routes.Users.studiesDataByUser = (username) => `${basePath}jatos/studiesData?username=${username}`;
 

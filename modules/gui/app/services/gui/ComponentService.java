@@ -1,5 +1,6 @@
 package services.gui;
 
+import exceptions.common.BadRequestException;
 import daos.common.ComponentDao;
 import daos.common.StudyDao;
 import messaging.common.RequestScopeMessaging;
@@ -101,6 +102,32 @@ public class ComponentService {
         component.setComments(updatedProps.getComments());
         component.setComponentInput(updatedProps.getComponentInput());
         componentDao.merge(component);
+        if (updatedProps.getPosition() != null) {
+            changeComponentPosition(updatedProps.getPosition(), component.getStudy(), component);
+        }
+    }
+
+    /**
+     * Changes the position of the given component within the given study to the new position given in the newPosition.
+     * Remember the first position is 1 (and not 0). Throws BadRequestException if the number has a wrong format or
+     * number isn't within the study's positions.
+     */
+    public void changeComponentPosition(int newPosition, Study study, Component component) {
+        try {
+            int currentIndex = study.getComponentList().indexOf(component);
+
+            if (currentIndex == -1) {
+                throw new BadRequestException("Component does not belong to study");
+            }
+
+            int newIndex = newPosition - 1;
+            Component movedComponent = study.getComponentList().remove(currentIndex);
+            study.getComponentList().add(newIndex, movedComponent);
+
+            studyDao.merge(study);
+        } catch (IndexOutOfBoundsException e) {
+            throw new BadRequestException("Unknown position for component in study");
+        }
     }
 
     /**
@@ -159,6 +186,9 @@ public class ComponentService {
      */
     public Component createAndPersistComponent(Study study, ComponentProperties componentProperties) {
         Component component = bindToComponent(componentProperties);
+        if (componentProperties.getPosition() != null) {
+            study.getComponentList().add(componentProperties.getPosition() - 1, component);
+        }
         return createAndPersistComponent(study, component);
     }
 

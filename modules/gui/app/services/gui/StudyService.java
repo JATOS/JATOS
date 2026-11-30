@@ -4,7 +4,6 @@ import com.google.common.base.Strings;
 import daos.common.BatchDao;
 import daos.common.StudyDao;
 import daos.common.UserDao;
-import exceptions.common.BadRequestException;
 import exceptions.common.ForbiddenException;
 import exceptions.common.JatosException;
 import exceptions.common.ValidationException;
@@ -244,29 +243,6 @@ public class StudyService {
         study.removeAllUsers(usersToRemove);
 
         studyDao.merge(study);
-    }
-
-    /**
-     * Changes the position of the given component within the given study to the new position given in the newPosition.
-     * Remember the first position is 1 (and not 0). Throws BadRequestException if the number has a wrong format or
-     * number isn't within the study's positions.
-     */
-    public void changeComponentPosition(int newPosition, Study study, Component component) {
-        try {
-            int currentIndex = study.getComponentList().indexOf(component);
-
-            if (currentIndex == -1) {
-                throw new BadRequestException("Component does not belong to study");
-            }
-
-            int newIndex = newPosition - 1;
-            Component movedComponent = study.getComponentList().remove(currentIndex);
-            study.getComponentList().add(newIndex, movedComponent);
-
-            studyDao.merge(study);
-        } catch (IndexOutOfBoundsException e) {
-            throw new BadRequestException("Unknown position for component in study");
-        }
     }
 
     public Study createAndPersistStudyAndAssetsDir(StudyProperties props, boolean renameAssets) {

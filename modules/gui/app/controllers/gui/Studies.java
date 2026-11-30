@@ -11,7 +11,6 @@ import daos.common.*;
 import exceptions.common.ForbiddenException;
 import exceptions.common.NotFoundException;
 import general.common.Common;
-import general.common.StudyLogger;
 import http.common.Http.Context;
 import json.common.DefaultJson;
 import json.common.DomainJsonMapper;
@@ -43,12 +42,10 @@ public class Studies extends Controller {
     private final BreadcrumbsService breadcrumbsService;
     private final BatchService batchService;
     private final StudyDao studyDao;
-    private final ComponentDao componentDao;
     private final StudyResultDao studyResultDao;
     private final UserDao userDao;
     private final ComponentResultDao componentResultDao;
     private final StudyLinkDao studyLinkDao;
-    private final StudyLogger studyLogger;
     private final DefaultJson defaultJson;
     private final DomainJsonMapper domainJsonMapper;
 
@@ -59,12 +56,10 @@ public class Studies extends Controller {
             BreadcrumbsService breadcrumbsService,
             BatchService batchService,
             StudyDao studyDao,
-            ComponentDao componentDao,
             StudyResultDao studyResultDao,
             UserDao userDao,
             ComponentResultDao componentResultDao,
             StudyLinkDao studyLinkDao,
-            StudyLogger studyLogger,
             DefaultJson defaultJson,
             DomainJsonMapper domainJsonMapper) {
         this.authorizationService = authorizationService;
@@ -73,12 +68,10 @@ public class Studies extends Controller {
         this.breadcrumbsService = breadcrumbsService;
         this.batchService = batchService;
         this.studyDao = studyDao;
-        this.componentDao = componentDao;
         this.studyResultDao = studyResultDao;
         this.userDao = userDao;
         this.componentResultDao = componentResultDao;
         this.studyLinkDao = studyLinkDao;
-        this.studyLogger = studyLogger;
         this.defaultJson = defaultJson;
         this.domainJsonMapper = domainJsonMapper;
     }
@@ -107,26 +100,6 @@ public class Studies extends Controller {
 
     public Result study(Http.Request request, Long studyId) {
         return study(request, studyId, Http.Status.OK);
-    }
-
-    /**
-     * POST request to swap the locked field of a study.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    public Result toggleLock(Long studyId) {
-        Study study = studyDao.findById(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        authorizationService.canUserAccessStudy(study, signedinUser);
-
-        study.setLocked(!study.isLocked());
-        studyDao.merge(study);
-        if (study.isLocked()) {
-            studyLogger.log(study, signedinUser, "Locked study");
-        } else {
-            studyLogger.log(study, signedinUser, "Unlocked study");
-        }
-        return ok(String.valueOf(study.isLocked()));
     }
 
     /**
@@ -215,24 +188,6 @@ public class Studies extends Controller {
         authorizationService.checkStudyOwner(study, signedinUser, false);
 
         studyService.removeAllUserMembers(study);
-        return ok();
-    }
-
-    /**
-     * POST request to change the order of components within a study.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    @Transactional
-    public Result changeComponentOrder(Long studyId, Long componentId, int newPosition) {
-        Study study = studyDao.findByIdWithComponents(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Component component = componentDao.findById(componentId);
-        authorizationService.canUserAccessStudy(study, signedinUser, true);
-        authorizationService.canUserAccessComponent(component, signedinUser);
-
-        studyService.changeComponentPosition(newPosition, study, component);
-
         return ok();
     }
 

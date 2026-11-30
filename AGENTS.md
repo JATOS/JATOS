@@ -24,6 +24,8 @@ dependencies.
 - Keep it simple. Prefer human-readable concise code.
 - Keep changes focused on the requested task.
 - Follow surrounding code style; avoid unrelated formatting or refactoring.
+- In `jatos-api.yaml`, use short inline mappings for simple schema properties (e.g. `locked: {type: boolean}`).
+  Quote descriptions containing commas or other YAML flow syntax; use block format for nested or multiline definitions.
 - Read relevant build files and test documentation before changing tooling.
 - Treat build files and lockfiles as the source of truth for versions.
 - Do not edit vendored libraries unless the task requires it.

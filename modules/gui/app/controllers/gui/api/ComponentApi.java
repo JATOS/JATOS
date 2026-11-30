@@ -98,7 +98,8 @@ public class ComponentApi extends Controller {
 
         JsonNode json = apiService.getJsonFromBody(request);
         ObjectNode jsonObj = apiService.normalizeJsonInputField(json, "componentInput");
-        ComponentProperties props = strictJson.jsonNodeAsObj(jsonObj, ComponentProperties.class);
+        ComponentProperties props = strictJson.updateFromJson(new ComponentProperties(), jsonObj);
+        props.setMaxPosition(study.getComponentList().size() + 1);
         apiService.validateProps(props);
 
         Component component = componentService.createAndPersistComponent(study, props);
@@ -110,6 +111,7 @@ public class ComponentApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
+    @Transactional
     public Result updateComponent(Http.Request request, String id) {
         Component component = componentService.getComponentFromIdOrUuid(id);
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
@@ -119,6 +121,7 @@ public class ComponentApi extends Controller {
         ObjectNode jsonObj = apiService.normalizeJsonInputField(json, "componentInput");
         ComponentProperties props = componentService.bindToProperties(component);
         props = strictJson.updateFromJson(props, jsonObj);
+        props.setMaxPosition(component.getStudy().getComponentList().size());
         apiService.validateProps(props);
 
         componentService.updateComponentAfterEdit(component, props);

@@ -1,14 +1,13 @@
 package models.gui;
 
-import com.fasterxml.jackson.annotation.JsonAlias;
-import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.annotation.*;
 import com.google.common.base.Strings;
+import json.common.DefaultJson;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
 import play.data.validation.Constraints;
 import play.data.validation.Constraints.Validatable;
 import play.data.validation.ValidationError;
-import json.common.DefaultJson;
 
 import java.sql.Timestamp;
 import java.util.ArrayList;
@@ -29,6 +28,7 @@ public class ComponentProperties implements Validatable<List<ValidationError>> {
     public static final String HTML_FILE_PATH = "htmlFilePath";
     public static final String COMPONENT_INPUT = "componentInput";
     public static final String COMMENTS = "comments";
+    public static final String POSITION = "position";
 
     @JsonProperty(access = READ_ONLY)
     private Long id;
@@ -45,6 +45,19 @@ public class ComponentProperties implements Validatable<List<ValidationError>> {
     private Long studyId;
 
     private String title;
+
+    /**
+     * Optional one-based position; omitted means append on creation or keep the current order on update.
+     */
+    @JsonProperty(access = WRITE_ONLY)
+    @JsonSetter(nulls = Nulls.FAIL)
+    private Integer position;
+
+    /**
+     * Server-supplied upper bound for position validation.
+     */
+    @JsonIgnore
+    private Integer maxPosition;
 
     /**
      * Timestamp of the creation or the last update of this component
@@ -123,6 +136,19 @@ public class ComponentProperties implements Validatable<List<ValidationError>> {
 
     public String getTitle() {
         return this.title;
+    }
+
+    public Integer getPosition() {
+        return position;
+    }
+
+    public void setPosition(Integer position) {
+        this.position = position;
+    }
+
+    @JsonIgnore
+    public void setMaxPosition(int maxPosition) {
+        this.maxPosition = maxPosition;
     }
 
     public void setDate(Timestamp date) {
@@ -215,7 +241,7 @@ public class ComponentProperties implements Validatable<List<ValidationError>> {
             if (!(htmlFilePath.matches(pathRegEx))) {
                 errorList.add(
                         new ValidationError(HTML_FILE_PATH, "Not a valid path or filename. Remember to "
-            + "use '/' as folder separator, and to include the file extension. You can leave it empty for now."));
+                                + "use '/' as folder separator, and to include the file extension. You can leave it empty for now."));
             }
         }
         if (comments != null && !Jsoup.isValid(comments, Safelist.none())) {
@@ -223,6 +249,11 @@ public class ComponentProperties implements Validatable<List<ValidationError>> {
         }
         if (!Strings.isNullOrEmpty(componentInput) && !DefaultJson.isValid(componentInput)) {
             errorList.add(new ValidationError(COMPONENT_INPUT, "Invalid JSON format"));
+        }
+        if (position != null && (position < 1 || (maxPosition != null && position > maxPosition))) {
+            errorList.add(new ValidationError(POSITION, maxPosition == null
+                    ? "Position must be at least 1."
+                    : "Position must be between 1 and " + maxPosition + "."));
         }
         return errorList.isEmpty() ? null : errorList;
     }

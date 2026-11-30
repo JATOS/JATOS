@@ -998,6 +998,38 @@ paths:
         '404':
           $ref: '#/components/responses/NotFoundError'
 
+  /jatos/api/v1/studies/{id}/lock:
+    patch:
+      summary: Lock or unlock a study
+      tags: [ study ]
+      parameters:
+        - $ref: '#/components/parameters/StudyIdOrUuidParameter'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ locked ]
+              properties:
+                locked: {type: boolean}
+      responses:
+        '200':
+          description: The study's lock state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeStudyLock'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
   /jatos/api/v1/studies/{id}/properties:
     get:
       summary: Get study properties
@@ -3009,6 +3041,14 @@ components:
       required: [ id, uuid, active ]
       additionalProperties: false
 
+    StudyLock:
+      type: object
+      properties:
+        id: {type: integer, format: int64, description: Study ID.}
+        locked: {type: boolean, description: Current lock state.}
+      required: [ id, locked ]
+      additionalProperties: false
+
     Study:
       type: object
       description: Study properties. Includes components, batches, and members.
@@ -3017,7 +3057,7 @@ components:
         uuid: {type: string, description: The UUID identifier for the study.}
         title: {type: string, description: Title of the study}
         description: {type: string, nullable: true, description: Description of the study}
-        locked: {type: boolean, description: Is the study locked}
+        locked: {type: boolean, readOnly: true, description: 'Is the study locked.'}
         active: {type: boolean, description: Is the study activated}
         groupStudy: {type: boolean, description: Is the study a group study}
         linearStudy: {type: boolean, description: Is the study a linear study}
@@ -3465,16 +3505,19 @@ components:
       allOf:
         - $ref: "#/components/schemas/ComponentUpsert"
         - type: object
+          properties:
+            position: {type: integer, minimum: 1, description: 'Optional one-based insertion position, at most the current component count plus one. Omit to append the component.'}
           required:
             - title
       additionalProperties: false
 
     ComponentUpdate:
-      description: Component properties update payload.
+      description: Component properties update payload. Omitted properties remain unchanged. Position changes require an unlocked study and shift the intervening components.
       allOf:
         - $ref: "#/components/schemas/ComponentUpsert"
         - type: object
           properties:
+            position: {type: integer, minimum: 1, description: 'Optional one-based position within the study, at most its component count. Omit to keep the current order.'}
             htmlFileRename: {type: boolean, description: Whether the actual HTML file on disk should be renamed., default: false}
 
     CreateBatch:
@@ -3681,6 +3724,14 @@ components:
           description: Envelope returned when an admin toggles only the study's `active` flag.
           properties:
             data: { $ref: '#/components/schemas/StudyActiveToggled' }
+          required: [ data ]
+
+    ApiEnvelopeStudyLock:
+      allOf:
+        - $ref: "#/components/schemas/ApiEnvelopeSuccess"
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/StudyLock' }
           required: [ data ]
 
     ApiEnvelopeComponent:

@@ -35,6 +35,9 @@ public class StudyServiceIntegrationTest extends JatosTest {
     private StudyService studyService;
 
     @Inject
+    private ComponentService componentService;
+
+    @Inject
     private IOUtils ioUtils;
 
     @Inject
@@ -291,7 +294,7 @@ public class StudyServiceIntegrationTest extends JatosTest {
     }
 
     /**
-     * StudyService.changeComponentPosition(): change the position of a component within the study (hint: the first
+     * ComponentService.changeComponentPosition(): change the position of a component within the study (hint: the first
      * position is 1 and not 0)
      */
     @Test
@@ -315,7 +318,7 @@ public class StudyServiceIntegrationTest extends JatosTest {
         // Exception if the position is a negative number
         study = studyDao.findByIdWithComponents(studyId);
         try {
-            studyService.changeComponentPosition(-1, study, study.getFirstComponent().orElseThrow());
+            componentService.changeComponentPosition(-1, study, study.getFirstComponent().orElseThrow());
             Fail.fail();
         } catch (BadRequestException e) {
             // Must throw a BadRequestException
@@ -324,7 +327,7 @@ public class StudyServiceIntegrationTest extends JatosTest {
         // Exception if the position isn't within the study
         study = studyDao.findByIdWithComponents(studyId);
         try {
-            studyService.changeComponentPosition(100, study, study.getFirstComponent().orElseThrow());
+            componentService.changeComponentPosition(100, study, study.getFirstComponent().orElseThrow());
             Fail.fail();
         } catch (BadRequestException e) {
             // Must throw a BadRequestException
@@ -570,7 +573,7 @@ public class StudyServiceIntegrationTest extends JatosTest {
     private void checkChangeToPosition(int fromPosition, int toPosition, long studyId) {
         Study s = studyDao.findByIdWithComponents(studyId);
         Component c = s.getComponent(fromPosition);
-        studyService.changeComponentPosition(toPosition, s, c);
+        componentService.changeComponentPosition(toPosition, s, c);
         assertThat(s.getComponent(toPosition)).isEqualTo(c);
     }
 

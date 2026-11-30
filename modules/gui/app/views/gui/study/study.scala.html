@@ -214,16 +214,18 @@
 
     $('#lockStudy').click(function() {
         $.ajax({
-            url : window.routes.Studies.toggleLock(window.study.id),
-            type : "POST",
+            url : window.routes.Api.updateStudyLock(window.study.id),
+            type : "PATCH",
+            contentType: 'application/json',
+            data: JSON.stringify({locked: !window.study.isLocked}),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
             success : function(response) {
-                window.study.isLocked = response === 'true';
+                window.study.isLocked = response.data.locked;
                 drawLockButton();
                 $(document).trigger("study-lock-changed");
 
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't toggle study lock", 0, true)
+            error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't toggle study lock", 0, true)
         });
     });
 

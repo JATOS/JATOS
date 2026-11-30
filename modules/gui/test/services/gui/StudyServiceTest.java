@@ -146,7 +146,7 @@ public class StudyServiceTest {
         Component c3 = s.getComponentList().get(2);
 
         // move c2 to position 1
-        studyService.changeComponentPosition(1, s, c2);
+        new ComponentService(studyDao, mock(daos.common.ComponentDao.class), ioUtils).changeComponentPosition(1, s, c2);
 
         assertThat(s.getComponentList()).containsExactly(c2, c1, c3);
         verify(studyDao).merge(s);
@@ -155,7 +155,7 @@ public class StudyServiceTest {
     @Test(expected = BadRequestException.class)
     public void changeComponentPosition_outOfBounds_throws() {
         Study s = newStudyWithComponents("T", "d", 2);
-        studyService.changeComponentPosition(5, s, s.getComponentList().getFirst());
+        new ComponentService(studyDao, mock(daos.common.ComponentDao.class), ioUtils).changeComponentPosition(5, s, s.getComponentList().getFirst());
     }
 
     @Test

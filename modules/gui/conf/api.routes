@@ -67,6 +67,7 @@ POST     /jatos/api/v1/studies                                              @con
 GET      /jatos/api/v1/studies/:id                                          @controllers.gui.api.StudyApi.exportStudy(id)
 DELETE   /jatos/api/v1/studies/:id                                          @controllers.gui.api.StudyApi.deleteStudy(id)
 GET      /jatos/api/v1/studies/:id/properties                               @controllers.gui.api.StudyApi.getStudyProperties(id, withComponentProperties: Boolean ?= false, withBatchProperties: Boolean ?= false)
+PATCH    /jatos/api/v1/studies/:id/lock                                     @controllers.gui.api.StudyApi.updateStudyLock(request: Request, id)
 PATCH    /jatos/api/v1/studies/:id/properties                               @controllers.gui.api.StudyApi.updateStudyProperties(request: Request, id)
 GET      /jatos/api/v1/studies/:id/connections/git/pull                                                  @controllers.gui.api.StudyApi.previewStudyGitPull(id)
 POST     /jatos/api/v1/studies/:id/connections/git/pull                                                  @controllers.gui.api.StudyApi.pullStudyFromGit(request: Request, id)

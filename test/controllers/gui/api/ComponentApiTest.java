@@ -47,6 +47,40 @@ public class ComponentApiTest extends JatosTest {
         assertThat(data.get("id")).isNotNull();
     }
 
+    @Test
+    public void createComponent_insertsAtRequestedPositionAndRejectsInvalidPositions() {
+        Study study = importAndGetExampleStudy();
+        String path = "/jatos/api/v1/studies/" + study.getId() + "/components";
+        java.util.List<Long> expected = new java.util.ArrayList<>();
+        api(path).get().asJson().path("data").forEach(c -> expected.add(c.path("id").asLong()));
+        for (int position : new int[]{1, 2, expected.size() + 3}) {
+            WSResponse response = api(path).post(Json.newObject().put("title", "Inserted component")
+                    .put("htmlFilePath", "index.html").put("position", position));
+            assertThat(response.getStatus()).isEqualTo(OK);
+            expected.add(position - 1, response.asJson().path("data").path("id").asLong());
+            java.util.List<Long> actual = new java.util.ArrayList<>();
+            api(path).get().asJson().path("data").forEach(c -> actual.add(c.path("id").asLong()));
+            assertThat(actual).containsExactlyElementsOf(expected);
+        }
+        JsonNode before = api(path).get().asJson().path("data");
+        for (JsonNode position : java.util.List.of(Json.toJson(0), Json.toJson(-1),
+                Json.toJson(expected.size() + 2), Json.toJson(1.5), Json.toJson("1"),
+                com.fasterxml.jackson.databind.node.NullNode.instance)) {
+            ObjectNode body = Json.newObject().put("title", "Invalid component");
+            body.set("position", position);
+            assertThat(api(path).post(body).getStatus()).isEqualTo(play.test.Helpers.BAD_REQUEST);
+            assertThat(api(path).get().asJson().path("data")).isEqualTo(before);
+        }
+        WSResponse invalidRange = api(path).post(Json.newObject().put("title", "Invalid component")
+                .put("position", 0).put("maxPosition", 1000));
+        assertThat(invalidRange.getStatus()).isEqualTo(play.test.Helpers.BAD_REQUEST);
+        assertThat(invalidRange.asJson().path("error").path("fields").path("position").isArray()).isTrue();
+        WSResponse appended = api(path).post(Json.newObject().put("title", "Appended component"));
+        assertThat(appended.getStatus()).isEqualTo(OK);
+        assertThat(api(path).get().asJson().path("data").get(expected.size()).path("id"))
+                .isEqualTo(appended.asJson().path("data").path("id"));
+    }
+
     // ---------- /jatos/api/v1/components/:id ----------
 
     @Test

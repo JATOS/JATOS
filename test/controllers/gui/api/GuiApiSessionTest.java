@@ -40,6 +40,115 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void componentPositionWorksWithSessionsAndProtectsStudyOrder() {
+        Study study = importAndGetExampleStudy();
+        String listPath = "/studies/" + study.getId() + "/components";
+        JsonNode created = ok(request(admin, POST, listPath).bodyJson(Json.newObject()
+                .put("title", "Move me").put("htmlFilePath", "index.html"))).path("data");
+        String path = "/components/" + created.path("id").asLong();
+        var first = Json.newObject().put("position", 1);
+        assertThat(route(application, request(admin, "PATCH", path)
+                .header("Csrf-Token", "invalid").bodyJson(first)).status()).isEqualTo(FORBIDDEN);
+        JsonNode moved = ok(request(admin, "PATCH", path).bodyJson(first)).path("data");
+        assertThat(moved.path("title")).isEqualTo(created.path("title"));
+        assertThat(moved.path("htmlFilePath")).isEqualTo(created.path("htmlFilePath"));
+        ok(request(admin, "PATCH", path).bodyJson(first));
+        JsonNode ordered = ok(request(admin, GET, listPath)).path("data");
+        assertThat(ordered.get(0).path("id")).isEqualTo(created.path("id"));
+        for (var body : java.util.List.of(Json.newObject().put("position", 0),
+                Json.newObject().put("position", ordered.size() + 1),
+                Json.newObject().put("position", 1.5), Json.newObject().put("position", "1"),
+                Json.newObject().putNull("position"))) {
+            assertThatThrownBy(() -> route(application, request(admin, "PATCH", path).bodyJson(body)))
+                    .isInstanceOfAny(exceptions.common.BadRequestException.class, exceptions.common.FieldValidationException.class);
+        }
+        assertThat(ok(request(admin, GET, listPath)).path("data")).isEqualTo(ordered);
+        // UUIDs work too, including moving the component back to the last position.
+        ok(request(admin, "PATCH", "/components/" + created.path("uuid").asText())
+                .bodyJson(Json.newObject().put("position", ordered.size())));
+        assertThat(ok(request(admin, GET, listPath)).path("data").get(ordered.size() - 1).path("id"))
+                .isEqualTo(created.path("id"));
+        ok(request(admin, "PATCH", path).bodyJson(Json.newObject().put("title", "Renamed").put("position", 1)));
+        JsonNode combined = ok(request(admin, GET, listPath)).path("data").get(0);
+        assertThat(combined.path("id")).isEqualTo(created.path("id"));
+        assertThat(combined.path("title").asText()).isEqualTo("Renamed");
+        User outsider = createUser("reorder-outsider");
+        assertThatThrownBy(() -> route(application, request(outsider, "PATCH", path).bodyJson(first)))
+                .isInstanceOf(ForbiddenException.class);
+        ok(request(admin, "PATCH", "/studies/" + study.getId() + "/lock")
+                .bodyJson(Json.newObject().put("locked", true)));
+        assertThatThrownBy(() -> route(application, request(admin, "PATCH", path).bodyJson(first)))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
+    public void lockedStudyRequiresSeparateUnlockBeforePropertyChanges() {
+        Study study = importAndGetExampleStudy();
+        String path = "/studies/" + study.getId() + "/properties";
+        String lockPath = "/studies/" + study.getId() + "/lock";
+        assertThat(route(application, request(admin, "PATCH", lockPath).header("Csrf-Token", "invalid")
+                .bodyJson(Json.newObject().put("locked", true))).status()).isEqualTo(FORBIDDEN);
+        assertThat(ok(request(admin, "PATCH", lockPath).bodyJson(Json.newObject().put("locked", true)))
+                .path("data").path("locked").asBoolean()).isTrue();
+        for (var body : java.util.List.of(
+                Json.newObject().put("title", "Changed"),
+                Json.newObject().put("locked", false).put("title", "Changed"),
+                Json.newObject().put("locked", false).put("active", false),
+                Json.newObject().put("locked", "false"))) {
+            assertThatThrownBy(() -> route(application, request(admin, "PATCH", path).bodyJson(body)))
+                    .isInstanceOf(ForbiddenException.class);
+        }
+        JsonNode unchanged = ok(request(admin, GET, path)).path("data");
+        assertThat(unchanged.path("locked").asBoolean()).isTrue();
+        assertThat(unchanged.path("title").asText()).isEqualTo(study.getTitle());
+        for (var body : java.util.List.of(Json.newObject(), Json.newObject().putNull("locked"),
+                Json.newObject().put("locked", "false"),
+                Json.newObject().put("locked", false).put("title", "Changed"))) {
+            assertThatThrownBy(() -> route(application, request(admin, "PATCH", lockPath).bodyJson(body)))
+                    .isInstanceOf(exceptions.common.BadRequestException.class);
+        }
+        User outsider = createUser("unlock-outsider");
+        assertThatThrownBy(() -> route(application, request(outsider, "PATCH", lockPath)
+                .bodyJson(Json.newObject().put("locked", false)))).isInstanceOf(ForbiddenException.class);
+        assertThat(ok(request(admin, "PATCH", lockPath).bodyJson(Json.newObject().put("locked", false)))
+                .path("data").path("locked").asBoolean()).isFalse();
+        assertThatThrownBy(() -> route(application, request(admin, "PATCH", path)
+                .bodyJson(Json.newObject().put("locked", true))))
+                .isInstanceOf(exceptions.common.BadRequestException.class);
+        assertThat(ok(request(admin, "PATCH", path).bodyJson(Json.newObject().put("title", "Changed")))
+                .path("data").path("title").asText()).isEqualTo("Changed");
+    }
+
+    @Test
+    public void userFormsWorkWithSessionsAndPreserveUneditedProperties() {
+        var creation = Json.newObject().put("username", "gui-created-user").put("name", "Created user")
+                .put("email", "created@example.org").put("password", "Strong-test-password-123!")
+                .put("authMethod", "DB");
+        assertThat(route(application, request(admin, POST, "/users")
+                .header("Csrf-Token", "invalid").bodyJson(creation)).status()).isEqualTo(FORBIDDEN);
+        Result result = route(application, request(admin, POST, "/users").bodyJson(creation));
+        assertThat(result.status()).as(contentAsString(result)).isEqualTo(CREATED);
+        JsonNode created = Json.parse(contentAsString(result)).path("data");
+        String path = "/users/" + created.path("id").asLong();
+        JsonNode edited = ok(request(admin, "PATCH", path).bodyJson(Json.newObject()
+                .put("name", "Edited user").put("email", "edited@example.org"))).path("data");
+        assertThat(edited.path("name").asText()).isEqualTo("Edited user");
+        assertThat(edited.path("email").asText()).isEqualTo("edited@example.org");
+        assertThat(edited.path("username")).isEqualTo(created.path("username"));
+        assertThat(edited.path("roles")).isEqualTo(created.path("roles"));
+        assertThat(edited.path("active")).isEqualTo(created.path("active"));
+        assertThat(edited.path("authMethod")).isEqualTo(created.path("authMethod"));
+        assertThatThrownBy(() -> route(application, request(admin, "PATCH", path)
+                .bodyJson(Json.newObject().put("name", ""))))
+                .isInstanceOf(exceptions.common.FieldValidationException.class)
+                .hasMessageContaining("name");
+        User other = createUser("gui-profile-other");
+        assertThatThrownBy(() -> route(application, request(other, "PATCH", path)
+                .bodyJson(Json.newObject().put("name", "Unauthorized"))))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
     public void batchFormsWorkWithSessionsAndPreserveDefaults() {
         Study study = importAndGetExampleStudy();
         var creation = Json.newObject().put("title", "GUI batch");
