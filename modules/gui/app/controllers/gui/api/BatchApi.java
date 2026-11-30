@@ -139,6 +139,7 @@ public class BatchApi extends Controller {
         Batch batch = batchService.getBatchFromIdOrUuid(id);
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessBatch(batch, signedinUser, true);
+        authorizationService.checkNotDefaultBatch(batch);
         batchService.remove(batch);
         return ok(ApiEnvelope.wrap("Batch deleted successfully").asJsonNode());
     }

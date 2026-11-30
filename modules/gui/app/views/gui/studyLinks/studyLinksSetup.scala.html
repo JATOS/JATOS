@@ -185,15 +185,27 @@
         const allow = $(checkbox).is(':checked');
         const batch = Helpers.getDataFromDataTableRow($("#batchTable").DataTable(), checkbox);
         const studyLinksSetupDiv = $(checkbox).closest('.study-links-setup-item');
+        const checkboxes = studyLinksSetupDiv.find('.active-type');
+        checkboxes.prop('disabled', true);
+        const allowedWorkerTypes = new Set(batch.allowedWorkerTypes);
+        if (allow) allowedWorkerTypes.add(workerType);
+        else allowedWorkerTypes.delete(workerType);
         $.ajax({
-            url: window.routes.StudyLinks.toggleAllowedWorkerType(window.study.id, batch.id, workerType, allow),
-            type : "POST",
+            url: window.routes.Api.updateBatch(batch.id),
+            type: 'PATCH',
+            contentType: 'application/json',
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            success: function(allowedWorkerTypes) {
-                batch.allowedWorkerTypes = allowedWorkerTypes;
-                setAllowedWorkerTypes(studyLinksSetupDiv, allowedWorkerTypes);
+            data: JSON.stringify({allowedWorkerTypes: [...allowedWorkerTypes]}),
+            success: function(response) {
+                batch.allowedWorkerTypes = response.data.allowedWorkerTypes;
+                setAllowedWorkerTypes(studyLinksSetupDiv, batch.allowedWorkerTypes);
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't change type activation.", 0, true)
+            error: function(err) {
+                Alerts.error(err.responseJSON?.error?.message ?? "Couldn't change type activation.", 0, true);
+            },
+            complete: function() {
+                checkboxes.prop('disabled', false);
+            }
         });
     });
 

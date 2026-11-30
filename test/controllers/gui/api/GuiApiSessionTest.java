@@ -40,6 +40,53 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void batchFormsWorkWithSessionsAndPreserveDefaults() {
+        Study study = importAndGetExampleStudy();
+        var creation = Json.newObject().put("title", "GUI batch");
+        creation.putArray("allowedWorkerTypes").add("PersonalSingle").add("PersonalMultiple");
+        String createPath = "/studies/" + study.getId() + "/batches";
+        assertThat(route(application, request(admin, POST, createPath)
+                .header("Csrf-Token", "invalid").bodyJson(creation)).status()).isEqualTo(FORBIDDEN);
+        JsonNode created = ok(request(admin, POST, createPath).bodyJson(creation)).path("data");
+        String path = "/batches/" + created.path("id").asLong();
+        assertThat(created.path("allowedWorkerTypes").toString()).contains("PersonalSingle", "PersonalMultiple");
+        assertThat(created.path("allowedWorkerTypes").size()).isEqualTo(2);
+        ok(request(admin, "PATCH", path).bodyJson(Json.newObject().put("active", false)));
+        var properties = Json.newObject().put("title", "Edited batch").put("comments", "Comments")
+                .put("batchInput", "{\"message\":\"日本語\"}")
+                .put("maxTotalWorkers", 100).put("maxTotalMembers", 10).put("maxActiveMembers", 5);
+        properties.putArray("allowedWorkerTypes").add("PersonalSingle").add("GeneralMultiple");
+        ok(request(admin, "PATCH", path).bodyJson(properties));
+        JsonNode reloaded = ok(request(admin, GET, path)).path("data");
+        assertThat(reloaded.path("title").asText()).isEqualTo("Edited batch");
+        assertThat(reloaded.path("active").asBoolean()).isFalse();
+        assertThat(reloaded.path("batchInput").path("message").asText()).isEqualTo("日本語");
+        assertThat(reloaded.path("maxTotalWorkers").asInt()).isEqualTo(100);
+        assertThat(reloaded.path("maxTotalMembers").asInt()).isEqualTo(10);
+        assertThat(reloaded.path("maxActiveMembers").asInt()).isEqualTo(5);
+        var unlimited = Json.newObject().put("batchInput", "");
+        unlimited.putNull("maxTotalWorkers").putNull("maxTotalMembers").putNull("maxActiveMembers");
+        unlimited.putArray("allowedWorkerTypes");
+        ok(request(admin, "PATCH", path).bodyJson(unlimited));
+        reloaded = ok(request(admin, GET, path)).path("data");
+        assertThat(reloaded.path("allowedWorkerTypes").size()).isZero();
+        assertThat(reloaded.path("maxTotalWorkers").isNull()).isTrue();
+        assertThat(reloaded.path("maxTotalMembers").isNull()).isTrue();
+        assertThat(reloaded.path("maxActiveMembers").isNull()).isTrue();
+        var toggle = Json.newObject();
+        toggle.putArray("allowedWorkerTypes").add("GeneralSingle");
+        ok(request(admin, "PATCH", path).bodyJson(toggle));
+        reloaded = ok(request(admin, GET, path)).path("data");
+        assertThat(reloaded.path("allowedWorkerTypes").get(0).asText()).isEqualTo("GeneralSingle");
+        assertThat(reloaded.path("title").asText()).isEqualTo("Edited batch");
+        assertThat(reloaded.path("active").asBoolean()).isFalse();
+        assertThatThrownBy(() -> route(application, request(admin, DELETE,
+                "/batches/" + study.getDefaultBatch().getId()))).isInstanceOf(ForbiddenException.class);
+        ok(request(admin, DELETE, path));
+        assertThatThrownBy(() -> route(application, request(admin, GET, path))).isInstanceOf(NotFoundException.class);
+    }
+
+    @Test
     public void studyAndComponentPropertyFormsWorkWithSessions() throws Exception {
         Study study = importAndGetExampleStudy();
         String studyPath = "/studies/" + study.getId() + "/properties";

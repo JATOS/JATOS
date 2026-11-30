@@ -80,7 +80,7 @@
                         </label>
                         <div class="col-sm-9">
                             <div class="form-control" id="batchPropertiesJsonEditor"></div>
-                            @* We use a hidden textarea here to transfer the JSON data into the form POST *@
+                            @* Hidden validation target for the JSON editor *@
                             <textarea id="batchPropertiesFormBatchInput" name="batchInput" hidden></textarea>
                         </div>
                     </div>
@@ -138,9 +138,9 @@
     $('#batchTable').on('click', '.batch-properties', function() {
         const batch = Helpers.getDataFromDataTableRow($("#batchTable").DataTable(), this);
         $.ajax({
-            url: window.routes.StudyLinks.batchProperties(window.study.id, batch.id),
-            success: function(properties) {
-                fillBatchPropertiesForm(batch, properties);
+            url: window.routes.Api.getBatch(batch.id),
+            success: function(response) {
+                fillBatchPropertiesForm(batch, response.data);
                 $('#batchPropertiesModal').modal('show');
             },
             error: (err) => Alerts.error("Couldn't load batch properties.", 0, true)
@@ -161,8 +161,8 @@
         $.each(properties.allowedWorkerTypes, function(index, type) {
             $(`#batchPropertiesForm${type}`).prop('checked', true);
         });
-
-        Editor.setup("json", properties.batchInput, "#batchPropertiesJsonEditor");
+        const batchInput = properties.batchInput == null ? "" : JSON.stringify(properties.batchInput);
+        Editor.setup("json", batchInput, "#batchPropertiesJsonEditor");
 
         // Group properties
         if (window.study.isGroupStudy) {
@@ -219,21 +219,28 @@
     });
 
     $("#batchPropertiesConfirmed").click(function(event) {
-        // Put JSON from editor into textarea to let it be picked up by form.serialize
-        const batchInput = Editor.getValue('#batchPropertiesJsonEditor');
-        $("#batchPropertiesFormBatchInput").val(batchInput);
-        const isMaxTotalWorkerLimited = $('#batchPropertiesFormMaxTotalWorkerLimited').prop('checked');
-        const isMaxTotalMemberLimited = $('#batchPropertiesFormMaxTotalMemberLimited').prop('checked');
-        const isMaxActiveMemberLimited = $('#batchPropertiesFormMaxActiveMemberLimited').prop('checked');
-        if (!isMaxTotalWorkerLimited) $('#batchPropertiesFormMaxTotalWorkers').val(null);
-        if (!isMaxTotalMemberLimited) $('#batchPropertiesFormMaxTotalMembers').val(null);
-        if (!isMaxActiveMemberLimited) $('#batchPropertiesFormMaxActiveMembers').val(null);
         const batchId = $('#batchPropertiesModal').data('properties').id;
+        const properties = {
+            title: $('#batchPropertiesFormTitle').val(),
+            comments: $('#batchPropertiesFormComments').val(),
+            batchInput: Editor.getValue('#batchPropertiesJsonEditor'),
+            allowedWorkerTypes: $('#batchPropertiesForm input[name^="allowedWorkerTypeValues"]:checked')
+                .map(function() { return this.value; }).get(),
+            maxTotalWorkers: $('#batchPropertiesFormMaxTotalWorkerLimited').prop('checked')
+                ? Number($('#batchPropertiesFormMaxTotalWorkers').val()) : null
+        };
+        if (window.study.isGroupStudy) {
+            properties.maxTotalMembers = $('#batchPropertiesFormMaxTotalMemberLimited').prop('checked')
+                ? Number($('#batchPropertiesFormMaxTotalMembers').val()) : null;
+            properties.maxActiveMembers = $('#batchPropertiesFormMaxActiveMemberLimited').prop('checked')
+                ? Number($('#batchPropertiesFormMaxActiveMembers').val()) : null;
+        }
         $.ajax({
-            type: 'POST',
-            url: window.routes.StudyLinks.submitEditedBatchProperties(window.study.id, batchId),
+            type: 'PATCH',
+            url: window.routes.Api.updateBatch(batchId),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data: $('#batchPropertiesForm').serialize(),
+            contentType: 'application/json',
+            data: JSON.stringify(properties),
             success: function(response) {
                 $('#batchPropertiesModal').modal('hide');
                 Alerts.success("The batch properties were changed successfully.", 5000, true);
@@ -242,12 +249,11 @@
             error: function(err) {
                 FormValidation.clear("#batchPropertiesForm");
                 alerts.warning("The batch was not saved.", 10000, true);
-                if (Helpers.isJson(err.responseText)) {
-                    FormValidation.show("#batchPropertiesForm", err.responseJSON);
-                } else if (err.responseText) {
-                    alerts.error(err.responseText, 0, true);
+                const error = err.responseJSON?.error;
+                if (error?.fields) {
+                    FormValidation.show("#batchPropertiesForm", error.fields);
                 } else {
-                    alerts.error("Couldn't change batch properties", 0, true);
+                    alerts.error(error?.message ?? "Couldn't change batch properties", 0, true);
                 }
             }
         });

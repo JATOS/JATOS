@@ -198,15 +198,15 @@
             <p><b class="text-danger">This cannot be undone.</b></p>`;
         const action = () => {
             $.ajax({
-                url : window.routes.StudyLinks.removeBatch(window.study.id, batch.id),
+                url : window.routes.Api.deleteBatch(batch.id),
                 type : 'DELETE',
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
                 beforeSend: WaitingModal.show,
                 success : function(result) {
-                    Alerts.showList(JSON.parse(result), undefined, true);
+                    Alerts.success(result.message, 5000, true);
                     batchTable.ajax.reload();
                 },
-                error: (err) => err.responseText ? alerts.error(err.responseText, 0, true) : alerts.error("Couldn't delete batch", 0, true),
+                error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Couldn't delete batch", 0, true),
                 complete: WaitingModal.hide
             });
         };

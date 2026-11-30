@@ -76,6 +76,25 @@ public class BatchApiTest extends JatosTest {
     }
 
     @Test
+    public void deleteBatch_defaultBatchIsForbiddenAndRemainsAccessible() {
+        Study study = importAndGetExampleStudy();
+        Long batchId = study.getDefaultBatch().getId();
+        WSResponse response = api("/jatos/api/v1/batches/" + batchId).delete();
+        assertThat(response.getStatus()).isEqualTo(FORBIDDEN);
+        assertThat(api("/jatos/api/v1/batches/" + batchId).get().getStatus()).isEqualTo(OK);
+        assertThat(getStudy(study.getId()).getDefaultBatch().getId()).isEqualTo(batchId);
+    }
+
+    @Test
+    public void updateBatch_invalidLimitReturnsFieldErrors() {
+        Study study = importAndGetExampleStudy();
+        String path = "/jatos/api/v1/batches/" + study.getDefaultBatch().getId();
+        WSResponse response = api(path).patch(Json.newObject().put("maxTotalWorkers", 0));
+        assertThat(response.getStatus()).isEqualTo(BAD_REQUEST);
+        assertThat(response.asJson().path("error").path("fields").path("maxTotalWorkers").isArray()).isTrue();
+    }
+
+    @Test
     public void deleteBatch_removesBatch() {
         Study study = importAndGetExampleStudy();
         // Create a new batch so we don't delete the default one if others depend on it

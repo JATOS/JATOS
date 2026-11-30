@@ -46,9 +46,13 @@
     $("#batchCreatorConfirmed").click(function(event) {
         $.ajax({
             type: 'POST',
-            url: window.routes.StudyLinks.submitCreatedBatch(window.study.id),
+            url: window.routes.Api.createBatch(window.study.id),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data: $('#batchCreatorForm').serialize(),
+            contentType: 'application/json',
+            data: JSON.stringify({
+                title: $('#batchCreatorTitle').val(),
+                allowedWorkerTypes: ['PersonalSingle', 'PersonalMultiple']
+            }),
             success: function(response) {
                 $('#batchCreatorModal').modal('hide');
                 $('#batchTable').DataTable().ajax.reload();
@@ -56,12 +60,11 @@
             error: function(err) {
                 FormValidation.clear("#batchCreatorForm");
                 alerts.warning("The batch was not added.", 5000, true);
-                if (Helpers.isJson(err.responseText)) {
-                    FormValidation.show("#batchCreatorForm", err.responseJSON);
-                } else if (err.responseText) {
-                    alerts.error(err.responseText, 0, true);
+                const error = err.responseJSON?.error;
+                if (error?.fields) {
+                    FormValidation.show("#batchCreatorForm", error.fields);
                 } else {
-                    alerts.error("Couldn't add a new batch", 0, true);
+                    alerts.error(error?.message ?? "Couldn't add a new batch", 0, true);
                 }
             }
         });
