@@ -12,49 +12,72 @@
 
     window.routes = {};
 
+
+    // ### API routes
+
     window.routes.Api = {};
+
+    // Study
+    window.routes.Api.importOrCreateStudy = `${basePath}jatos/api/v1/studies`;
     window.routes.Api.getStudyProperties = (id) => `${basePath}jatos/api/v1/studies/${id}/properties`;
-    window.routes.Api.getComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
-    window.routes.Api.createComponent = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/components`;
-    window.routes.Api.studyAsset = (studyId, path) => `${basePath}jatos/api/v1/studies/${studyId}/assets/${path.split('/').map(encodeURIComponent).join('/')}`;
-    window.routes.Api.adminStatus = `${basePath}jatos/api/v1/admin/status`;
-    window.routes.Api.userTokens = (userId) => `${basePath}jatos/api/v1/users/${userId}/tokens`;
-    window.routes.Api.updateToken = (id) => `${basePath}jatos/api/v1/tokens/${id}`;
-    window.routes.Api.deleteToken = (id) => `${basePath}jatos/api/v1/tokens/${id}`;
-    window.routes.Api.updateStudyCode = (code) => `${basePath}jatos/api/v1/studyCodes/${encodeURIComponent(code)}`;
-    window.routes.Api.deleteComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
-    window.routes.Api.testToken = `${basePath}jatos/api/v1/admin/token`;
+    window.routes.Api.updateStudy = (id) => `${basePath}jatos/api/v1/studies/${id}/properties`;
     window.routes.Api.exportStudy = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}`;
     window.routes.Api.deleteStudy = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}`;
     window.routes.Api.studyLog = (studyId, entryLimit, download) => `${basePath}jatos/api/v1/studies/${studyId}/log?entryLimit=${entryLimit}&download=${download}`;
-    window.routes.Api.listLogs = `${basePath}jatos/api/v1/admin/logs/list`;
-    window.routes.Api.getLog = (filename, limit, reverse) => `${basePath}jatos/api/v1/admin/logs/${filename}?limit=${limit}&reverse=${reverse}`;
-    window.routes.Api.exportSingleResultFile = (componentResultId, filename) => `${basePath}jatos/api/v1/results/files/${filename}?componentResultId=${componentResultId}`;
-    window.routes.Api.exportResults = (isApiCall) => `${basePath}jatos/api/v1/results?isApiCall=${isApiCall}`;
-    window.routes.Api.exportResultData = (asPlainText, isApiCall) => `${basePath}jatos/api/v1/results/data?asPlainText=${asPlainText}&isApiCall=${isApiCall}`;
-    window.routes.Api.exportResultFiles = `${basePath}jatos/api/v1/results/files`;
-    window.routes.Api.exportResultMetadata = (isApiCall) => `${basePath}jatos/api/v1/results/metadata?isApiCall=${isApiCall}`;
+    window.routes.Api.studyAsset = (studyId, path) => `${basePath}jatos/api/v1/studies/${studyId}/assets/${path.split('/').map(encodeURIComponent).join('/')}`;
     window.routes.Api.getStudyCodes = (studyId, batchId, workerType, comment, amount) => `${basePath}jatos/api/v1/studies/${studyId}/studyCodes?batchId=${batchId}&type=${workerType}&comment=${comment}&amount=${amount}`;
+    window.routes.Api.updateStudyCode = (code) => `${basePath}jatos/api/v1/studyCodes/${encodeURIComponent(code)}`;
     window.routes.Api.removeStudyMember = (id, userId) => `${basePath}jatos/api/v1/studies/${id}/members/${userId}`;
     window.routes.Api.changeStudyOwner = (id, userId) => `${basePath}jatos/api/v1/studies/${id}/owner/${userId}`;
-    window.routes.Api.updateStudy = (id) => `${basePath}jatos/api/v1/studies/${id}/properties`;
-    window.routes.Api.updateComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
-    window.routes.Api.updateBatch = (id) => `${basePath}jatos/api/v1/batches/${id}`;
-    window.routes.Api.getUser = (id) => `${basePath}jatos/api/v1/users/${id}`;
-    window.routes.Api.updateUser = (id) => `${basePath}jatos/api/v1/users/${id}`;
-    window.routes.Api.changeUserRole = (id) => `${basePath}jatos/api/v1/users/${id}/roles`;
-    window.routes.Api.getBatchSession = (id) => `${basePath}jatos/api/v1/batches/${id}/session?asText=true`;
-    window.routes.Api.updateBatchSession = (id, version) => `${basePath}jatos/api/v1/batches/${id}/session?version=${version}`;
-    window.routes.Api.getGroupsOfBatch = (id) => `${basePath}jatos/api/v1/batches/${id}/groups`;
-    window.routes.Api.getGroupSession = (id) => `${basePath}jatos/api/v1/groups/${id}/session?asText=true`;
-    window.routes.Api.updateGroupSession = (id, version) => `${basePath}jatos/api/v1/groups/${id}/session?version=${version}`;
-    window.routes.Api.importOrCreateStudy = `${basePath}jatos/api/v1/studies`;
+    window.routes.Api.getStudyConnections = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections`;
+    window.routes.Api.saveStudyConnections = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections`;
     window.routes.Api.studyGitPull = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections/git/pull`;
     window.routes.Api.studyGitPush = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections/git/push`;
     window.routes.Api.studyFolderImport = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections/folder/import`;
     window.routes.Api.studyFolderExport = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections/folder/export`;
-    window.routes.Api.getStudyConnections = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections`;
-    window.routes.Api.saveStudyConnections = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/connections`;
+
+    // Component
+    window.routes.Api.getComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
+    window.routes.Api.createComponent = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/components`;
+    window.routes.Api.updateComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
+    window.routes.Api.deleteComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
+
+    // Batch
+    window.routes.Api.updateBatch = (id) => `${basePath}jatos/api/v1/batches/${id}`;
+    window.routes.Api.getBatchSession = (id) => `${basePath}jatos/api/v1/batches/${id}/session?asText=true`;
+    window.routes.Api.updateBatchSession = (id, version) => `${basePath}jatos/api/v1/batches/${id}/session?version=${version}`;
+    window.routes.Api.getGroupsOfBatch = (id) => `${basePath}jatos/api/v1/batches/${id}/groups`;
+
+    // Token
+    window.routes.Api.testToken = `${basePath}jatos/api/v1/admin/token`;
+    window.routes.Api.userTokens = (userId) => `${basePath}jatos/api/v1/users/${userId}/tokens`;
+    window.routes.Api.updateToken = (id) => `${basePath}jatos/api/v1/tokens/${id}`;
+    window.routes.Api.deleteToken = (id) => `${basePath}jatos/api/v1/tokens/${id}`;
+
+    // Admin
+    window.routes.Api.adminStatus = `${basePath}jatos/api/v1/admin/status`;
+    window.routes.Api.listLogs = `${basePath}jatos/api/v1/admin/logs/list`;
+    window.routes.Api.getLog = (filename, limit, reverse) => `${basePath}jatos/api/v1/admin/logs/${filename}?limit=${limit}&reverse=${reverse}`;
+
+    // Group
+    window.routes.Api.getGroupSession = (id) => `${basePath}jatos/api/v1/groups/${id}/session?asText=true`;
+    window.routes.Api.updateGroupSession = (id, version) => `${basePath}jatos/api/v1/groups/${id}/session?version=${version}`;
+
+    // Result
+    window.routes.Api.exportResults = (isApiCall) => `${basePath}jatos/api/v1/results?isApiCall=${isApiCall}`;
+    window.routes.Api.exportResultData = (asPlainText, isApiCall) => `${basePath}jatos/api/v1/results/data?asPlainText=${asPlainText}&isApiCall=${isApiCall}`;
+    window.routes.Api.exportResultFiles = `${basePath}jatos/api/v1/results/files`;
+    window.routes.Api.exportSingleResultFile = (componentResultId, filename) => `${basePath}jatos/api/v1/results/files/${filename}?componentResultId=${componentResultId}`;
+    window.routes.Api.exportResultMetadata = (isApiCall) => `${basePath}jatos/api/v1/results/metadata?isApiCall=${isApiCall}`;
+
+    // User
+    window.routes.Api.getUser = (id) => `${basePath}jatos/api/v1/users/${id}`;
+    window.routes.Api.updateUser = (id) => `${basePath}jatos/api/v1/users/${id}`;
+    window.routes.Api.changeUserRole = (id) => `${basePath}jatos/api/v1/users/${id}/roles`;
+
+
+    // ### GUI routes
+
     window.routes.ApiTokens = {};
     window.routes.ApiTokens.generate = (name, expires) => `${basePath}jatos/user/apiToken?name=${name}&expires=${expires}`;
 
