@@ -40,6 +40,70 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void studyAndComponentPropertyFormsWorkWithSessions() throws Exception {
+        Study study = importAndGetExampleStudy();
+        String studyPath = "/studies/" + study.getId() + "/properties";
+        String originalDescription = ok(request(admin, GET, studyPath)).path("data").path("description").asText();
+        String dirName = study.getDirName() + "_renamed";
+        var properties = Json.newObject().put("title", "Edited study").put("dirName", dirName)
+                .put("comments", "Study comments").put("studyEntryMsg", "Welcome")
+                .put("endRedirectUrl", "https://example.org/finished")
+                .put("studyInput", "{\"message\":\"日本語\",\"items\":[1,2]}")
+                .put("groupStudy", true).put("groupSessionWriteScope", "MEMBER")
+                .put("linearStudy", true).put("allowPreview", true);
+        JsonNode updated = ok(request(admin, "PATCH", studyPath).bodyJson(properties)).path("data");
+        assertThat(updated.path("id").asLong()).isEqualTo(study.getId());
+        assertThat(updated.path("description").asText()).isEqualTo(originalDescription);
+        JsonNode reloaded = ok(request(admin, GET, studyPath)).path("data");
+        assertThat(reloaded.path("studyInput").path("message").asText()).isEqualTo("日本語");
+        assertThat(reloaded.path("groupStudy").asBoolean()).isTrue();
+        var assets = java.nio.file.Path.of(general.common.Common.getStudyAssetsRootPath(), dirName);
+        assertThat(java.nio.file.Files.isDirectory(assets)).isTrue();
+        assertThat(java.nio.file.Files.exists(java.nio.file.Path.of(
+                general.common.Common.getStudyAssetsRootPath(), study.getDirName()))).isFalse();
+        ok(request(admin, "PATCH", studyPath).bodyJson(Json.newObject()
+                .put("studyInput", "").put("groupStudy", false).put("groupSessionWriteScope", "SHARED")
+                .put("linearStudy", false).put("allowPreview", false)));
+        reloaded = ok(request(admin, GET, studyPath)).path("data");
+        assertThat(reloaded.path("groupStudy").asBoolean()).isFalse();
+        assertThat(reloaded.path("linearStudy").asBoolean()).isFalse();
+        assertThat(reloaded.path("allowPreview").asBoolean()).isFalse();
+        assertThat(reloaded.path("groupSessionWriteScope").asText()).isEqualTo("SHARED");
+
+        JsonNode component = ok(request(admin, POST, "/studies/" + study.getId() + "/components")
+                .bodyJson(Json.newObject().put("title", "New component").put("htmlFilePath", "form-original.html")))
+                .path("data");
+        String componentPath = "/components/" + component.path("id").asLong();
+        java.nio.file.Files.writeString(assets.resolve("form-original.html"), "component content");
+        // HEAD uses the existing download endpoint without transferring the HTML file.
+        assertThat(api("/jatos/api/v1/studies/" + study.getId() + "/assets/form-original.html")
+                .raw().execute("HEAD").toCompletableFuture().join().getStatus()).isEqualTo(OK);
+        assertThat(api("/jatos/api/v1/studies/" + study.getId() + "/assets/missing.html")
+                .raw().execute("HEAD").toCompletableFuture().join().getStatus()).isEqualTo(NOT_FOUND);
+        ok(request(admin, "PATCH", componentPath).bodyJson(Json.newObject()
+                .put("active", false)));
+        ok(request(admin, "PATCH", componentPath).bodyJson(Json.newObject()
+                .put("title", "Edited component").put("reloadable", true)
+                .put("htmlFilePath", "form-renamed.html").put("htmlFileRename", true)
+                .put("comments", "Component comments").put("componentInput", "[false,0,\"text\"]")));
+        reloaded = ok(request(admin, GET, componentPath)).path("data");
+        assertThat(reloaded.path("title").asText()).isEqualTo("Edited component");
+        assertThat(reloaded.path("reloadable").asBoolean()).isTrue();
+        assertThat(reloaded.path("active").asBoolean()).isFalse();
+        assertThat(reloaded.path("componentInput").isArray()).isTrue();
+        assertThat(java.nio.file.Files.readString(assets.resolve("form-renamed.html"))).isEqualTo("component content");
+        assertThat(java.nio.file.Files.exists(assets.resolve("form-original.html"))).isFalse();
+        ok(request(admin, "PATCH", componentPath).bodyJson(Json.newObject()
+                .put("reloadable", false).put("componentInput", "")
+                .put("htmlFilePath", "different.html").put("htmlFileRename", false)));
+        reloaded = ok(request(admin, GET, componentPath)).path("data");
+        assertThat(reloaded.path("reloadable").asBoolean()).isFalse();
+        assertThat(reloaded.path("htmlFilePath").asText()).isEqualTo("different.html");
+        assertThat(java.nio.file.Files.exists(assets.resolve("form-renamed.html"))).isTrue();
+        assertThat(java.nio.file.Files.exists(assets.resolve("different.html"))).isFalse();
+    }
+
+    @Test
     public void titleOnlyStudyCreationWorksWithSessionAndCsrf() {
         User user = createUser("gui-study-creator");
         String path = "/studies?renameAssets=false";

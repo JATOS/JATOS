@@ -6,17 +6,11 @@ import auth.gui.AuthAction.Auth;
 import daos.common.ComponentDao;
 import daos.common.StudyDao;
 import daos.common.StudyLinkDao;
-import exceptions.common.JatosException;
 import general.common.Common;
 import http.common.Http.Context;
-import json.common.DefaultJson;
 import messaging.common.RequestScopeMessaging;
 import models.common.*;
-import models.gui.ComponentProperties;
-import play.data.Form;
-import play.data.FormFactory;
 import play.mvc.Controller;
-import play.mvc.Http;
 import play.mvc.Result;
 import services.gui.AuthorizationService;
 import services.gui.BatchService;
@@ -41,8 +35,6 @@ public class Components extends Controller {
     private final StudyDao studyDao;
     private final StudyLinkDao studyLinkDao;
     private final ComponentDao componentDao;
-    private final FormFactory formFactory;
-    private final DefaultJson defaultJson;
 
     @Inject
     Components(AuthorizationService authorizationService,
@@ -50,17 +42,13 @@ public class Components extends Controller {
                BatchService batchService,
                StudyDao studyDao,
                StudyLinkDao studyLinkDao,
-               ComponentDao componentDao,
-               FormFactory formFactory,
-               DefaultJson defaultJson) {
+               ComponentDao componentDao) {
         this.authorizationService = authorizationService;
         this.componentService = componentService;
         this.batchService = batchService;
         this.studyDao = studyDao;
         this.studyLinkDao = studyLinkDao;
         this.componentDao = componentDao;
-        this.formFactory = formFactory;
-        this.defaultJson = defaultJson;
     }
 
     /**
@@ -92,66 +80,6 @@ public class Components extends Controller {
         Context.current().response().putSession("jatos_run", "RUN_COMPONENT_START");
         Context.current().response().putSession("run_component_uuid", component.getUuid());
         return redirect(runUrl);
-    }
-
-    /**
-     * POST request: Handles the POST request of the form to create a new Component.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    @Transactional
-    public Result submitCreated(Http.Request request, Long studyId) {
-        Study study = studyDao.findByIdWithComponents(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        authorizationService.canUserAccessStudy(study, signedinUser, true);
-
-        Form<ComponentProperties> form = formFactory.form(ComponentProperties.class).bindFromRequest(request);
-        if (form.hasErrors()) return badRequest(form.errorsAsJson());
-
-        ComponentProperties componentProperties = form.get();
-        Component component = componentService.createAndPersistComponent(study, componentProperties);
-        return ok(component.getId().toString());
-    }
-
-    /**
-     * GET requests for getting the properties of a Component.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {VIEWER, USER, SUPERUSER})
-    public Result properties(Long studyId, Long componentId) {
-        Study study = studyDao.findById(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Component component = componentDao.findByIdWithStudy(componentId);
-        authorizationService.canUserAccessStudy(study, signedinUser);
-        authorizationService.canUserAccessComponent(component, signedinUser);
-
-        ComponentProperties p = componentService.bindToProperties(component);
-        return ok(defaultJson.objAsJsonNode(p));
-    }
-
-    /**
-     * POST request that handles update of component properties
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    @Transactional
-    public Result submitEdited(Http.Request request, Long studyId, Long componentId) {
-        Study study = studyDao.findById(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Component component = componentDao.findById(componentId);
-        authorizationService.canUserAccessStudy(study, signedinUser, true);
-        authorizationService.canUserAccessComponent(component, signedinUser);
-
-        Form<ComponentProperties> form = formFactory.form(ComponentProperties.class).bindFromRequest(request);
-        if (form.hasErrors()) return badRequest(form.errorsAsJson());
-
-        try {
-            ComponentProperties properties = form.get();
-            componentService.updateComponentAfterEdit(component, properties);
-        } catch (JatosException e) {
-            return badRequest(form.withError(ComponentProperties.HTML_FILE_PATH, e.getMessage()).errorsAsJson());
-        }
-        return ok(component.getId().toString());
     }
 
     /**

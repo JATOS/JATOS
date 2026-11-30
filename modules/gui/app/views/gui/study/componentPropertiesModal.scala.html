@@ -28,21 +28,16 @@
                                 <input type="checkbox" class="form-check-input checkbox-study" id="componentPropertiesFormReloadable" name="reloadable" value="true">
                                 <span class="slider slider-component round"></span>
                             </label>
-                            @* We need a hidden input field. http://stackoverflow.com/questions/8204708/how-do-i-bind-a-checkbox-to-a-boolean-in-play-framework *@
-                            <input type="hidden" name="componentPropertiesFormReloadable" value="false" />
                         </div>
                     </div>
                     <div class="row mb-3">
                         <label class="col-sm-3 col-form-label" for="componentPropertiesFormHtmlFilePath" data-bs-tooltip="Enter the name of your HTML file that displays your component. You can also enter a file path with subdirectories. This path must be within the directory of this study's assets. Use '/' as the directory separator - even on MS Windows.">
                             HTML file path
                         </label>
-                        <label class="d-none" for="componentPropertiesFormHtmlFileRename"></label>
                         <div class="col-sm-9">
                             <div class="input-group">
                                 <span class="input-group-text text-truncate" id="componentPropertiesFormDirName"></span>
                                 <input type="text" class="form-control" id="componentPropertiesFormHtmlFilePath" name="htmlFilePath" placeholder="Path to the actual HTML file" required>
-                                <input type="checkbox" id="componentPropertiesFormHtmlFileRename" name="htmlFileRename" value="true" hidden>
-                                <input type="hidden" name="htmlFileRename" value="false" />
                             </div>
                         </div>
                     </div>
@@ -61,7 +56,7 @@
                         </label>
                         <div class="col-sm-9">
                             <div class="form-control" id="componentPropertiesJsonEditor"></div>
-                            @* We use a hidden textarea here to transfer the JSON data into the form POST *@
+                            @* Hidden validation target for the JSON editor *@
                             <textarea id="componentPropertiesFormComponentInput" name="componentInput" hidden></textarea>
                         </div>
                     </div>
@@ -110,9 +105,9 @@
 
     $('#componentsTable').on('click', '.component-properties', function() {
         $.ajax({
-            url: window.routes.Components.properties(window.study.id, getComponentId(this)),
+            url: window.routes.Api.getComponent(getComponentId(this)),
             success: function(response) {
-                fillComponentPropertiesForm(response);
+                fillComponentPropertiesForm(response.data);
                 $("#componentPropertiesModal").modal('show');
             },
             error: function(err) {
@@ -133,7 +128,8 @@
         $('#componentPropertiesFormDirName').text("/" + window.study.dirName + "/");
         $('#componentPropertiesFormHtmlFilePath').val(properties.htmlFilePath);
         $('#componentPropertiesFormComments').val(properties.comments ? properties.comments : "");
-        Editor.setup("json", properties.componentInput, "#componentPropertiesJsonEditor");
+        const componentInput = properties.componentInput == null ? "" : JSON.stringify(properties.componentInput);
+        Editor.setup("json", componentInput, "#componentPropertiesJsonEditor");
 
         // Disable all fields if study is locked
         Helpers.disableForm("#componentPropertiesModal", window.study.isLocked);
@@ -142,13 +138,13 @@
         }
     }
 
-    $("#componentPropertiesConfirmed").click(function(event) {
+    $("#componentPropertiesConfirmed").click(async function(event) {
         const oldFileName = $('#componentPropertiesModal').data().htmlFilePath;
-        const oldFileExists = $('#componentPropertiesModal').data().htmlFileExists;
         const newFileName = $('#componentPropertiesFormHtmlFilePath').val().trim();
-        if (oldFileName === undefined || !oldFileExists || oldFileName == newFileName) {
+        if (!oldFileName || oldFileName == newFileName) {
             submitComponentPropertiesForm();
         } else {
+            if (!await checkHtmlFileBeforeRename(oldFileName)) return;
             const description = `
                 <p>
                     The HTML file linked to this component will be renamed from
@@ -164,26 +160,49 @@
         }
     });
 
+    async function checkHtmlFileBeforeRename(oldFileName) {
+        try {
+            await $.ajax({
+                type: 'HEAD',
+                url: window.routes.Api.studyAsset(window.study.id, oldFileName)
+            });
+            return true;
+        } catch (err) {
+            if (err.status === 404) {
+                // No existing file to rename; save the new path without rename confirmation.
+                submitComponentPropertiesForm();
+            } else {
+                // File existence is unknown; stop saving and show the request error.
+                alerts.error(err.responseJSON?.error?.message ?? "Couldn't check the component's HTML file.", 0, true);
+            }
+            return false;
+        }
+    }
+
     $('#htmlFileNameConfirmed').click(function() {
         $('#htmlFileNameConfirmationModal').modal('hide');
-        // Put the checkbox result into the properties form
         const keepHtmlFileName = $('#htmlFileNameConfirmationKeep').prop('checked');
-        $('#componentPropertiesFormHtmlFileRename').prop('checked', !keepHtmlFileName);
-        submitComponentPropertiesForm();
+        submitComponentPropertiesForm(!keepHtmlFileName);
     });
 
-    function submitComponentPropertiesForm() {
+    function submitComponentPropertiesForm(htmlFileRename = false) {
         const componentId = $('#componentPropertiesModal').data().id;
 
-        // Put JSON from editor into textarea to let it be picked up by form.serialize
-        const componentInput = Editor.getValue('#componentPropertiesJsonEditor');
-        $("#componentPropertiesFormComponentInput").val(componentInput);
+        const properties = {
+            title: $('#componentPropertiesFormTitle').val(),
+            reloadable: $('#componentPropertiesFormReloadable').prop('checked'),
+            htmlFilePath: $('#componentPropertiesFormHtmlFilePath').val().trim(),
+            htmlFileRename,
+            comments: $('#componentPropertiesFormComments').val(),
+            componentInput: Editor.getValue('#componentPropertiesJsonEditor')
+        };
 
         $.ajax({
-            type : 'POST',
-            url : window.routes.Components.submitEdited(window.study.id, componentId),
+            type : 'PATCH',
+            url : window.routes.Api.updateComponent(componentId),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data : $('#componentPropertiesForm').serialize(),
+            contentType: 'application/json',
+            data : JSON.stringify(properties),
             success : function(response) {
                 $('#componentPropertiesModal').modal('hide');
                 Alerts.success("The component properties were changed successfully.", 5000, true);
@@ -192,12 +211,11 @@
             error : function(err) {
                 FormValidation.clear("#componentPropertiesForm");
                 alerts.warning("The component was not saved.", 10000, true);
-                if (Helpers.isJson(err.responseText)) {
-                    FormValidation.show("#componentPropertiesForm", err.responseJSON);
-                } else if (err.responseText) {
-                    alerts.error(err.responseText, 0, true);
+                const error = err.responseJSON?.error;
+                if (error?.fields) {
+                    FormValidation.show("#componentPropertiesForm", error.fields);
                 } else {
-                    alerts.error("Couldn't change component", 0, true);
+                    alerts.error(error?.message ?? "Couldn't change component", 0, true);
                 }
             }
         });

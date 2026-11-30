@@ -16,9 +16,6 @@ import http.common.Http.Context;
 import json.common.DefaultJson;
 import json.common.DomainJsonMapper;
 import models.common.*;
-import models.gui.StudyProperties;
-import play.data.Form;
-import play.data.FormFactory;
 import play.mvc.Controller;
 import play.mvc.Http;
 import play.mvc.Result;
@@ -26,7 +23,6 @@ import services.gui.*;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
-import java.io.IOException;
 import java.util.List;
 import java.util.Map;
 
@@ -52,7 +48,6 @@ public class Studies extends Controller {
     private final UserDao userDao;
     private final ComponentResultDao componentResultDao;
     private final StudyLinkDao studyLinkDao;
-    private final FormFactory formFactory;
     private final StudyLogger studyLogger;
     private final DefaultJson defaultJson;
     private final DomainJsonMapper domainJsonMapper;
@@ -69,7 +64,6 @@ public class Studies extends Controller {
             UserDao userDao,
             ComponentResultDao componentResultDao,
             StudyLinkDao studyLinkDao,
-            FormFactory formFactory,
             StudyLogger studyLogger,
             DefaultJson defaultJson,
             DomainJsonMapper domainJsonMapper) {
@@ -84,7 +78,6 @@ public class Studies extends Controller {
         this.userDao = userDao;
         this.componentResultDao = componentResultDao;
         this.studyLinkDao = studyLinkDao;
-        this.formFactory = formFactory;
         this.studyLogger = studyLogger;
         this.defaultJson = defaultJson;
         this.domainJsonMapper = domainJsonMapper;
@@ -114,43 +107,6 @@ public class Studies extends Controller {
 
     public Result study(Http.Request request, Long studyId) {
         return study(request, studyId, Http.Status.OK);
-    }
-
-    /**
-     * GET request that returns the study properties as JSON.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {VIEWER, USER, SUPERUSER})
-    public Result properties(Long studyId) {
-        Study study = studyDao.findById(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        authorizationService.canUserAccessStudy(study, signedinUser);
-
-        StudyProperties studyProperties = studyService.bindToProperties(study);
-        return ok(defaultJson.objAsJsonNode(studyProperties));
-    }
-
-    /**
-     * POST request to update study properties
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    @Transactional
-    public Result submitEdited(Http.Request request, Long studyId) {
-        Study study = studyDao.findById(studyId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        authorizationService.canUserAccessStudy(study, signedinUser, true);
-
-        Form<StudyProperties> form = formFactory.form(StudyProperties.class).bindFromRequest(request);
-        if (form.hasErrors()) return badRequest(form.errorsAsJson());
-
-        StudyProperties studyProperties = form.get();
-        try {
-            studyService.updateStudyAndRenameAssets(study, studyProperties);
-        } catch (IOException e) {
-            return badRequest(form.withError(StudyProperties.DIR_NAME, e.getMessage()).errorsAsJson());
-        }
-        return ok();
     }
 
     /**

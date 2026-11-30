@@ -83,8 +83,6 @@ GET      /jatos/:studyId/tableData                                          @con
 GET      /jatos/:studyId/results                                            @controllers.gui.StudyResults.studysStudyResults(request: Request, studyId: Long)
 
 # Studies controller
-GET      /jatos/:studyId/properties                                         @controllers.gui.Studies.properties(studyId: Long)
-POST     /jatos/:studyId/properties                                         @controllers.gui.Studies.submitEdited(request: Request, studyId: Long)
 POST     /jatos/:studyId/memberUser                                         @controllers.gui.Studies.toggleMemberUser(studyId: Long, username, isMember: Boolean)
 POST     /jatos/:studyId/memberUsers                                        @controllers.gui.Studies.addAllMemberUsers(studyId: Long)
 DELETE   /jatos/:studyId/memberUsers                                        @controllers.gui.Studies.removeAllMemberUsers(studyId: Long)
@@ -112,9 +110,6 @@ POST     /jatos/:studyId/group/:groupId/fixed                               @con
 POST     /jatos/worker/:workerId/comment                                    @controllers.gui.StudyLinks.editWorkerComment(request: Request, workerId: Long)
 
 # Components controller
-POST     /jatos/:studyId/component                                          @controllers.gui.Components.submitCreated(request: Request, studyId: Long)
-GET      /jatos/:studyId/:componentId/properties                            @controllers.gui.Components.properties(studyId: Long, componentId: Long)
-POST     /jatos/:studyId/:componentId/properties                            @controllers.gui.Components.submitEdited(request: Request, studyId: Long, componentId: Long)
 GET      /jatos/:studyId/:componentId/run                                   @controllers.gui.Components.runComponent(studyId: Long, componentId: Long, batchId: Long ?= -1, frames: Long ?= 1, hSplit: Long ?= 1, vSplit: Long ?= 1)
 GET      /jatos/:studyId/:componentId/clone                                 @controllers.gui.Components.cloneComponent(studyId: Long, componentId: Long)
 

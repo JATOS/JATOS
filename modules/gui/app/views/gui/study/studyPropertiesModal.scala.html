@@ -58,7 +58,7 @@
                         </label>
                         <div class="col-sm-9">
                             <div class="form-control" id="studyPropertiesJsonEditor"></div>
-                            @* We use a hidden textarea here to transfer the JSON data into the form POST *@
+                            @* Hidden validation target for the JSON editor *@
                             <textarea id="studyPropertiesFormStudyInput" name="studyInput" hidden></textarea>
                         </div>
                     </div>
@@ -71,8 +71,6 @@
                                 <input type="checkbox" class="form-check-input checkbox-study" id="studyPropertiesFormGroupStudy" name="groupStudy" value="true">
                                 <span class="slider slider-study round"></span>
                             </label>
-                            @* We need a hidden input field. http://stackoverflow.com/questions/8204708/how-do-i-bind-a-checkbox-to-a-boolean-in-play-framework *@
-                            <input type="hidden" name="groupStudy" value="false" />
                         </div>
                     </div>
                     <div class="row" id="studyPropertiesFormGroupSessionWriteScopeRow">
@@ -84,8 +82,6 @@
                                 <input type="checkbox" class="form-check-input checkbox-study" id="studyPropertiesFormGroupSessionWriteScope" name="groupSessionWriteScope" value="MEMBER">
                                 <span class="slider slider-study round"></span>
                             </label>
-                            @* We need a hidden input field. http://stackoverflow.com/questions/8204708/how-do-i-bind-a-checkbox-to-a-boolean-in-play-framework *@
-                            <input type="hidden" name="groupSessionWriteScope" value="SHARED" />
                         </div>
                     </div>
                     <div class="row">
@@ -97,8 +93,6 @@
                                 <input type="checkbox" class="form-check-input checkbox-study" id="studyPropertiesFormLinearStudy" name="linearStudy" value="true">
                                 <span class="slider slider-study round"></span>
                             </label>
-                            @* We need a hidden input field. http://stackoverflow.com/questions/8204708/how-do-i-bind-a-checkbox-to-a-boolean-in-play-framework *@
-                            <input type="hidden" name="linearStudy" value="false" />
                         </div>
                     </div>
                     <div class="row">
@@ -110,11 +104,8 @@
                                 <input type="checkbox" class="form-check-input checkbox-study" id="studyPropertiesFormAllowPreview" name="allowPreview" value="true">
                                 <span class="slider slider-study round"></span>
                             </label>
-                            @* We need a hidden input field. http://stackoverflow.com/questions/8204708/how-do-i-bind-a-checkbox-to-a-boolean-in-play-framework *@
-                            <input type="hidden" name="allowPreview" value="false" />
                         </div>
                     </div>
-                    <textarea rows="3" class="form-control" id="studyPropertiesFormDescription" hidden></textarea>
                 </form>
             </div>
             <div class="modal-footer">
@@ -136,8 +127,8 @@
 
     $("#studyPropertiesModal").on('show.bs.modal', function() {
         $.ajax({
-            url: window.routes.Studies.properties(window.study.id),
-            success: fillStudyPropertiesForm,
+            url: window.routes.Api.getStudyProperties(window.study.id),
+            success: response => fillStudyPropertiesForm(response.data),
             error: (err) => alerts.error("Couldn't load study properties.", 0, true)
         });
     });
@@ -146,15 +137,15 @@
         $("#studyPropertiesForm")[0].reset();
         FormValidation.clear("#studyPropertiesForm");
         $('#studyPropertiesModal').data(properties);
-        Helpers.generateModalSubtitles("#studyPropertiesModal", {"ID": properties.studyId, "UUID": properties.uuid}, true);
+        Helpers.generateModalSubtitles("#studyPropertiesModal", {"ID": properties.id, "UUID": properties.uuid}, true);
 
         $('#studyPropertiesFormTitle').val(properties.title);
-        $('#studyPropertiesFormDescription').val(properties.description ? properties.description: "");
         $('#studyPropertiesFormDirName').val(properties.dirName);
         $('#studyPropertiesFormComments').val(properties.comments ? properties.comments: "");
         $('#studyPropertiesFormEndRedirectUrl').val(properties.endRedirectUrl ? properties.endRedirectUrl: "");
         $('#studyEntryMsg').val(properties.studyEntryMsg ? properties.studyEntryMsg: "");
-        Editor.setup("json", properties.studyInput, "#studyPropertiesJsonEditor");
+        const studyInput = properties.studyInput == null ? "" : JSON.stringify(properties.studyInput);
+        Editor.setup("json", studyInput, "#studyPropertiesJsonEditor");
         $('#studyPropertiesFormGroupStudy').prop('checked', properties.groupStudy);
         $('#studyPropertiesFormGroupSessionWriteScope').prop('checked', properties.groupSessionWriteScope === 'MEMBER');
         $('#studyPropertiesFormGroupSessionWriteScopeRow').toggleClass('show', properties.groupStudy);
@@ -173,35 +164,44 @@
     });
 
     $("#studyPropertiesConfirmed").click(function() {
-        const studyId = $('#studyPropertiesModal').data().studyId;
+        const studyId = $('#studyPropertiesModal').data().id;
 
-        // Put JSON from editor into textarea to let it be picked up by form.serialize
-        const studyInput = Editor.getValue('#studyPropertiesJsonEditor');
-        $("#studyPropertiesFormStudyInput").val(studyInput);
+        const properties = {
+            title: $('#studyPropertiesFormTitle').val(),
+            dirName: $('#studyPropertiesFormDirName').val(),
+            comments: $('#studyPropertiesFormComments').val(),
+            studyEntryMsg: $('#studyEntryMsg').val(),
+            endRedirectUrl: $('#studyPropertiesFormEndRedirectUrl').val(),
+            studyInput: Editor.getValue('#studyPropertiesJsonEditor'),
+            groupStudy: $('#studyPropertiesFormGroupStudy').prop('checked'),
+            groupSessionWriteScope: $('#studyPropertiesFormGroupSessionWriteScope').prop('checked') ? 'MEMBER' : 'SHARED',
+            linearStudy: $('#studyPropertiesFormLinearStudy').prop('checked'),
+            allowPreview: $('#studyPropertiesFormAllowPreview').prop('checked')
+        };
 
         $.ajax({
-            type : 'POST',
-            url : window.routes.Studies.submitEdited(studyId),
+            type : 'PATCH',
+            url : window.routes.Api.updateStudy(studyId),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data : $('#studyPropertiesForm').serialize(),
+            contentType: 'application/json',
+            data : JSON.stringify(properties),
             success : function(response) {
                 $('#studyPropertiesModal').modal('hide');
                 Alerts.success("The study properties were changed successfully.", 5000, true);
-                const title = $('#studyPropertiesFormTitle').val();
+                const title = response.data.title;
                 window.study.title = title;
-                window.study.dirName = $('#studyPropertiesFormDirName').val();
+                window.study.dirName = response.data.dirName;
                 $(document).trigger('study-properties-changed');
                 $('#breadcrumbs .nav-item:last').text(title);
             },
             error : function(response) {
                 FormValidation.clear("#studyPropertiesForm");
                 alerts.warning("Study properties were not saved", 5000, true);
-                if (Helpers.isJson(response.responseText)) {
-                    FormValidation.show("#studyPropertiesForm", response.responseJSON);
-                } else if (response.responseText) {
-                    alerts.error(response.responseText, 0, true);
+                const error = response.responseJSON?.error;
+                if (error?.fields) {
+                    FormValidation.show("#studyPropertiesForm", error.fields);
                 } else {
-                    alerts.error("Couldn't change study properties", 0, true);
+                    alerts.error(error?.message ?? "Couldn't change study properties", 0, true);
                 }
             }
         });

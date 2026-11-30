@@ -13,6 +13,10 @@
     window.routes = {};
 
     window.routes.Api = {};
+    window.routes.Api.getStudyProperties = (id) => `${basePath}jatos/api/v1/studies/${id}/properties`;
+    window.routes.Api.getComponent = (id) => `${basePath}jatos/api/v1/components/${id}`;
+    window.routes.Api.createComponent = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/components`;
+    window.routes.Api.studyAsset = (studyId, path) => `${basePath}jatos/api/v1/studies/${studyId}/assets/${path.split('/').map(encodeURIComponent).join('/')}`;
     window.routes.Api.adminStatus = `${basePath}jatos/api/v1/admin/status`;
     window.routes.Api.userTokens = (userId) => `${basePath}jatos/api/v1/users/${userId}/tokens`;
     window.routes.Api.updateToken = (id) => `${basePath}jatos/api/v1/tokens/${id}`;
@@ -75,8 +79,6 @@
     window.routes.Home.branding = `${basePath}jatos/branding`;
 
     window.routes.Studies = {};
-    window.routes.Studies.properties = (studyId) => `${basePath}jatos/${studyId}/properties`;
-    window.routes.Studies.submitEdited = (studyId) => `${basePath}jatos/${studyId}/properties`;
     window.routes.Studies.toggleLock = (studyId) => `${basePath}jatos/${studyId}/lock/toggle`;
     window.routes.Studies.runStudy = (studyId, frames = 1, hSplit = 1, vSplit = 1) => `${basePath}jatos/${studyId}/run?frames=${frames}&hSplit=${hSplit}&vSplit=${vSplit}`;
     window.routes.Studies.cloneStudy = (studyId) => `${basePath}jatos/${studyId}/clone`;
@@ -91,9 +93,6 @@
     window.routes.Components = {};
     window.routes.Components.runComponent = (studyId, componentId, frames = 1, hSplit = 1, vSplit = 1) => `${basePath}jatos/${studyId}/${componentId}/run?frames=${frames}&hSplit=${hSplit}&vSplit=${vSplit}`;
     window.routes.Components.cloneComponent = (studyId, componentId) => `${basePath}jatos/${studyId}/${componentId}/clone`;
-    window.routes.Components.submitCreated = (studyId) => `${basePath}jatos/${studyId}/component`;
-    window.routes.Components.properties = (studyId, componentId) => `${basePath}jatos/${studyId}/${componentId}/properties`;
-    window.routes.Components.submitEdited = (studyId, componentId) => `${basePath}jatos/${studyId}/${componentId}/properties`;
 
     window.routes.StudyResults = {};
     window.routes.StudyResults.studysStudyResults = (studyId) => `${basePath}jatos/${studyId}/results`;

@@ -65,9 +65,13 @@
     $("#componentCreatorConfirmed").click(function(event) {
         $.ajax({
             type : 'POST',
-            url : window.routes.Components.submitCreated(window.study.id),
+            url : window.routes.Api.createComponent(window.study.id),
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data : $('#componentCreatorForm').serialize(),
+            contentType: 'application/json',
+            data : JSON.stringify({
+                title: $('#componentCreatorFormTitle').val(),
+                htmlFilePath: $('#componentCreatorFormHtmlFilePath').val()
+            }),
             success : function(response) {
                 $('#componentCreatorModal').modal('hide');
                 alerts.success("The component was added successfully.", 5000, true);
@@ -76,12 +80,11 @@
             error : function(err) {
                 FormValidation.clear("#componentCreatorForm");
                 alerts.warning("The component was not saved.", 5000, true);
-                if (Helpers.isJson(err.responseText)) {
-                    FormValidation.show("#componentCreatorForm", err.responseJSON);
-                } else if (err.responseText) {
-                    alerts.error(err.responseText, 0, true);
+                const error = err.responseJSON?.error;
+                if (error?.fields) {
+                    FormValidation.show("#componentCreatorForm", error.fields);
                 } else {
-                    alerts.error("Couldn't add component", 0, true);
+                    alerts.error(error?.message ?? "Couldn't add component", 0, true);
                 }
             }
         });
