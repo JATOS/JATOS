@@ -19,8 +19,6 @@ class Toolbars {
     }
 
     generate = () => {
-        const dataTable = this.dataTable;
-
         this.generateUpper();
         this.generateLower();
         this.listenToSelects();
@@ -144,7 +142,7 @@ class Toolbars {
                                         // https://datatables.net/reference/option/buttons.buttons.action
                                         // https://datatables.net/forums/discussion/33209/run-script-before-exporting-begins-buttons-plugin
                                         $(".dt-button-collection").hide();
-                                        if (dataTable.rows('.selected').nodes().length == 0) {
+                                        if (dataTable.rows('.selected').nodes().length === 0) {
                                             Alerts.error("No results selected", 5000, true);
                                             // Hide ".dt-button-background" because it prevents a subsequent click showing the dropdown.
                                             // This hack is only necessary for multi-level dropdowns, the second layer.
@@ -302,7 +300,7 @@ class Toolbars {
 
     listenToSelects = () => {
         this.dataTable.on('select deselect', (e, dt, type, indexes) => {
-            if (type == "row") {
+            if (type === "row") {
                 this.dataTable.rows(indexes).nodes().to$().each((index, selectedRow) => {
                     this.drawSelectCheckbox(selectedRow);
                 });
