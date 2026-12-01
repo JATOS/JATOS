@@ -62,7 +62,7 @@ class Toolbars {
             "buttons": [
                 {
                     "extend": "collection",
-                    "text": '<i class="bi-box-arrow-up-right pe-1"></i>Export Results',
+                    "text": '<i class="bi-box-arrow-up pe-1"></i>Export Results',
                     "attr": {
                         "data-bs-tooltip": "Export results to your local file system"
                     },
