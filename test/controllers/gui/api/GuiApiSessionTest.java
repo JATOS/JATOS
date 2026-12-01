@@ -40,6 +40,36 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void groupFixedPreservesAccessAndValidation() {
+        Study study = importAndGetExampleStudy();
+        long groupId = jpaApi.withTransaction(em -> {
+            var batch = em.find(models.common.Batch.class, study.getDefaultBatch().getId());
+            var group = new models.common.GroupResult(batch);
+            group.setGroupState(models.common.GroupResult.GroupState.STARTED);
+            em.persist(group);
+            em.flush();
+            return group.getId();
+        });
+        String groupPath = "/groups/" + groupId + "/fixed";
+        var fixed = Json.newObject().put("fixed", true);
+        assertThat(route(application, request(admin, "PATCH", groupPath)
+                .header("Csrf-Token", "invalid").bodyJson(fixed)).status()).isEqualTo(FORBIDDEN);
+        assertThat(ok(request(admin, "PATCH", groupPath).bodyJson(fixed)).path("data").path("groupState").asText())
+                .isEqualTo("FIXED");
+        assertThat(ok(request(admin, "PATCH", groupPath).bodyJson(Json.newObject().put("fixed", false)))
+                .path("data").path("groupState").asText()).isEqualTo("STARTED");
+        jpaApi.withTransaction((java.util.function.Consumer<jakarta.persistence.EntityManager>) em ->
+                em.find(models.common.GroupResult.class, groupId).setGroupState(models.common.GroupResult.GroupState.FINISHED));
+        assertThat(ok(request(admin, "PATCH", groupPath).bodyJson(fixed)).path("data").path("groupState").asText())
+                .isEqualTo("FINISHED");
+        assertThat(api("/jatos/api/v1" + groupPath).patch(Json.newObject().put("fixed", "true"))
+                .getStatus()).isEqualTo(BAD_REQUEST);
+        User outsider = createUser("group-fixed-outsider");
+        assertThatThrownBy(() -> route(application, request(outsider, "PATCH", groupPath).bodyJson(fixed)))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
     public void adminPasswordChangeWorksWithSessionAndPreservesProfile() {
         User user = createUser("gui-password-target");
         String path = "/users/" + user.getId();

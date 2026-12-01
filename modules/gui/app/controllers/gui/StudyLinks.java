@@ -10,10 +10,8 @@ import daos.common.worker.WorkerDao;
 import exceptions.common.ForbiddenException;
 import exceptions.common.NotFoundException;
 import http.common.Http.Context;
-import json.common.DefaultJson;
 import json.common.DomainJsonMapper;
 import models.common.*;
-import models.common.GroupResult.GroupState;
 import models.common.workers.Worker;
 import models.common.workers.WorkerType;
 import play.mvc.Controller;
@@ -39,7 +37,6 @@ public class StudyLinks extends Controller {
 
     private final AuthorizationService authorizationService;
     private final WorkerService workerService;
-    private final GroupService groupService;
     private final BreadcrumbsService breadcrumbsService;
     private final StudyDao studyDao;
     private final BatchDao batchDao;
@@ -47,13 +44,11 @@ public class StudyLinks extends Controller {
     private final StudyResultDao studyResultDao;
     private final GroupResultDao groupResultDao;
     private final StudyLinkDao studyLinkDao;
-    private final DefaultJson defaultJson;
     private final DomainJsonMapper domainJsonMapper;
 
     @Inject
     StudyLinks(AuthorizationService authorizationService,
                WorkerService workerService,
-               GroupService groupService,
                BreadcrumbsService breadcrumbsService,
                StudyDao studyDao,
                BatchDao batchDao,
@@ -61,11 +56,9 @@ public class StudyLinks extends Controller {
                StudyResultDao studyResultDao,
                GroupResultDao groupResultDao,
                StudyLinkDao studyLinkDao,
-               DefaultJson defaultJson,
                DomainJsonMapper domainJsonMapper) {
         this.authorizationService = authorizationService;
         this.workerService = workerService;
-        this.groupService = groupService;
         this.breadcrumbsService = breadcrumbsService;
         this.studyDao = studyDao;
         this.batchDao = batchDao;
@@ -73,7 +66,6 @@ public class StudyLinks extends Controller {
         this.studyResultDao = studyResultDao;
         this.groupResultDao = groupResultDao;
         this.studyLinkDao = studyLinkDao;
-        this.defaultJson = defaultJson;
         this.domainJsonMapper = domainJsonMapper;
     }
 
@@ -127,21 +119,6 @@ public class StudyLinks extends Controller {
         List<Integer> groupCountList = new ArrayList<>();
         batchList.forEach(batch -> groupCountList.add(groupResultDao.countByBatch(batch)));
         return ok(domainJsonMapper.allBatchesByStudyForUI(batchList, resultCountList, groupCountList));
-    }
-
-    /**
-     * GET request to toggle the group state FIXED / STARTED
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    @SuppressWarnings("unused")
-    public Result toggleGroupFixed(Long studyId, Long groupResultId, boolean fixed) {
-        GroupResult groupResult = groupResultDao.findByIdWithBatch(groupResultId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        authorizationService.canUserAccessGroupResult(groupResult, signedinUser);
-
-        GroupState result = groupService.toggleGroupFixed(groupResult, fixed);
-        return ok(defaultJson.objAsJsonNode(result));
     }
 
     /**

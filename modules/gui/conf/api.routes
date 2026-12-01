@@ -39,6 +39,7 @@ PATCH    /jatos/api/v1/components/:id                                       @con
 DELETE   /jatos/api/v1/components/:id                                       @controllers.gui.api.ComponentApi.deleteComponent(id)
 
 # API groups
+PATCH    /jatos/api/v1/groups/:id/fixed                                    @controllers.gui.api.GroupApi.updateGroupFixed(request: Request, id: Long)
 GET      /jatos/api/v1/batches/:id/groups                                   @controllers.gui.api.GroupApi.getGroupsOfBatch(id)
 GET      /jatos/api/v1/groups/:id/session                                   @controllers.gui.api.GroupApi.getGroupSession(id: Long, asText: Boolean ?= false)
 PATCH    /jatos/api/v1/groups/:id/session                                   @controllers.gui.api.GroupApi.updateGroupSession(request: Request, id: Long, version: Option[java.lang.Long])

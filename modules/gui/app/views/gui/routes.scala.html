@@ -64,6 +64,7 @@
     window.routes.Api.getLog = (filename, limit, reverse) => `${basePath}jatos/api/v1/admin/logs/${filename}?limit=${limit}&reverse=${reverse}`;
 
     // Group
+    window.routes.Api.updateGroupFixed = (id) => `${basePath}jatos/api/v1/groups/${id}/fixed`;
     window.routes.Api.getGroupSession = (id) => `${basePath}jatos/api/v1/groups/${id}/session?asText=true`;
     window.routes.Api.updateGroupSession = (id, version) => `${basePath}jatos/api/v1/groups/${id}/session?version=${version}`;
 
@@ -140,9 +141,9 @@
     window.routes.StudyLinks = {};
     window.routes.StudyLinks.studyLinks = (studyId) => `${basePath}jatos/${studyId}/studyLinks`;
     window.routes.StudyLinks.batchesByStudy = (studyId) => `${basePath}jatos/${studyId}/batches`;
-    window.routes.StudyLinks.toggleGroupFixed = (studyId, groupId, fixed) => `${basePath}jatos/${studyId}/group/${groupId}/fixed?fixed=${fixed}`;
     window.routes.StudyLinks.studyLinksSetupData = (studyId, batchId) => `${basePath}jatos/${studyId}/batch/${batchId}/studyLinksSetupData`;
     window.routes.StudyLinks.studyLinksData = (studyId, batchId, workerType) => `${basePath}jatos/${studyId}/batch/${batchId}/studyLinksData?workerType=${workerType}`;
+
     window.routes.StudyLinks.editWorkerComment = (workerId) => `${basePath}jatos/worker/${workerId}/comment`;
 
     window.routes.ImportExport = {};

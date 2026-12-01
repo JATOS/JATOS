@@ -2083,6 +2083,42 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundError"
 
+  /jatos/api/v1/groups/{id}/fixed:
+    patch:
+      summary: Set group fixed state
+      description: Set a group fixed or open. Only STARTED and FIXED states change; FINISHED groups remain unchanged.
+      tags: [ study-runs ]
+      parameters:
+        - name: id
+          in: path
+          required: true
+          schema: {type: integer, format: int64}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ fixed ]
+              properties:
+                fixed: {type: boolean}
+      responses:
+        '200':
+          description: Updated state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeGroupFixed'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
   /jatos/api/v1/results:
     post:
       summary: Get results (combined with metadata, data, and files)
@@ -2505,7 +2541,6 @@ paths:
 security:
   - BearerAuth: [ ]
 
-
 components:
   securitySchemes:
     BearerAuth: {type: http, scheme: bearer}
@@ -2792,6 +2827,22 @@ components:
           schema: { $ref: '#/components/schemas/ApiEnvelopeError' }
 
   schemas:
+
+    GroupFixed:
+      type: object
+      properties:
+        id: {type: integer, format: int64}
+        groupState: {type: string, enum: [STARTED, FIXED, FINISHED]}
+      required: [ id, groupState ]
+
+    ApiEnvelopeGroupFixed:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelopeSuccess'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/GroupFixed' }
+          required: [ data ]
+
     ApiEnvelopeSuccess:
       type: object
       properties:
