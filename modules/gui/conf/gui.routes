@@ -59,7 +59,6 @@ GET      /jatos/userManager                                                 @con
 GET      /jatos/user/signedinUser                                           @controllers.gui.Users.signedinUserData()
 GET      /jatos/user/allUserData                                            @controllers.gui.Users.allUserData()
 POST     /jatos/user/passwordByUser                                         @controllers.gui.Users.changePasswordByUser(request: Request)
-POST     /jatos/user/passwordByAdmin                                        @controllers.gui.Users.changePasswordByAdmin(request: Request)
 POST     /jatos/user/properties/role                                        @controllers.gui.Users.toggleRole(request: Request, role, value: Boolean)
 # Play doesn't allow data in body in a DELETE request, so I use POST instead
 POST     /jatos/user/delete                                                 @controllers.gui.Users.remove(request: Request)

@@ -40,6 +40,29 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void adminPasswordChangeWorksWithSessionAndPreservesProfile() {
+        User user = createUser("gui-password-target");
+        String path = "/users/" + user.getId();
+        String password = "Strong-replacement-password-123!";
+        JsonNode before = ok(request(admin, GET, path)).path("data");
+        assertThat(route(application, request(admin, "PATCH", path).header("Csrf-Token", "invalid")
+                .bodyJson(Json.newObject().put("password", password))).status()).isEqualTo(FORBIDDEN);
+        JsonNode after = ok(request(admin, "PATCH", path)
+                .bodyJson(Json.newObject().put("password", password))).path("data");
+        assertThat(after.path("name")).isEqualTo(before.path("name"));
+        assertThat(after.path("roles")).isEqualTo(before.path("roles"));
+        User reloaded = application.injector().instanceOf(daos.common.UserDao.class).findById(user.getId());
+        assertThat(auth.gui.PasswordHasher.verify(password, reloaded.getPasswordHash())).isTrue();
+        assertThatThrownBy(() -> route(application, request(admin, "PATCH", path)
+                .bodyJson(Json.newObject().put("password", ""))))
+                .isInstanceOf(exceptions.common.FieldValidationException.class).hasMessageContaining("password");
+        User outsider = createUser("gui-password-outsider");
+        assertThatThrownBy(() -> route(application, request(outsider, "PATCH", path)
+                .bodyJson(Json.newObject().put("password", password))))
+                .isInstanceOf(ForbiddenException.class);
+    }
+
+    @Test
     public void componentPositionWorksWithSessionsAndProtectsStudyOrder() {
         Study study = importAndGetExampleStudy();
         String listPath = "/studies/" + study.getId() + "/components";

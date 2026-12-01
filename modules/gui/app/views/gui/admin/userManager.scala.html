@@ -161,11 +161,10 @@
                 <div class="modal-body">
                     <form class="form-admin" id="changePasswordForm">
                         <div class="input-group">
-                            <input type="password" class="form-control" id="changePasswordNewPassword" name="newPassword" placeholder="New password" autocomplete="off" required>
+                            <input type="password" class="form-control" id="changePasswordNewPassword" name="password" placeholder="New password" autocomplete="off" required>
                             <button class="btn btn-nav password-visibility-toggle" type="button"><i></i></button>
                         </div>
                         <span class="form-text" id="changePasswordStrengthDescription">xxx</span>
-                        <input type="hidden" id="changePasswordUsername" name="username" autocomplete="off" required>
                     </form>
                 </div>
                 <div class="modal-footer">
@@ -805,7 +804,6 @@
         $("#changePasswordForm")[0].reset();
         FormValidation.clear("#changePasswordForm");
         Helpers.generateModalSubtitles("#changePasswordModal", {"Username": user.username});
-        $("#changePasswordUsername").val(user.username);
         PasswordVisibilityToggle.setPasswordVisibility(false);
         $('#changePasswordStrengthDescription').html(window.common.userPasswordStrengthDescription
                 + ` It must have at least ${window.common.userPasswordMinLength} characters.`);
@@ -813,22 +811,22 @@
 
         $("#changePasswordConfirm").off("click").on("click", function(event) {
             $.ajax({
-                type: 'POST',
-                url: window.routes.Users.changePasswordByAdmin,
+                type: 'PATCH',
+                url: window.routes.Api.updateUser(user.id),
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-                data: $('#changePasswordForm').serialize(),
+                contentType: 'application/json',
+                data: JSON.stringify({password: $('#changePasswordNewPassword').val()}),
                 success: function(response) {
                     $('#changePasswordModal').modal('hide');
                     alerts.success(`${user.username}'s password was changed successfully.`, 5000, true);
                 },
                 error: function(err) {
                     alerts.warning(`${user.username}'s password was not changed.`, 5000, true);
-                    if (Helpers.isJson(err.responseText)) {
-                        FormValidation.show("#changePasswordForm", err.responseJSON);
-                    } else if (err.responseText) {
-                        alerts.error(err.responseText, 0, true);
+                    const error = err.responseJSON?.error;
+                    if (error?.fields) {
+                        FormValidation.show("#changePasswordForm", error.fields);
                     } else {
-                        alerts.error("Couldn't change user password", 0, true);
+                        alerts.error(error?.message ?? "Couldn't change user password", 0, true);
                     }
                 }
             });

@@ -32,7 +32,6 @@ import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static controllers.gui.actionannotations.SaveLastVisitedPageUrlAction.SaveLastVisitedPageUrl;
 import static models.common.User.Role.*;
 import static models.gui.ChangePasswordProperties.*;
-import static services.gui.UserService.ADMIN_USERNAME;
 
 /**
  * Controller with actions concerning users (incl. user manager)
@@ -115,41 +114,6 @@ public class Users extends Controller {
     public Result signedinUserData() {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         return ok(domainJsonMapper.getSingleUserData(signedinUser));
-    }
-
-    /**
-     * Handles POST request to change a password originated in the user manager and initiated by an admin
-     */
-    @Async(Executor.IO)
-    @Auth(roles = ADMIN)
-    public Result changePasswordByAdmin(Http.Request request) {
-        DynamicForm dynForm = formFactory.form().bindFromRequest(request);
-        ChangePasswordProperties props = new ChangePasswordProperties();
-        props.setUsername(dynForm.get(USERNAME));
-        props.setNewPassword(dynForm.get(NEW_PASSWORD));
-        props.setNewPasswordRepeat(dynForm.get(NEW_PASSWORD)); // Admins do not have to repeat the password
-        props.setOldPassword(dynForm.get(OLD_PASSWORD));
-
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        User user = userDao.findByUsername(props.getUsername());
-        if (user == null) {
-            return badRequest("User doesn't exist.");
-        }
-        if (!user.isDb()) {
-            return forbidden("It's not possible to change the password of a user that is not authenticated locally.");
-        }
-
-        // Only the user 'admin' is allowed to change their own password
-        if (props.getUsername().equals(ADMIN_USERNAME) && !signedinUser.getUsername().equals(ADMIN_USERNAME)) {
-            return forbidden("You are not allowed to change the password of user 'admin'.");
-        }
-
-        Form<ChangePasswordProperties> form = formFactory.form(ChangePasswordProperties.class).fill(props);
-        form = UserService.validateAndAddErrors(form, props);
-        if (form.hasErrors()) return badRequest(form.errorsAsJson());
-
-        userService.updatePassword(user, props.getNewPassword());
-        return ok();
     }
 
     /**
