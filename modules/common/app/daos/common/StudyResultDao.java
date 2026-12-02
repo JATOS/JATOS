@@ -62,7 +62,7 @@ public class StudyResultDao extends AbstractDao {
     public List<StudyResult> findByIds(List<Long> ids) {
         if (ids.isEmpty()) return Collections.emptyList();
         return forReadOnly((EntityManager em) ->
-                em.createQuery("SELECT sr FROM StudyResult sr WHERE sr.id IN :ids", StudyResult.class)
+                em.createQuery("SELECT sr FROM StudyResult sr LEFT JOIN FETCH sr.studyLink WHERE sr.id IN :ids", StudyResult.class)
                         .setParameter("ids", ids)
                         .getResultList());
     }
@@ -70,11 +70,7 @@ public class StudyResultDao extends AbstractDao {
     public List<StudyResult> findByIds(List<Long> ids, int first, int max) {
         if (ids.isEmpty()) return Collections.emptyList();
         return forReadOnly((EntityManager em) ->
-                em.createQuery("""
-                                        SELECT sr FROM StudyResult sr
-                                        WHERE sr.id IN :ids
-                                        ORDER BY sr.id ASC""",
-                                StudyResult.class)
+                em.createQuery("SELECT sr FROM StudyResult sr LEFT JOIN FETCH sr.studyLink WHERE sr.id IN :ids ORDER BY sr.id ASC", StudyResult.class)
                         .setParameter("ids", ids)
                         .setFirstResult(first)
                         .setMaxResults(max)

@@ -1,13 +1,9 @@
 package models.common.workers;
 
-import com.fasterxml.jackson.annotation.JsonCreator;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
-import play.data.validation.ValidationError;
-
 import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
-import java.util.ArrayList;
+import play.data.validation.ValidationError;
+
 import java.util.List;
 
 import static models.common.workers.WorkerType.PERSONAL_SINGLE;
@@ -27,11 +23,6 @@ public class PersonalSingleWorker extends Worker {
     public PersonalSingleWorker() {
     }
 
-    @JsonCreator
-    public PersonalSingleWorker(String comment) {
-        this.comment = comment;
-    }
-
     @Override
     public WorkerType getWorkerType() {
         return PERSONAL_SINGLE;
@@ -44,14 +35,7 @@ public class PersonalSingleWorker extends Worker {
 
     @Override
     public List<ValidationError> validate() {
-        List<ValidationError> errorList = new ArrayList<>();
-        if (comment != null && comment.length() > 255) {
-            errorList.add(new ValidationError(COMMENT, "Comment too long"));
-        }
-        if (comment != null && !Jsoup.isValid(comment, Safelist.none())) {
-            errorList.add(new ValidationError(COMMENT, "HTML is not allowed"));
-        }
-        return errorList.isEmpty() ? null : errorList;
+        return null;
     }
 
 }

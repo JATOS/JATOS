@@ -66,11 +66,13 @@ public class StudyLinkServiceTest {
 
         ArgumentCaptor<Worker> workerCaptor = ArgumentCaptor.forClass(Worker.class);
         verify(workerService).validateWorker(workerCaptor.capture());
-        assertEquals("participant comment", workerCaptor.getValue().getComment());
+
 
         verify(workerDao).persist(workerCaptor.getValue());
         verify(batchDao).addWorkerToBatch(eq(batch.getId()), eq(workerCaptor.getValue().getId()));
-        verify(studyLinkDao).persist(any(StudyLink.class));
+        ArgumentCaptor<StudyLink> linkCaptor = ArgumentCaptor.forClass(StudyLink.class);
+        verify(studyLinkDao).persist(linkCaptor.capture());
+        assertEquals("participant comment", linkCaptor.getValue().getComment());
     }
 
     @Test

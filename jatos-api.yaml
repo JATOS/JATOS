@@ -1935,65 +1935,31 @@ paths:
         - in: query
           name: type
           required: false
-          schema:
-            type: string
+          schema: {type: string}
           description: >-
             Type. Provide either here or in JSON body. One of `PersonalSingle` (or `ps`), `PersonalMultiple` (or
-            `pm`), `GeneralSingle` (or `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`)
+            `pm`), `GeneralSingle` (or `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`).
         - in: query
           name: batchId
           required: false
-          schema:
-            type: integer
-            minimum: 1
-          description: >-
-            Batch ID. Optional. ID of the batch to which the study codes should belong to. If not
-            set the default batch is used.
+          schema: {type: integer, minimum: 1}
+          description: Batch to which the study codes should belong. Defaults to the default batch.
         - in: query
           name: comment
           required: false
-          schema:
-            type: string
-          description: >-
-            Optional comment associated with the worker/study code. Only for type `PersonalSingle`
-            or `PersonalMultiple`).
+          schema: {type: string}
+          description: Optional comment. Only for PersonalSingle or PersonalMultiple.
         - in: query
           name: amount
           required: false
-          schema:
-            type: integer
-          description: >-
-            Number of study codes to be generated. Only for type `PersonalSingle`
-            or `PersonalMultiple`). Default is 1.
+          schema: {type: integer}
+          description: Number of study codes to generate. Only for PersonalSingle or PersonalMultiple. Default is 1.
       requestBody:
         required: false
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                batchId:
-                  type: integer
-                  minimum: 1
-                  description: >-
-                    Batch ID. Optional. ID of the batch to which the study codes should belong to. If not
-                    set the default batch is used.
-                type:
-                  type: string
-                  description: >-
-                    Type. Provide either here or in JSON body. One of `PersonalSingle` (or `ps`), `PersonalMultiple` (or
-                    `pm`), `GeneralSingle` (or `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`)
-                comment:
-                  type: string
-                  description: >-
-                    Optional comment associated with the worker/study code. Only for type `PersonalSingle`
-                    or `PersonalMultiple`).
-                amount:
-                  type: integer
-                  minimum: 1
-                  description: >-
-                    Number of study codes to be generated. Only for type `PersonalSingle`
-                    or `PersonalMultiple`). Default is 1.
+              $ref: '#/components/schemas/StudyCodeRequest'
       responses:
         '200':
           description: Success
@@ -2048,7 +2014,8 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundError"
     patch:
-      summary: Activate/deactivate a study code
+      summary: Update a study code
+      description: Update activation and/or a comment. Omitted fields are unchanged; an empty comment clears it.
       tags: [ study-runs ]
       parameters:
         - in: path
@@ -2062,11 +2029,7 @@ paths:
         content:
           application/json:
             schema:
-              type: object
-              properties:
-                active:
-                  type: boolean
-              required: [ active ]
+              $ref: '#/components/schemas/StudyLinkUpdate'
       responses:
         '200':
           description: Success
@@ -2827,6 +2790,25 @@ components:
           schema: { $ref: '#/components/schemas/ApiEnvelopeError' }
 
   schemas:
+    StudyCodeRequest:
+      type: object
+      properties:
+        batchId: {type: integer, minimum: 1, description: Batch to which the study codes should belong. Defaults to the default batch.}
+        type:
+          type: string
+          description: >-
+            Type. Provide either here or in query parameters. One of `PersonalSingle` (or `ps`), `PersonalMultiple` (or
+            `pm`), `GeneralSingle` (or `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`).
+        comment: {type: string, description: Optional comment. Only for PersonalSingle or PersonalMultiple.}
+        amount: {type: integer, minimum: 1, description: Number of study codes to generate. Only for PersonalSingle or PersonalMultiple. Default is 1.}
+
+    StudyLinkUpdate:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        active: {type: boolean}
+        comment: {type: string, maxLength: 255, description: Personal links only. HTML is not allowed.}
 
     GroupFixed:
       type: object
@@ -3647,7 +3629,7 @@ components:
         id: {type: integer, format: int64}
         uuid: { type: string }
         studyCode: { type: string }
-        comment: {type: string, nullable: true, description: Only present if worker comment is non-empty.}
+        comment: {type: string, nullable: true, description: Only present if the study link comment is non-empty.}
         startDate: {type: integer, format: int64, nullable: true}
         endDate: {type: integer, format: int64, nullable: true}
         duration: {type: string, nullable: true, description: Human-readable duration (derived from start/end).}

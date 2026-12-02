@@ -1,5 +1,5 @@
 @import play.api.mvc.RequestHeader
-@(signedinUser: common.User, breadcrumbs: String, worker: common.workers.Worker)(implicit request: RequestHeader)
+@(signedinUser: common.User, breadcrumbs: String, worker: common.workers.Worker, comment: String)(implicit request: RequestHeader)
 
 @views.html.gui.page.main(signedinUser, None, Some(worker), breadcrumbs) {
 
@@ -87,8 +87,8 @@
             break;
         case "PersonalSingle":
         case "PersonalMultiple":
-            const comment = window.worker.comment ? window.worker.comment : "no comment";
-            info.push({"name": "Comment", "value": comment, "tooltip": "This is the comment that was originally given to the study link."});
+            const comment = @(utils.common.StringUtils.javascriptValue(comment)) || "no comment";
+            info.push({"name": "Comment", "value": comment, "tooltip": "Comment for this study link."});
             break;
         case "MT":
         case "MTSandbox":

@@ -17,6 +17,52 @@ import static play.test.Helpers.OK;
  */
 public class StudyCodeApiTest extends JatosTest {
 
+    @Test
+    public void commentsBelongToLinksAndUpdatesAreAtomic() {
+        Study study = importAndGetExampleStudy();
+        String createPath = "/jatos/api/v1/studies/" + study.getId() + "/studyCodes";
+        String code = api(createPath).post(Json.newObject().put("type", "PersonalSingle")
+                .put("amount", 1).put("comment", "Original")).asJson().path("data").get(0).asText();
+        String path = "/jatos/api/v1/studyCodes/" + code;
+        assertThat(api(path).get().asJson().path("data").path("comment").asText()).isEqualTo("Original");
+        var linkDao = application.injector().instanceOf(daos.common.StudyLinkDao.class);
+        String otherCode = jpaApi.withTransaction(em -> {
+            var link = em.find(models.common.StudyLink.class, code);
+            var other = new models.common.StudyLink(link.getBatch(), link.getWorker());
+            other.setComment("Other link");
+            em.persist(other);
+            return other.getStudyCode();
+        });
+        Long resultId = jpaApi.withTransaction(em -> {
+            var link = em.find(models.common.StudyLink.class, code);
+            var result = new models.common.StudyResult(link, link.getWorker());
+            em.persist(result);
+            link.getWorker().addStudyResult(result);
+            em.flush();
+            return result.getId();
+        });
+        assertThat(api(path).patch(Json.newObject().put("comment", "Changed 日本語")).getStatus()).isEqualTo(OK);
+        assertThat(api(path).get().asJson().path("data").path("active").asBoolean()).isTrue();
+        assertThat(linkDao.findByStudyCode(otherCode).getComment()).isEqualTo("Other link");
+        assertThat(api(path).patch(Json.newObject().put("active", false).put("comment", "<b>bad</b>"))
+                .getStatus()).isEqualTo(play.test.Helpers.BAD_REQUEST);
+        JsonNode unchanged = api(path).get().asJson().path("data");
+        assertThat(unchanged.path("active").asBoolean()).isTrue();
+        assertThat(unchanged.path("comment").asText()).isEqualTo("Changed 日本語");
+        var resultDao = application.injector().instanceOf(daos.common.StudyResultDao.class);
+        var mapper = application.injector().instanceOf(json.common.DomainJsonMapper.class);
+        var result = resultDao.findByIds(java.util.List.of(resultId), 0, 100).getFirst();
+        assertThat(mapper.studyResultMetadata(result).path("comment").asText()).isEqualTo("Changed 日本語");
+        assertThat(api(path).patch(Json.newObject().put("active", false)).getStatus()).isEqualTo(OK);
+        assertThat(api(path).get().asJson().path("data").path("comment").asText()).isEqualTo("Changed 日本語");
+        assertThat(api(path).patch(Json.newObject().put("comment", "")).getStatus()).isEqualTo(OK);
+        assertThat(api(path).get().asJson().path("data").path("comment").asText()).isEmpty();
+        String generalCode = api(createPath).post(Json.newObject().put("type", "GeneralSingle").put("amount", 1))
+                .asJson().path("data").get(0).asText();
+        assertThat(api("/jatos/api/v1/studyCodes/" + generalCode).patch(Json.newObject().put("comment", "No"))
+                .getStatus()).isEqualTo(play.test.Helpers.BAD_REQUEST);
+    }
+
     // ---------- /jatos/api/v1/studies/:id/studyCodes ----------
 
     @Test

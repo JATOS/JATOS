@@ -1,11 +1,11 @@
 package models.common;
 
-import models.common.workers.WorkerType;
+import jakarta.persistence.*;
 import models.common.workers.Worker;
+import models.common.workers.WorkerType;
 import models.common.workers.WorkerTypeConverter;
 import org.apache.commons.lang3.RandomStringUtils;
 
-import jakarta.persistence.*;
 import java.util.Objects;
 
 /**
@@ -43,6 +43,9 @@ public class StudyLink {
      * Only an active study link can be used to run a study
      */
     private boolean active = true;
+
+    @Column
+    private String comment;
 
     public StudyLink() {
     }
@@ -96,6 +99,14 @@ public class StudyLink {
 
     public void setActive(boolean active) {
         this.active = active;
+    }
+
+    public String getComment() {
+        return comment;
+    }
+
+    public void setComment(String comment) {
+        this.comment = comment;
     }
 
     @Override

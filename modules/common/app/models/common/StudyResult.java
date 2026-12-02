@@ -3,21 +3,21 @@ package models.common;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonPropertyOrder;
-import models.common.workers.WorkerType;
+import jakarta.persistence.*;
 import models.common.workers.MTWorker;
 import models.common.workers.Worker;
+import models.common.workers.WorkerType;
 import org.apache.commons.lang3.StringUtils;
 import org.hibernate.annotations.UpdateTimestamp;
 
-import jakarta.persistence.*;
 import java.sql.Timestamp;
 import java.util.*;
 
 import static jakarta.persistence.GenerationType.IDENTITY;
 
 /**
- * DB entity of a study result. It's used for JSON marshalling and JPA persistance. A study result essentially stores
- * the state and the result of a study run. It has an index on id and uuid, since both are used identifier.
+ * DB entity of a study result. It's used for JSON marshaling and JPA persistence. A study result essentially stores the
+ * state and the result of a study run. It has an index on id and uuid, since both are used identifier.
  */
 @Entity
 @Table(name = "StudyResult", indexes = {@Index(columnList = "uuid")})
@@ -31,11 +31,21 @@ public class StudyResult {
     private String uuid;
 
     /**
-     * We don't need the whole StudyLink object and therefore we only get the ID here
+     * Stored study code, also used by the read-only association below to load link metadata.
      */
     @JsonIgnore
     @Column(name = "studyLink_studyCode")
     private String studyCode;
+
+    /**
+     * Read-only association using the same column as studyCode, without adding another database column. Allows exports
+     * to fetch link comments with the results instead of querying each link separately.
+     */
+    @JsonIgnore
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "studyLink_studyCode", insertable = false, updatable = false,
+            foreignKey = @ForeignKey(ConstraintMode.NO_CONSTRAINT))
+    private StudyLink studyLink;
 
     /**
      * Time and date when the study was started on the server.
@@ -165,6 +175,7 @@ public class StudyResult {
         this.uuid = UUID.randomUUID().toString();
         this.startDate = new Timestamp(new Date().getTime());
         this.studyCode = studyLink.getStudyCode();
+        this.studyLink = studyLink;
         this.batch = studyLink.getBatch();
         this.study = batch.getStudy();
         this.worker = worker;
@@ -208,6 +219,10 @@ public class StudyResult {
 
     public void setStudyCode(String studyCode) {
         this.studyCode = studyCode;
+    }
+
+    public StudyLink getStudyLink() {
+        return studyLink;
     }
 
     public void setStartDate(Timestamp startDate) {

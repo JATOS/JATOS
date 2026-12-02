@@ -185,3 +185,16 @@ not stored or returned. Read `gitUrl` and `localFolderPath` to determine which
 connections are configured. Evolution 27 defines the renamed connection schema.
 
 Connection configuration uses `jatos.studyConnections` only.
+
+### Upgrading databases with worker comments
+
+Direct upgrades from versions older than 3.7.1 are no longer supported. First upgrade through a release
+that still runs `StudyLinkMigration` so that personal workers have study links.
+Back up the database before upgrading. Evolution 29 moves personal-worker comments to all their study links,
+backfills missing personal-result study codes using a worker/batch match, and removes `Worker.comment`.
+Comments for other worker types are discarded. Existing study codes are preserved.
+
+Personal-worker comments without a matching link are discarded. Historical results without a matching link
+keep a missing study code; if multiple links match, the lowest study code is used.
+MySQL/MariaDB schema changes may commit independently, so a failed evolution is not guaranteed to roll back.
+Link comments subsequently evolve independently, even when links originally shared a worker.

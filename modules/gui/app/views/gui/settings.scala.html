@@ -100,7 +100,6 @@
     window.worker = {};
     window.worker.id = @worker.get.getId;
     window.worker.workerType = @StringUtils.javascriptValue(worker.get.getWorkerType.toString);
-    window.worker.comment = @StringUtils.javascriptValue(worker.get.getComment);
     @if(worker.get.getWorkerType() == WorkerType.MT || worker.get.getWorkerType() == WorkerType.MT_SANDBOX){
     window.worker.mtWorkerId = @StringUtils.javascriptValue(worker.get.asInstanceOf[common.workers.MTWorker].getMTWorkerId);
     }

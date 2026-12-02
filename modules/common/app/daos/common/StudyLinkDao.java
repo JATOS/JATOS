@@ -37,13 +37,6 @@ public class StudyLinkDao extends AbstractDao {
         return forReadOnly((EntityManager em) -> em.find(StudyLink.class, studyCode));
     }
 
-    public int countAll() {
-        return forReadOnly((EntityManager em) -> {
-            Number result = (Number) em.createQuery("SELECT count(sl) FROM StudyLink sl").getSingleResult();
-            return result != null ? result.intValue() : 0;
-        });
-    }
-
     public int countByBatchAndWorkerType(Batch batch, WorkerType workerType) {
         return forReadOnly((EntityManager em) -> {
             String queryStr = "SELECT count(sl) FROM StudyLink sl WHERE sl.batch = :batch AND sl.workerType = :workerType";
@@ -78,6 +71,13 @@ public class StudyLinkDao extends AbstractDao {
                     .getResultStream()
                     .findFirst();
         });
+    }
+
+    public List<StudyLink> findAllByWorker(Worker worker) {
+        return forReadOnly((EntityManager em) ->
+                em.createQuery("SELECT sl FROM StudyLink sl JOIN FETCH sl.batch b JOIN FETCH b.study WHERE sl.worker = :worker", StudyLink.class)
+                        .setParameter("worker", worker)
+                        .getResultList());
     }
 
     public Optional<StudyLink> findByBatchAndWorker(Batch batch, Worker worker) {

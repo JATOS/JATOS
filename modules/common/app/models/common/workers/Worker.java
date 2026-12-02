@@ -3,23 +3,24 @@ package models.common.workers;
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonTypeInfo;
 import com.fasterxml.jackson.annotation.JsonTypeInfo.As;
+import jakarta.persistence.*;
 import models.common.Batch;
 import models.common.StudyResult;
 import play.data.validation.ValidationError;
 
-import jakarta.persistence.*;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Set;
 
 import static jakarta.persistence.GenerationType.IDENTITY;
 
 /**
  * Abstract DB entity of a worker. It's used for JSON marshaling and JPA persistence.
  *
- * Workers are doing studies (and their components) and produce study results
- * (and their component results).
+ * Workers are doing studies (and their components) and produce study results (and their component results).
  *
- * All worker entities are stored in the same database table. Inheritance is
- * established with a discriminator column.
+ * All worker entities are stored in the same database table. Inheritance is established with a discriminator column.
  */
 @Entity
 @Table(name = "Worker")
@@ -31,7 +32,6 @@ import static jakarta.persistence.GenerationType.IDENTITY;
 public abstract class Worker {
 
     public static final String DISCRIMINATOR = "workerType";
-    public static final String COMMENT = "comment";
 
     @Id
     @GeneratedValue(strategy = IDENTITY)
@@ -45,14 +45,7 @@ public abstract class Worker {
     private WorkerType workerType;
 
     /**
-     * Some comment the user can give during study link/worker creation (only for {@link PersonalSingleWorker} and
-     * {@link PersonalMultipleWorker}.
-     */
-    protected String comment;
-
-    /**
-     * Ordered list of StudyResults this worker has produced while running
-     * studies. This relationship is bidirectional.
+     * Ordered list of StudyResults this worker has produced while running studies. This relationship is bidirectional.
      */
     @JsonIgnore
     @OneToMany(fetch = FetchType.LAZY)
@@ -64,8 +57,7 @@ public abstract class Worker {
     private List<StudyResult> studyResultList = new ArrayList<>();
 
     /**
-     * List of batches this worker belongs to. This relationship is
-     * bidirectional.
+     * List of batches this worker belongs to. This relationship is bidirectional.
      */
     @ManyToMany(mappedBy = "workerList", fetch = FetchType.LAZY)
     @SuppressWarnings("FieldMayBeFinal")
@@ -88,14 +80,6 @@ public abstract class Worker {
 
     public WorkerType getWorkerType() {
         return this.workerType;
-    }
-
-    public void setComment(String comment) {
-        this.comment = comment;
-    }
-
-    public String getComment() {
-        return this.comment;
     }
 
     public List<StudyResult> getStudyResultList() {

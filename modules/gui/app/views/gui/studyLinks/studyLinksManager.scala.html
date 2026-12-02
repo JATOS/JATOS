@@ -408,25 +408,26 @@
         Helpers.generateModalSubtitles("#editCommentModal", {"Worker ID": linkData.workerId, "Study code": linkData.studyCode});
         $('#editCommentModal #editCommentInput').val(linkData.comment);
 
-        $('#editCommentModal').data('workerId', linkData.workerId);
+        $('#editCommentModal').data('studyCode', linkData.studyCode);
         $('#editCommentModal').modal('show');
     });
 
     Helpers.triggerButtonByEnter("#editCommentModal", "#editCommentConfirmed");
 
     $("#editCommentConfirmed").click(function(event) {
-        const workerId = $('#editCommentModal').data('workerId');
+        const studyCode = $('#editCommentModal').data('studyCode');
         $.ajax({
-            url: window.routes.StudyLinks.editWorkerComment(workerId),
-            type : "POST",
+            url: window.routes.Api.updateStudyCode(studyCode),
+            type : "PATCH",
+            contentType: 'application/json',
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data : $('#editCommentForm').serialize(),
+            data: JSON.stringify({comment: $('#editCommentInput').val()}),
             success: function() {
                 $('#editCommentModal').modal('hide');
                 studyLinksTable.ajax.reload();
             },
             error : function(err) {
-                const errMsg = err.responseText ? err.responseText : "Couldn't change study link comment";
+                const errMsg = err.responseJSON?.error?.message ?? "Couldn't change study link comment";
                 FormValidation.show("#editCommentForm", {comment: [errMsg]});
             }
         });

@@ -1,8 +1,6 @@
 package models.gui;
 
 import models.common.workers.WorkerType;
-import org.jsoup.Jsoup;
-import org.jsoup.safety.Safelist;
 import play.data.validation.Constraints;
 import play.data.validation.Constraints.Validatable;
 import play.data.validation.ValidationError;
@@ -16,7 +14,6 @@ import java.util.List;
 @Constraints.Validate
 public class StudyCodeProperties implements Validatable<List<ValidationError>> {
 
-    public static final String COMMENT = "comment";
     public static final String TYPE = "type";
     public static final String AMOUNT = "amount";
 
@@ -58,12 +55,10 @@ public class StudyCodeProperties implements Validatable<List<ValidationError>> {
             errorList.add(new ValidationError(TYPE, "Invalid type"));
         }
 
-        if (comment != null && comment.length() > 255) {
-            errorList.add(new ValidationError(COMMENT, "Comment too long"));
-        }
-        if (comment != null && !Jsoup.isValid(comment, Safelist.none())) {
-            errorList.add(new ValidationError(COMMENT, "No HTML allowed"));
-        }
+        StudyLinkUpdateProperties linkProps = new StudyLinkUpdateProperties();
+        linkProps.setComment(comment);
+        List<ValidationError> commentErrors = linkProps.validate();
+        if (commentErrors != null) errorList.addAll(commentErrors);
 
         if (amount <= 0 || amount > 1000) {
             errorList.add(new ValidationError(AMOUNT, "Amount must be > 0 and <= 1000"));

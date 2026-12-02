@@ -2,22 +2,21 @@ package controllers.gui;
 
 import actions.common.AsyncAction.Async;
 import actions.common.AsyncAction.Executor;
-import actions.common.TransactionalAction.Transactional;
 import auth.gui.AuthAction.Auth;
 import com.fasterxml.jackson.databind.JsonNode;
 import daos.common.*;
-import daos.common.worker.WorkerDao;
-import exceptions.common.ForbiddenException;
-import exceptions.common.NotFoundException;
 import http.common.Http.Context;
 import json.common.DomainJsonMapper;
-import models.common.*;
-import models.common.workers.Worker;
+import models.common.Batch;
+import models.common.Study;
+import models.common.StudyLink;
+import models.common.User;
 import models.common.workers.WorkerType;
 import play.mvc.Controller;
 import play.mvc.Http;
 import play.mvc.Result;
-import services.gui.*;
+import services.gui.AuthorizationService;
+import services.gui.BreadcrumbsService;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -36,11 +35,9 @@ import static models.common.User.Role.*;
 public class StudyLinks extends Controller {
 
     private final AuthorizationService authorizationService;
-    private final WorkerService workerService;
     private final BreadcrumbsService breadcrumbsService;
     private final StudyDao studyDao;
     private final BatchDao batchDao;
-    private final WorkerDao workerDao;
     private final StudyResultDao studyResultDao;
     private final GroupResultDao groupResultDao;
     private final StudyLinkDao studyLinkDao;
@@ -48,21 +45,17 @@ public class StudyLinks extends Controller {
 
     @Inject
     StudyLinks(AuthorizationService authorizationService,
-               WorkerService workerService,
                BreadcrumbsService breadcrumbsService,
                StudyDao studyDao,
                BatchDao batchDao,
-               WorkerDao workerDao,
                StudyResultDao studyResultDao,
                GroupResultDao groupResultDao,
                StudyLinkDao studyLinkDao,
                DomainJsonMapper domainJsonMapper) {
         this.authorizationService = authorizationService;
-        this.workerService = workerService;
         this.breadcrumbsService = breadcrumbsService;
         this.studyDao = studyDao;
         this.batchDao = batchDao;
-        this.workerDao = workerDao;
         this.studyResultDao = studyResultDao;
         this.groupResultDao = groupResultDao;
         this.studyLinkDao = studyLinkDao;
@@ -159,32 +152,6 @@ public class StudyLinks extends Controller {
 
         List<StudyLink> studyLinkList = studyLinkDao.findAllByBatchAndWorkerType(batch, standardizedWorkerType);
         return ok(domainJsonMapper.studyLinksData(studyLinkList));
-    }
-
-    /**
-     * POST request to change a Worker's comment. Traditionally, comments are stored with the Worker and not with the
-     * StudyLink.
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {USER, SUPERUSER})
-    @Transactional
-    public Result editWorkerComment(Http.Request request, Long workerId) {
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Worker worker = workerDao.findById(workerId);
-        try {
-            authorizationService.canUserAccessWorker(signedinUser, worker);
-        } catch (NotFoundException | ForbiddenException e) {
-            return forbidden("User is not allowed to access this Worker");
-        }
-        if (!request.body().asFormUrlEncoded().containsKey("comment")) {
-            return badRequest("No comment provided.");
-        }
-
-        String comment = request.body().asFormUrlEncoded().get("comment")[0];
-        worker.setComment(comment);
-        workerService.validateWorker(worker);
-        workerDao.merge(worker);
-        return ok();
     }
 
 }

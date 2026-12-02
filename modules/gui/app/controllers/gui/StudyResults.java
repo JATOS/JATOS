@@ -30,6 +30,7 @@ import services.gui.ResultStreamer;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 
 import static actions.common.TransactionalAction.Mode.READ_ONLY;
@@ -53,6 +54,7 @@ public class StudyResults extends Controller {
     private final StudyResultDao studyResultDao;
     private final GroupResultDao groupResultDao;
     private final WorkerDao workerDao;
+    private final daos.common.StudyLinkDao studyLinkDao;
     private final DomainJsonMapper domainJsonMapper;
 
     @Inject
@@ -64,6 +66,7 @@ public class StudyResults extends Controller {
                  StudyResultDao studyResultDao,
                  GroupResultDao groupResultDao,
                  WorkerDao workerDao,
+                 daos.common.StudyLinkDao studyLinkDao,
                  DomainJsonMapper domainJsonMapper) {
         this.authorizationService = authorizationService;
         this.breadcrumbsService = breadcrumbsService;
@@ -74,6 +77,7 @@ public class StudyResults extends Controller {
         this.studyResultDao = studyResultDao;
         this.groupResultDao = groupResultDao;
         this.workerDao = workerDao;
+        this.studyLinkDao = studyLinkDao;
         this.domainJsonMapper = domainJsonMapper;
     }
 
@@ -164,9 +168,13 @@ public class StudyResults extends Controller {
             Context.current().response().putFlash(ERROR, e.getMessage());
             return redirect(routes.Home.home(e.getHttpStatus()));
         }
-
+        String comment = studyLinkDao.findAllByWorker(worker).stream()
+                .filter(link -> authorizationService.isMemberOrSuperuser(link.getBatch().getStudy(), signedinUser))
+                .min(Comparator.comparing(StudyLink::getStudyCode))
+                .map(StudyLink::getComment)
+                .orElse(null);
         String breadcrumbs = breadcrumbsService.generateForWorker(worker, BreadcrumbsService.RESULTS);
-        return ok(views.html.gui.results.workersStudyResults.render(signedinUser, breadcrumbs, worker, request.asScala()));
+        return ok(views.html.gui.results.workersStudyResults.render(signedinUser, breadcrumbs, worker, comment, request.asScala()));
     }
 
     /**

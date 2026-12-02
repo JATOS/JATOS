@@ -98,7 +98,7 @@ DELETE   /jatos/api/v1/studies/:id/assets/*filepath                         @con
 GET      /jatos/api/v1/studies/:id/studyCodes                               @controllers.gui.api.StudyCodeApi.getOrGenerateStudyCodes(request: Request, id, batchId: Option[java.lang.Long], type ?= null, comment ?= null, amount: Option[java.lang.Integer])
 POST     /jatos/api/v1/studies/:id/studyCodes                               @controllers.gui.api.StudyCodeApi.getOrGenerateStudyCodes(request: Request, id, batchId: Option[java.lang.Long], type ?= null, comment ?= null, amount: Option[java.lang.Integer])
 GET      /jatos/api/v1/studyCodes/:code                                     @controllers.gui.api.StudyCodeApi.getStudyCode(code)
-PATCH    /jatos/api/v1/studyCodes/:code                                     @controllers.gui.api.StudyCodeApi.toggleStudyCodeActive(request: Request, code)
+PATCH    /jatos/api/v1/studyCodes/:code                                     @controllers.gui.api.StudyCodeApi.updateStudyCode(request: Request, code)
 
 # API users
 GET      /jatos/api/v1/users                                                @controllers.gui.api.UserApi.allUsers()

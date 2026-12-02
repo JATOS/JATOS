@@ -169,9 +169,8 @@ public class DomainJsonMapper {
             metadata.put("id", sr.getId());
             metadata.put("uuid", sr.getUuid());
             metadata.put("studyCode", sr.getStudyCode());
-            if (!Strings.isNullOrEmpty(sr.getWorker().getComment())) {
-                metadata.put("comment", sr.getWorker().getComment());
-            }
+            String comment = sr.getStudyLink() == null ? null : sr.getStudyLink().getComment();
+            if (!Strings.isNullOrEmpty(comment)) metadata.put("comment", comment);
             metadata.put("startDate", sr.getStartDate());
             metadata.put("endDate", sr.getEndDate());
             metadata.put("duration", getDurationPretty(sr.getStartDate(), sr.getEndDate()));
@@ -532,7 +531,7 @@ public class DomainJsonMapper {
         node.put("studyCode", studyLink.getStudyCode());
         node.put("batchId", studyLink.getBatch().getId());
         node.put("type", studyLink.getWorkerType().value());
-        node.put("comment", studyLink.getWorker().getComment());
+        node.put("comment", studyLink.getComment());
         node.put("active", studyLink.isActive());
         String studyLinkPath = Common.getJatosUrlBasePath() + "publix/" + studyLink.getStudyCode();
         node.put("studyLinkPath", studyLinkPath);
@@ -566,7 +565,7 @@ public class DomainJsonMapper {
                 Worker worker = studyLink.getWorker();
 
                 studyLinkDataNode.put("workerId", worker.getId());
-                studyLinkDataNode.put("comment", worker.getComment());
+                studyLinkDataNode.put("comment", studyLink.getComment());
 
                 // (last) StudyResult's state
                 Optional<StudyResult> lastStudyResult = workerDao.findLastStudyResult(worker);

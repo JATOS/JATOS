@@ -4,7 +4,7 @@ import com.typesafe.config.Config
 import daos.common.{LoginAttemptDao, UserDao}
 import general.common.{Common, JatosUpdater}
 import http.common.HttpUtils
-import migrations.common.{ComponentResultMigration, MySQLCharsetFix, StudyLinkMigration}
+import migrations.common.{ComponentResultMigration, MySQLCharsetFix}
 import org.apache.pekko.actor.ActorSystem
 import play.api.Logger
 import play.api.inject.ApplicationLifecycle
@@ -45,7 +45,6 @@ class OnStartStop @Inject()(lifecycle: ApplicationLifecycle,
                             actorSystem: ActorSystem,
                             jatosUpdater: JatosUpdater,
                             mySQLCharsetFix: MySQLCharsetFix,
-                            studyLinkMigration: StudyLinkMigration,
                             componentResultMigration: ComponentResultMigration,
                             loginAttemptDao: LoginAttemptDao,
                             userDao: UserDao,
@@ -69,7 +68,6 @@ class OnStartStop @Inject()(lifecycle: ApplicationLifecycle,
   if (Common.isResultUploadsEnabled) createDirIfNotExist(Common.getResultUploadsPath)
   createDirIfNotExist(Common.getLogsPath)
   createDirIfNotExist(Common.getTmpPath)
-  studyLinkMigration.run()
   componentResultMigration.run()
   initAdminPassword()
   scheduleLoginAttemptCleaning()

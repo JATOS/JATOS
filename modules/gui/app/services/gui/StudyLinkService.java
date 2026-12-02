@@ -70,8 +70,8 @@ public class StudyLinkService {
             List<String> studyCodeList = new ArrayList<>();
             while (i > 0) {
                 Worker worker = switch (workerType) {
-                    case PERSONAL_SINGLE -> new PersonalSingleWorker(comment);
-                    case PERSONAL_MULTIPLE -> new PersonalMultipleWorker(comment);
+                    case PERSONAL_SINGLE -> new PersonalSingleWorker();
+                    case PERSONAL_MULTIPLE -> new PersonalMultipleWorker();
                     default -> throw new BadRequestException("Unknown worker type");
                 };
                 workerService.validateWorker(worker);
@@ -79,6 +79,7 @@ public class StudyLinkService {
                 batchDao.addWorkerToBatch(batch.getId(), worker.getId());
 
                 StudyLink studyLink = new StudyLink(batch, worker);
+                studyLink.setComment(comment);
                 studyLinkDao.persist(studyLink);
                 studyCodeList.add(studyLink.getStudyCode());
                 i--;

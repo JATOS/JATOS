@@ -378,6 +378,15 @@ public class GuiApiSessionTest extends JatosTest {
         JsonNode codes = ok(request(admin, POST, "/studies/" + study.getId() + "/studyCodes")
                 .bodyJson(Json.newObject().put("type", "PersonalSingle").put("amount", 1))).path("data");
         String codePath = "/studyCodes/" + codes.get(0).asText();
+        var comment = Json.newObject().put("comment", "Session comment");
+        assertThat(route(application, request(admin, "PATCH", codePath)
+                .header("Csrf-Token", "invalid").bodyJson(comment)).status()).isEqualTo(FORBIDDEN);
+        assertThat(ok(request(admin, "PATCH", codePath).bodyJson(comment)).path("data").path("comment").asText())
+                .isEqualTo("Session comment");
+        User outsider = createUser("comment-outsider");
+        assertThatThrownBy(() -> route(application, request(outsider, "PATCH", codePath).bodyJson(comment)))
+                .isInstanceOf(ForbiddenException.class);
+
         assertThat(ok(request(admin, "PATCH", codePath).bodyJson(Json.newObject().put("active", false)))
                 .path("data").path("active").asBoolean()).isFalse();
         assertThat(ok(request(admin, GET, codePath)).path("data").path("active").asBoolean()).isFalse();

@@ -193,9 +193,10 @@ public class McpIntegrationTest {
 
             var resultDao = app.injector().instanceOf(daos.common.ComponentResultDao.class);
             long[] resultIds = app.injector().instanceOf(JpaTransactions.class).withTransaction(em -> {
-                var worker = new models.common.workers.PersonalSingleWorker("MCP result fixture");
+                var worker = new models.common.workers.PersonalSingleWorker();
                 em.persist(worker);
                 var link = new models.common.StudyLink(em.find(models.common.Batch.class, batchId), worker);
+                link.setComment("MCP result fixture");
                 em.persist(link);
                 var run = new models.common.StudyResult(link, worker);
                 var result = new models.common.ComponentResult(em.find(models.common.Component.class, componentId));
