@@ -40,6 +40,41 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void singleResultDataPreservesExactTextAndAuthorization() {
+        Study study = importAndGetExampleStudy();
+        long id = jpaApi.withTransaction(em -> {
+            var worker = new models.common.workers.PersonalSingleWorker();
+            em.persist(worker);
+            var batch = em.find(models.common.Batch.class, study.getDefaultBatch().getId());
+            var link = new models.common.StudyLink(batch, worker);
+            em.persist(link);
+            var run = new models.common.StudyResult(link, worker);
+            var result = new models.common.ComponentResult(em.find(Study.class, study.getId()).getComponentList().getFirst());
+            result.setStudyResult(run);
+            run.addComponentResult(result);
+            em.persist(run);
+            worker.addStudyResult(run);
+            em.flush();
+            return result.getId();
+        });
+        var dao = application.injector().instanceOf(daos.common.ComponentResultDao.class);
+        String path = "/results/data/" + id;
+        for (String text : new String[]{"", "  café 日本語\r\nvalue\n", "{\"answer\":42}"}) {
+            dao.replaceData(id, text);
+            var response = api("/jatos/api/v1" + path).get();
+            assertThat(response.getStatus()).isEqualTo(OK);
+            assertThat(response.getBody()).isEqualTo(text);
+            Result sessionResponse = route(application, request(admin, GET, path));
+            assertThat(sessionResponse.status()).isEqualTo(OK);
+            assertThat(contentAsString(sessionResponse)).isEqualTo(text);
+        }
+        User outsider = createUser("single-data-outsider");
+        assertThatThrownBy(() -> route(application, request(outsider, GET, path)))
+                .isInstanceOf(ForbiddenException.class);
+        assertThat(api("/jatos/api/v1/results/data/999999999").get().getStatus()).isEqualTo(NOT_FOUND);
+    }
+
+    @Test
     public void studySizesAllowSessionsAndDenyNonMembers() {
         Study study = importAndGetExampleStudy();
         User outsider = createUser("size-outsider");

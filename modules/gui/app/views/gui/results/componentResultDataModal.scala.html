@@ -29,12 +29,12 @@
         $('#componentResultDataModal .modal-title').text("Data of component result with ID " + componentResultId);
         $('#componentResultData').text("");
         $.ajax({
-            url: window.routes.ComponentResults.exportSingleResultData(componentResultId),
+            url: window.routes.Api.exportSingleResultData(componentResultId),
             success : function(result) {
                 $('#componentResultData').text(result);
                 $('#componentResultDataModal').modal('show');
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't get result data", 0, true)
+            error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't get result data", 0, true)
         });
     });
 </script>

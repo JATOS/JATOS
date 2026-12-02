@@ -4,13 +4,11 @@ import actions.common.AsyncAction.Async;
 import actions.common.AsyncAction.Executor;
 import auth.gui.AuthAction.Auth;
 import daos.common.ComponentDao;
-import daos.common.ComponentResultDao;
 import daos.common.StudyDao;
 import exceptions.common.ForbiddenException;
 import exceptions.common.NotFoundException;
 import http.common.Http.Context;
 import models.common.Component;
-import models.common.ComponentResult;
 import models.common.Study;
 import models.common.User;
 import org.apache.pekko.stream.javadsl.Source;
@@ -45,7 +43,6 @@ public class ComponentResults extends Controller {
     private final ResultStreamer resultStreamer;
     private final StudyDao studyDao;
     private final ComponentDao componentDao;
-    private final ComponentResultDao componentResultDao;
 
     @Inject
     ComponentResults(AuthorizationService authorizationService,
@@ -53,15 +50,13 @@ public class ComponentResults extends Controller {
                      ResultRemover resultRemover,
                      ResultStreamer resultStreamer,
                      StudyDao studyDao,
-                     ComponentDao componentDao,
-                     ComponentResultDao componentResultDao) {
+                     ComponentDao componentDao) {
         this.authorizationService = authorizationService;
         this.breadcrumbsService = breadcrumbsService;
         this.resultRemover = resultRemover;
         this.resultStreamer = resultStreamer;
         this.studyDao = studyDao;
         this.componentDao = componentDao;
-        this.componentResultDao = componentResultDao;
     }
 
     /**
@@ -116,18 +111,6 @@ public class ComponentResults extends Controller {
 
         Source<ByteString, ?> dataSource = resultStreamer.streamComponentResults(component);
         return ok().chunked(dataSource).as("application/json");
-    }
-
-    /**
-     * GET result data of one component result
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {VIEWER, USER, SUPERUSER})
-    public Result exportSingleResultData(Long componentResultId) {
-        ComponentResult componentResult = componentResultDao.findByIdWithComponent(componentResultId);
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        authorizationService.canUserAccessComponentResult(componentResult, signedinUser, false);
-        return ok(componentResultDao.getData(componentResultId));
     }
 
 }

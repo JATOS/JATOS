@@ -5,9 +5,9 @@
 
 # MCP
 + nocsrf
-POST     /jatos/mcp                                                        @controllers.gui.mcp.Mcp.post(request: Request)
-GET      /jatos/mcp                                                        @controllers.gui.mcp.Mcp.unsupported()
-DELETE   /jatos/mcp                                                        @controllers.gui.mcp.Mcp.unsupported()
+POST     /jatos/mcp                                                         @controllers.gui.mcp.Mcp.post(request: Request)
+GET      /jatos/mcp                                                         @controllers.gui.mcp.Mcp.unsupported()
+DELETE   /jatos/mcp                                                         @controllers.gui.mcp.Mcp.unsupported()
 
 # API admin
 GET      /jatos/api/v1/admin/status                                         @controllers.gui.api.AdminApi.status()
@@ -39,7 +39,7 @@ PATCH    /jatos/api/v1/components/:id                                       @con
 DELETE   /jatos/api/v1/components/:id                                       @controllers.gui.api.ComponentApi.deleteComponent(id)
 
 # API groups
-PATCH    /jatos/api/v1/groups/:id/fixed                                    @controllers.gui.api.GroupApi.updateGroupFixed(request: Request, id: Long)
+PATCH    /jatos/api/v1/groups/:id/fixed                                     @controllers.gui.api.GroupApi.updateGroupFixed(request: Request, id: Long)
 GET      /jatos/api/v1/batches/:id/groups                                   @controllers.gui.api.GroupApi.getGroupsOfBatch(id)
 GET      /jatos/api/v1/groups/:id/session                                   @controllers.gui.api.GroupApi.getGroupSession(id: Long, asText: Boolean ?= false)
 PATCH    /jatos/api/v1/groups/:id/session                                   @controllers.gui.api.GroupApi.updateGroupSession(request: Request, id: Long, version: Option[java.lang.Long])
@@ -51,6 +51,7 @@ GET      /jatos/api/v1/results/metadata                                     @con
 POST     /jatos/api/v1/results/metadata                                     @controllers.gui.api.ResultApi.exportResultMetadata(request: Request, download: Boolean ?= true, isApiCall: Boolean ?= true)
 GET      /jatos/api/v1/results/data                                         @controllers.gui.api.ResultApi.exportResultData(request: Request, asPlainText: Boolean ?= false, download: Boolean ?= false, isApiCall: Boolean ?= true)
 POST     /jatos/api/v1/results/data                                         @controllers.gui.api.ResultApi.exportResultData(request: Request, asPlainText: Boolean ?= false, download: Boolean ?= false, isApiCall: Boolean ?= true)
+GET      /jatos/api/v1/results/data/:componentResultId                      @controllers.gui.api.ResultApi.exportSingleResultData(componentResultId: Long)
 GET      /jatos/api/v1/results/files                                        @controllers.gui.api.ResultApi.exportResultFiles(request: Request)
 POST     /jatos/api/v1/results/files                                        @controllers.gui.api.ResultApi.exportResultFiles(request: Request)
 GET      /jatos/api/v1/results/files/:filename                              @controllers.gui.api.ResultApi.exportSingleResultFile(componentResultId: Long, filename)
@@ -72,16 +73,16 @@ DELETE   /jatos/api/v1/studies/:id                                          @con
 GET      /jatos/api/v1/studies/:id/properties                               @controllers.gui.api.StudyApi.getStudyProperties(id, withComponentProperties: Boolean ?= false, withBatchProperties: Boolean ?= false)
 PATCH    /jatos/api/v1/studies/:id/lock                                     @controllers.gui.api.StudyApi.updateStudyLock(request: Request, id)
 PATCH    /jatos/api/v1/studies/:id/properties                               @controllers.gui.api.StudyApi.updateStudyProperties(request: Request, id)
-GET      /jatos/api/v1/studies/:id/connections/git/pull                                                  @controllers.gui.api.StudyApi.previewStudyGitPull(id)
-POST     /jatos/api/v1/studies/:id/connections/git/pull                                                  @controllers.gui.api.StudyApi.pullStudyFromGit(request: Request, id)
-GET      /jatos/api/v1/studies/:id/connections/git/push                                                  @controllers.gui.api.StudyApi.previewStudyGitPush(id)
-POST     /jatos/api/v1/studies/:id/connections/git/push                                                  @controllers.gui.api.StudyApi.pushStudyToGit(request: Request, id)
-GET      /jatos/api/v1/studies/:id/connections/folder/import                                             @controllers.gui.api.StudyApi.previewStudyFolderImport(id)
-POST     /jatos/api/v1/studies/:id/connections/folder/import                                             @controllers.gui.api.StudyApi.importStudyFromFolder(request: Request, id)
-GET      /jatos/api/v1/studies/:id/connections/folder/export                                             @controllers.gui.api.StudyApi.previewStudyFolderExport(id)
-POST     /jatos/api/v1/studies/:id/connections/folder/export                                             @controllers.gui.api.StudyApi.exportStudyToFolder(request: Request, id)
-GET      /jatos/api/v1/studies/:id/connections                                                           @controllers.gui.api.StudyApi.getStudyConnections(id)
-PUT      /jatos/api/v1/studies/:id/connections                                                           @controllers.gui.api.StudyApi.saveStudyConnections(request: Request, id)
+GET      /jatos/api/v1/studies/:id/connections/git/pull                     @controllers.gui.api.StudyApi.previewStudyGitPull(id)
+POST     /jatos/api/v1/studies/:id/connections/git/pull                     @controllers.gui.api.StudyApi.pullStudyFromGit(request: Request, id)
+GET      /jatos/api/v1/studies/:id/connections/git/push                     @controllers.gui.api.StudyApi.previewStudyGitPush(id)
+POST     /jatos/api/v1/studies/:id/connections/git/push                     @controllers.gui.api.StudyApi.pushStudyToGit(request: Request, id)
+GET      /jatos/api/v1/studies/:id/connections/folder/import                @controllers.gui.api.StudyApi.previewStudyFolderImport(id)
+POST     /jatos/api/v1/studies/:id/connections/folder/import                @controllers.gui.api.StudyApi.importStudyFromFolder(request: Request, id)
+GET      /jatos/api/v1/studies/:id/connections/folder/export                @controllers.gui.api.StudyApi.previewStudyFolderExport(id)
+POST     /jatos/api/v1/studies/:id/connections/folder/export                @controllers.gui.api.StudyApi.exportStudyToFolder(request: Request, id)
+GET      /jatos/api/v1/studies/:id/connections                              @controllers.gui.api.StudyApi.getStudyConnections(id)
+PUT      /jatos/api/v1/studies/:id/connections                              @controllers.gui.api.StudyApi.saveStudyConnections(request: Request, id)
 GET      /jatos/api/v1/studies/:id/members                                  @controllers.gui.api.StudyApi.allMembersOfStudy(id)
 PUT      /jatos/api/v1/studies/:id/members/:userId                          @controllers.gui.api.StudyApi.addMemberToStudy(id, userId: Long)
 DELETE   /jatos/api/v1/studies/:id/members/:userId                          @controllers.gui.api.StudyApi.removeMemberFromStudy(id, userId: Long)

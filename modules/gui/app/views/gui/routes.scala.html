@@ -71,6 +71,7 @@
 
     // Result
     window.routes.Api.exportResults = (isApiCall) => `${basePath}jatos/api/v1/results?isApiCall=${isApiCall}`;
+    window.routes.Api.exportSingleResultData = (componentResultId) => `${basePath}jatos/api/v1/results/data/${componentResultId}`;
     window.routes.Api.exportResultData = (asPlainText, isApiCall) => `${basePath}jatos/api/v1/results/data?asPlainText=${asPlainText}&isApiCall=${isApiCall}`;
     window.routes.Api.exportResultFiles = `${basePath}jatos/api/v1/results/files`;
     window.routes.Api.exportSingleResultFile = (componentResultId, filename) => `${basePath}jatos/api/v1/results/files/${filename}?componentResultId=${componentResultId}`;
@@ -137,7 +138,6 @@
 
     window.routes.ComponentResults = {};
     window.routes.ComponentResults.componentResults = (studyId, componentId) => `${basePath}jatos/${studyId}/${componentId}/results`;
-    window.routes.ComponentResults.exportSingleResultData = (componentResultId) => `${basePath}jatos/componentResult/${componentResultId}/data`;
     window.routes.ComponentResults.tableDataByComponent = (componentId) => `${basePath}jatos/componentResults/tableData?componentId=${componentId}`;
     window.routes.ComponentResults.remove = `${basePath}jatos/componentResults/delete`;
 

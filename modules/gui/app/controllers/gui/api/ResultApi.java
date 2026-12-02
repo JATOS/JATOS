@@ -11,6 +11,7 @@ import general.common.ApiEnvelope;
 import general.common.Common;
 import general.common.StudyLogger;
 import http.common.Http.Context;
+import jakarta.persistence.NoResultException;
 import models.common.ComponentResult;
 import models.common.Study;
 import models.common.User;
@@ -231,6 +232,24 @@ public class ResultApi extends Controller {
         resultRemover.removeComponentResults(crids, true);
 
         return ok(ApiEnvelope.wrap(crids).asJsonNode());
+    }
+
+    /**
+     * Returns the exact stored data without adding a trailing newline.
+     */
+    @Async(Executor.IO)
+    @Auth(roles = {VIEWER, USER, SUPERUSER}, types = {TOKEN, SESSION})
+    public Result exportSingleResultData(Long componentResultId) {
+        ComponentResult componentResult;
+        try {
+            componentResult = componentResultDao.findByIdWithComponent(componentResultId);
+        } catch (NoResultException e) {
+            throw new NotFoundException("Component result does not exist");
+        }
+        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
+        authorizationService.canUserAccessComponentResult(componentResult, signedinUser, false);
+        String data = componentResultDao.getData(componentResultId);
+        return ok(data).as("text/plain; charset=UTF-8");
     }
 
     @Async(Executor.IO)

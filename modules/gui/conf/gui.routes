@@ -71,7 +71,6 @@ PUT      /jatos/studyResult/delete                                          @con
 GET      /jatos/studyResult/:studyResultId/componentResults                 @controllers.gui.StudyResults.tableDataComponentResultsByStudyResult(studyResultId: Long)
 GET      /jatos/componentResults/tableData                                  @controllers.gui.ComponentResults.tableDataByComponent(componentId: Long)
 PUT      /jatos/componentResults/delete                                     @controllers.gui.ComponentResults.remove(request: Request)
-GET      /jatos/componentResult/:componentResultId/data                     @controllers.gui.ComponentResults.exportSingleResultData(componentResultId: Long)
 GET      /jatos/:studyId/:componentId/results                               @controllers.gui.ComponentResults.componentResults(request: Request, studyId: Long, componentId: Long)
 GET      /jatos/:studyId/tableData                                          @controllers.gui.StudyResults.tableDataByStudy(studyId: Long)
 GET      /jatos/:studyId/results                                            @controllers.gui.StudyResults.studysStudyResults(request: Request, studyId: Long)

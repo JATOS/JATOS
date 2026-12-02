@@ -2274,6 +2274,29 @@ paths:
         '403':
           $ref: "#/components/responses/ForbiddenError"
 
+  /jatos/api/v1/results/data/{componentResultId}:
+    get:
+      summary: Get the exact data of one component result
+      description: Returns the stored text without adding separators or a trailing newline.
+      tags: [ results ]
+      parameters:
+        - in: path
+          name: componentResultId
+          required: true
+          schema: {type: integer, format: int64}
+      responses:
+        '200':
+          description: Stored result data
+          content:
+            text/plain:
+              schema: {type: string}
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
   /jatos/api/v1/studies/{id}/results/data/size:
     get:
       summary: Get the size of result data for a study
