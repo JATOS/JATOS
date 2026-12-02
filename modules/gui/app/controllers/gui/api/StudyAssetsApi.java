@@ -28,6 +28,7 @@ import utils.common.IOUtils;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.io.IOException;
+import java.util.Map;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
@@ -39,6 +40,8 @@ import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static general.common.ApiEnvelope.ErrorCode.*;
 import static models.common.User.Role.SUPERUSER;
 import static models.common.User.Role.USER;
+import static models.common.User.Role.VIEWER;
+import static models.common.User.Role.ADMIN;
 
 @Singleton
 public class StudyAssetsApi extends Controller {
@@ -196,6 +199,15 @@ public class StudyAssetsApi extends Controller {
             throw new InternalServerErrorException("Error writing file");
         }
         return ok(ApiEnvelope.wrap("File deleted successfully").asJsonNode());
+    }
+
+    @Async(Executor.STUDY_ASSETS)
+    @Auth(roles = {VIEWER, USER, ADMIN, SUPERUSER}, types = {TOKEN, SESSION})
+    public Result studyAssetsSize(String id) {
+        Study study = studyService.getStudyFromIdOrUuid(id);
+        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
+        authorizationService.canUserAccessStudyOrAdmin(study, signedinUser);
+        return ok(ApiEnvelope.wrap(Map.of("size", ioUtils.getStudyAssetsDirSize(study.getDirName()))).asJsonNode());
     }
 
 }

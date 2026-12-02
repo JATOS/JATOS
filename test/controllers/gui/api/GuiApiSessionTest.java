@@ -40,6 +40,18 @@ public class GuiApiSessionTest extends JatosTest {
     }
 
     @Test
+    public void studySizesAllowSessionsAndDenyNonMembers() {
+        Study study = importAndGetExampleStudy();
+        User outsider = createUser("size-outsider");
+        for (String suffix : new String[]{"assets/size", "results/data/size", "results/files/size"}) {
+            String path = "/studies/" + study.getId() + "/" + suffix;
+            assertThat(ok(request(admin, GET, path)).path("data").path("size").isIntegralNumber()).isTrue();
+            assertThatThrownBy(() -> route(application, request(outsider, GET, path)))
+                    .isInstanceOf(ForbiddenException.class);
+        }
+    }
+
+    @Test
     public void groupFixedPreservesAccessAndValidation() {
         Study study = importAndGetExampleStudy();
         long groupId = jpaApi.withTransaction(em -> {

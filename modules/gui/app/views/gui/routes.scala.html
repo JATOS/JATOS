@@ -26,6 +26,7 @@
     window.routes.Api.deleteStudy = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}`;
     window.routes.Api.studyLog = (studyId, entryLimit, download) => `${basePath}jatos/api/v1/studies/${studyId}/log?entryLimit=${entryLimit}&download=${download}`;
     window.routes.Api.studyAsset = (studyId, path) => `${basePath}jatos/api/v1/studies/${studyId}/assets/${path.split('/').map(encodeURIComponent).join('/')}`;
+    window.routes.Api.studyAssetsSize = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/assets/size`;
     window.routes.Api.getStudyCodes = (studyId, batchId, workerType, comment, amount) => `${basePath}jatos/api/v1/studies/${studyId}/studyCodes?batchId=${batchId}&type=${workerType}&comment=${comment}&amount=${amount}`;
     window.routes.Api.updateStudyCode = (code) => `${basePath}jatos/api/v1/studyCodes/${encodeURIComponent(code)}`;
     window.routes.Api.removeStudyMember = (id, userId) => `${basePath}jatos/api/v1/studies/${id}/members/${userId}`;
@@ -74,6 +75,8 @@
     window.routes.Api.exportResultFiles = `${basePath}jatos/api/v1/results/files`;
     window.routes.Api.exportSingleResultFile = (componentResultId, filename) => `${basePath}jatos/api/v1/results/files/${filename}?componentResultId=${componentResultId}`;
     window.routes.Api.exportResultMetadata = (isApiCall) => `${basePath}jatos/api/v1/results/metadata?isApiCall=${isApiCall}`;
+    window.routes.Api.resultDataSize = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/results/data/size`;
+    window.routes.Api.resultFileSize = (studyId) => `${basePath}jatos/api/v1/studies/${studyId}/results/files/size`;
 
     // User
     window.routes.Api.createUser = () => `${basePath}jatos/api/v1/users`;
@@ -161,9 +164,6 @@
     window.routes.Admin = {};
     window.routes.Admin.studyManager = `${basePath}jatos/studyManager`;
     window.routes.Admin.allStudiesData = `${basePath}jatos/allStudiesData`;
-    window.routes.Admin.studyAssetsSize = (studyId) => `${basePath}jatos/${studyId}/studyAssetsSize`;
-    window.routes.Admin.resultDataSize = (studyId) => `${basePath}jatos/${studyId}/resultDataSize`;
-    window.routes.Admin.resultFileSize = (studyId) => `${basePath}jatos/${studyId}/resultFileSize`;
 
     window.routes.Updates = {};
     window.routes.Updates.getReleaseInfo = `${basePath}jatos/releaseInfo`;

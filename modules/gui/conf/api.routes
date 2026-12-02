@@ -56,6 +56,8 @@ POST     /jatos/api/v1/results/files                                        @con
 GET      /jatos/api/v1/results/files/:filename                              @controllers.gui.api.ResultApi.exportSingleResultFile(componentResultId: Long, filename)
 POST     /jatos/api/v1/results/delete                                       @controllers.gui.api.ResultApi.removeResults(request: Request)
 PUT      /jatos/api/v1/results/delete                                       @controllers.gui.api.ResultApi.removeResults(request: Request)
+GET      /jatos/api/v1/studies/:id/results/files/size                       @controllers.gui.api.ResultApi.resultFileSize(id)
+GET      /jatos/api/v1/studies/:id/results/data/size                        @controllers.gui.api.ResultApi.resultDataSize(id)
 
 # API studies
 HEAD     /jatos/api/v1/studies/:id                                          @controllers.gui.api.StudyApi.checkStudyExists(id)
@@ -87,6 +89,7 @@ PUT      /jatos/api/v1/studies/:id/owner/:userId                            @con
 GET      /jatos/api/v1/studies/:id/log                                      @controllers.gui.api.StudyApi.studyLog(id, entryLimit: Integer ?= -1, download: Boolean ?= true)
 
 # API study assets
+GET      /jatos/api/v1/studies/:id/assets/size                              @controllers.gui.api.StudyAssetsApi.studyAssetsSize(id)
 GET      /jatos/api/v1/studies/:id/assets/structure                         @controllers.gui.api.StudyAssetsApi.getStudyAssetsStructure(id, flatten: Boolean ?= false)
 POST     /jatos/api/v1/studies/:id/assets                                   @controllers.gui.api.StudyAssetsApi.uploadStudyAssetsFile(request: Request, id, filepath = null)
 POST     /jatos/api/v1/studies/:id/assets/*filepath                         @controllers.gui.api.StudyAssetsApi.uploadStudyAssetsFile(request: Request, id, filepath)

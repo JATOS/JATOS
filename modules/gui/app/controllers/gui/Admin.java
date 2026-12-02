@@ -4,8 +4,6 @@ import actions.common.AsyncAction.Async;
 import actions.common.AsyncAction.Executor;
 import actions.common.TransactionalAction.Transactional;
 import auth.gui.AuthAction.Auth;
-import daos.common.StudyDao;
-import daos.common.StudyResultDao;
 import general.common.Common;
 import http.common.Http.Context;
 import http.common.HttpUtils;
@@ -22,7 +20,6 @@ import play.mvc.Http;
 import play.mvc.ResponseHeader;
 import play.mvc.Result;
 import services.gui.AdminService;
-import services.gui.AuthorizationService;
 import services.gui.BreadcrumbsService;
 import services.gui.LogFileReader;
 import utils.common.IOUtils;
@@ -52,29 +49,20 @@ import static models.common.User.Role.*;
 public class Admin extends Controller {
 
     private final BreadcrumbsService breadcrumbsService;
-    private final StudyDao studyDao;
-    private final StudyResultDao studyResultDao;
     private final LogFileReader logFileReader;
     private final AdminService adminService;
-    private final AuthorizationService authorizationService;
     private final IOUtils ioUtils;
     private final DefaultJson defaultJson;
 
     @Inject
     Admin(BreadcrumbsService breadcrumbsService,
-          StudyDao studyDao,
-          StudyResultDao studyResultDao,
           LogFileReader logFileReader,
           AdminService adminService,
-          AuthorizationService authorizationService,
           IOUtils ioUtils,
           DefaultJson defaultJson) {
         this.breadcrumbsService = breadcrumbsService;
-        this.studyDao = studyDao;
-        this.studyResultDao = studyResultDao;
         this.logFileReader = logFileReader;
         this.adminService = adminService;
-        this.authorizationService = authorizationService;
         this.ioUtils = ioUtils;
         this.defaultJson = defaultJson;
     }
@@ -181,44 +169,6 @@ public class Admin extends Controller {
         List<Map<String, Object>> studiesData = adminService.getStudiesDataByUser(
                 normalizedUsername, true, true, true);
         return ok(defaultJson.objAsJsonNode(studiesData));
-    }
-
-    /**
-     * Returns the study assets folder size of one study
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {VIEWER, USER, ADMIN, SUPERUSER})
-    public Result studyAssetsSize(Long studyId) {
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Study study = studyDao.findById(studyId);
-        authorizationService.canUserAccessStudyOrAdmin(study, signedinUser);
-        return ok(defaultJson.objAsJsonNode(adminService.getStudyAssetDirSize(study)));
-    }
-
-    /**
-     * Returns the result data size of one study
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {VIEWER, USER, ADMIN, SUPERUSER})
-    public Result resultDataSize(Long studyId) {
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Study study = studyDao.findByIdWithComponents(studyId);
-        authorizationService.canUserAccessStudyOrAdmin(study, signedinUser);
-        int studyResultCount = studyResultDao.countByStudy(study);
-        return ok(defaultJson.objAsJsonNode(adminService.getResultDataSize(study, studyResultCount)));
-    }
-
-    /**
-     * Returns the size of all result files of one study
-     */
-    @Async(Executor.IO)
-    @Auth(roles = {VIEWER, USER, ADMIN, SUPERUSER})
-    public Result resultFileSize(Long studyId) {
-        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        Study study = studyDao.findById(studyId);
-        authorizationService.canUserAccessStudyOrAdmin(study, signedinUser);
-        int studyResultCount = studyResultDao.countByStudy(study);
-        return ok(defaultJson.objAsJsonNode(adminService.getResultFileSize(study, studyResultCount)));
     }
 
 }

@@ -4,6 +4,7 @@ import actions.common.AsyncAction.Async;
 import actions.common.AsyncAction.Executor;
 import actions.common.TransactionalAction;
 import auth.gui.AuthAction.Auth;
+import daos.common.StudyResultDao;
 import daos.common.ComponentResultDao;
 import exceptions.common.NotFoundException;
 import general.common.ApiEnvelope;
@@ -19,6 +20,8 @@ import play.core.utils.HttpHeaderParameterEncoding;
 import play.mvc.Controller;
 import play.mvc.Http;
 import play.mvc.Result;
+import services.gui.AdminService;
+import services.gui.StudyService;
 import services.gui.AuthorizationService;
 import services.gui.ComponentResultIdsExtractor;
 import services.gui.ResultRemover;
@@ -52,6 +55,9 @@ public class ResultApi extends Controller {
     private final ComponentResultDao componentResultDao;
     private final IOUtils ioUtils;
     private final StudyLogger studyLogger;
+    private final StudyService studyService;
+    private final AdminService adminService;
+    private final StudyResultDao studyResultDao;
 
     @Inject
     ResultApi(ComponentResultIdsExtractor componentResultIdsExtractor,
@@ -60,7 +66,10 @@ public class ResultApi extends Controller {
               AuthorizationService authorizationService,
               ComponentResultDao componentResultDao,
               IOUtils ioUtils,
-              StudyLogger studyLogger) {
+              StudyLogger studyLogger,
+              StudyService studyService,
+              AdminService adminService,
+              StudyResultDao studyResultDao) {
         this.componentResultIdsExtractor = componentResultIdsExtractor;
         this.resultStreamer = resultStreamer;
         this.resultRemover = resultRemover;
@@ -68,6 +77,9 @@ public class ResultApi extends Controller {
         this.componentResultDao = componentResultDao;
         this.ioUtils = ioUtils;
         this.studyLogger = studyLogger;
+        this.studyService = studyService;
+        this.adminService = adminService;
+        this.studyResultDao = studyResultDao;
     }
 
     /**
@@ -219,6 +231,29 @@ public class ResultApi extends Controller {
         resultRemover.removeComponentResults(crids, true);
 
         return ok(ApiEnvelope.wrap(crids).asJsonNode());
+    }
+
+    @Async(Executor.IO)
+    @Auth(roles = {VIEWER, USER, ADMIN, SUPERUSER}, types = {TOKEN, SESSION})
+    @TransactionalAction.Transactional(READ_ONLY)
+    public Result resultDataSize(String id) {
+        Study study = studyService.getStudyFromIdOrUuid(id);
+        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
+        authorizationService.canUserAccessStudyOrAdmin(study, signedinUser);
+        var size = adminService.getResultDataSize(study, studyResultDao.countByStudy(study));
+        return ok(ApiEnvelope.wrap(Map.of("size", size.get("size"),
+                "averagePerResult", size.get("averagePerResult"))).asJsonNode());
+    }
+
+    @Async(Executor.IO)
+    @Auth(roles = {VIEWER, USER, ADMIN, SUPERUSER}, types = {TOKEN, SESSION})
+    public Result resultFileSize(String id) {
+        Study study = studyService.getStudyFromIdOrUuid(id);
+        User signedinUser = Context.current().args().get(SIGNEDIN_USER);
+        authorizationService.canUserAccessStudyOrAdmin(study, signedinUser);
+        var size = adminService.getResultFileSize(study, studyResultDao.countByStudy(study));
+        return ok(ApiEnvelope.wrap(Map.of("size", size.get("size"),
+                "averagePerResult", size.get("averagePerResult"))).asJsonNode());
     }
 
 }

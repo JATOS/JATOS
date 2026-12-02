@@ -271,11 +271,11 @@
         const tr = $(button).closest('tr');
         const studyInfo = dataTable.row(tr).data();
         $.ajax({
-            url : window.routes.Admin.studyAssetsSize(studyInfo.id),
+            url : window.routes.Api.studyAssetsSize(studyInfo.id),
             success: function(response) {
-                $(button).parent().text(response.humanReadable);
+                $(button).parent().text(Helpers.humanReadableByteCount(response.data.size));
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't get study assets size", 0, true)
+            error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't get study assets size", 0, true)
         });
     });
 
@@ -284,11 +284,11 @@
         const tr = $(button).closest('tr');
         const studyInfo = dataTable.row(tr).data();
         $.ajax({
-            url : window.routes.Admin.resultDataSize(studyInfo.id),
+            url : window.routes.Api.resultDataSize(studyInfo.id),
             success: function(response) {
-                $(button).parent().text(response.humanReadable);
+                $(button).parent().text(`${Helpers.humanReadableByteCount(response.data.size)} (${Helpers.humanReadableByteCount(response.data.averagePerResult)})`);
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't get result data size", 0, true)
+            error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't get result data size", 0, true)
         });
     });
 
@@ -297,11 +297,11 @@
         const tr = $(button).closest('tr');
         const studyInfo = dataTable.row(tr).data();
         $.ajax({
-            url : window.routes.Admin.resultFileSize(studyInfo.id),
+            url : window.routes.Api.resultFileSize(studyInfo.id),
             success: function(response) {
-                $(button).parent().text(response.humanReadable);
+                $(button).parent().text(`${Helpers.humanReadableByteCount(response.data.size)} (${Helpers.humanReadableByteCount(response.data.averagePerResult)})`);
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't result file size", 0, true)
+            error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't result file size", 0, true)
         });
     });
 

@@ -1376,6 +1376,29 @@ paths:
         '404':
           $ref: "#/components/responses/NotFoundError"
 
+  /jatos/api/v1/studies/{id}/assets/size:
+    get:
+      summary: Get the size of study assets for a study
+      description: Returns sizes in bytes. Accessible to study members, administrators and superusers.
+      tags: [ studies ]
+      parameters:
+        - $ref: '#/components/parameters/StudyIdOrUuidParameter'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeSize'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
   /jatos/api/v1/studies/{id}/members:
     get:
       summary: Get members of a study
@@ -2251,6 +2274,30 @@ paths:
         '403':
           $ref: "#/components/responses/ForbiddenError"
 
+  /jatos/api/v1/studies/{id}/results/data/size:
+    get:
+      summary: Get the size of result data for a study
+      description: Returns sizes in bytes. Accessible to study members, administrators and superusers.
+      tags: [ studies ]
+      parameters:
+        - $ref: '#/components/parameters/StudyIdOrUuidParameter'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeResultSize'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
+
+
   /jatos/api/v1/results/files:
     post:
       summary: Get only the files of results
@@ -2324,6 +2371,29 @@ paths:
           $ref: "#/components/responses/ForbiddenError"
         "404":
           $ref: "#/components/responses/NotFoundError"
+
+  /jatos/api/v1/studies/{id}/results/files/size:
+    get:
+      summary: Get the size of result files for a study
+      description: Returns sizes in bytes. Accessible to study members, administrators and superusers.
+      tags: [ studies ]
+      parameters:
+        - $ref: '#/components/parameters/StudyIdOrUuidParameter'
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeResultSize'
+        '400':
+          $ref: '#/components/responses/BadRequestError'
+        '401':
+          $ref: '#/components/responses/UnauthorizedError'
+        '403':
+          $ref: '#/components/responses/ForbiddenError'
+        '404':
+          $ref: '#/components/responses/NotFoundError'
 
   /jatos/api/v1/results/delete:
     put:
@@ -2790,6 +2860,29 @@ components:
           schema: { $ref: '#/components/schemas/ApiEnvelopeError' }
 
   schemas:
+    ApiEnvelopeSize:
+      type: object
+      required: [apiVersion, data]
+      properties:
+        apiVersion: {type: string}
+        data:
+          type: object
+          required: [size]
+          properties:
+            size: {type: integer, format: int64, description: Total size in bytes.}
+
+    ApiEnvelopeResultSize:
+      type: object
+      required: [apiVersion, data]
+      properties:
+        apiVersion: {type: string}
+        data:
+          type: object
+          required: [size, averagePerResult]
+          properties:
+            size: {type: integer, format: int64, description: Total size in bytes.}
+            averagePerResult: {type: integer, format: int64, description: Average bytes per study result rounded down. Zero when no results exist.}
+
     StudyCodeRequest:
       type: object
       properties:
