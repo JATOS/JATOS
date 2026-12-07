@@ -1,5 +1,6 @@
 package services.gui;
 
+import auth.gui.PasswordHasher;
 import daos.common.BatchDao;
 import daos.common.StudyDao;
 import daos.common.UserDao;
@@ -22,7 +23,6 @@ import play.data.Form;
 import play.data.validation.Constraints.Validatable;
 import play.data.validation.ValidationError;
 import services.gui.importexport.GitCredentialsService;
-import auth.gui.PasswordHasher;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -150,9 +150,7 @@ public class UserService {
     }
 
     public void updateUserSettings(User user, UserProperties props) {
-        if (props.getGitCredentials() != null) {
-            gitCredentialsService.updateGitCredentialsForUser(props.getGitCredentials());
-        }
+        if (props.getGit() != null) gitCredentialsService.patchUserGit(props.getGit());
 
         user.setName(props.getName());
         user.setEmail(props.getEmail());
@@ -244,7 +242,7 @@ public class UserService {
      * completely (including assets and results).
      */
     public List<OwnershipReassignment> removeUser(String normalizedUsername) {
-        User user = userDao.findByUsername(normalizedUsername);
+        User user = retrieveUser(normalizedUsername);
         return removeUser(user.getId());
     }
 
@@ -262,7 +260,8 @@ public class UserService {
                 throw new ForbiddenException("It's not possible to remove user 'admin'.");
             }
 
-            User lockedUser = userDao.findByUsernameAndLock(user);
+            User lockedUser = userDao.findByUsernameAndLock(user.getUsername());
+            if (lockedUser == null) throw new NotFoundException("User doesn't exist.");
             return removeLockedUser(lockedUser);
         });
     }

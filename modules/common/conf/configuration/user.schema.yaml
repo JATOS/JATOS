@@ -1,0 +1,10 @@
+type: object
+additionalProperties: false
+properties:
+  git:
+    type: object
+    additionalProperties: false
+    properties:
+      credentials: {$ref: git-credentials.schema.yaml}
+$schema: https://json-schema.org/draft/2020-12/schema
+title: JATOS user configuration

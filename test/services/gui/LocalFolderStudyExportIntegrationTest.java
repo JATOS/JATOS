@@ -1,5 +1,7 @@
 package services.gui;
 
+import configuration.common.StudyConnectionsAccessor;
+
 import exceptions.common.BadRequestException;
 import exceptions.common.ConflictException;
 import general.common.Common;
@@ -81,12 +83,11 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
     @Test
     public void exportsBothAndPreservesUnrelatedFiles() throws Exception {
         jpaApi.withTransaction(em -> {
-            var source = em.find(Study.class, studyId).getStudyConnections();
-            var credentials = new models.common.GitCredentials(source);
-            credentials.setUsername("private-git-user");
-            credentials.setOrigin("https://private-git.example.org");
-            credentials.setEncryptedSecret("encrypted-secret-test-marker");
+            var source = new StudyConnectionsAccessor(em.find(Study.class, studyId).getConfiguration());
+            var credentials = new configuration.common.GitCredentials("private-git-user",
+                    "https://private-git.example.org", "encrypted-secret-test-marker");
             source.setGitCredentials(credentials);
+            em.find(Study.class, studyId).setConfiguration(source.getConfiguration());
         });
         Files.writeString(folder.resolve("README.md"), "keep");
         Files.createDirectory(folder.resolve(".git"));
@@ -230,8 +231,18 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
         String importUrl = "/jatos/api/v1/studies/" + studyId + "/connections/folder/import";
         var body = Json.newObject().put("assets", true);
         for (String gitUrl : java.util.Arrays.asList(null, "https://example.org/study.git")) {
-            jpaApi.withTransaction(em -> {em.find(Study.class, studyId).getStudyConnections().setGitUrl(gitUrl);
-                em.find(Study.class, studyId).getStudyConnections().setLocalFolderPath(null);});
+            jpaApi.withTransaction(em -> {
+                {
+                    var config = em.find(Study.class, studyId).getConfiguration();
+                    new StudyConnectionsAccessor(config).setGitUrl(gitUrl);
+                    em.find(Study.class, studyId).setConfiguration(config);
+                }
+                {
+                    var config = em.find(Study.class, studyId).getConfiguration();
+                    new StudyConnectionsAccessor(config).setLocalFolderPath(null);
+                    em.find(Study.class, studyId).setConfiguration(config);
+                }
+            });
             for (String url : List.of(importUrl, endpoint())) {
                 assertEquals(400, api(url).get().getStatus());
                 assertEquals(400, api(url).post(body).getStatus());
@@ -274,7 +285,11 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
         assertFalse(Files.exists(folder.resolve("assets")));
         assertEquals("External", Json.parse(Files.readString(folder.resolve("custom.jas"))).path("data").path("title").asText());
         jpaApi.withTransaction(em -> {
-            em.find(Study.class, studyId).getStudyConnections().setLocalFolderPath(assets.toString());
+            {
+                var config = em.find(Study.class, studyId).getConfiguration();
+                new StudyConnectionsAccessor(config).setLocalFolderPath(assets.toString());
+                em.find(Study.class, studyId).setConfiguration(config);
+            }
         });
         assertThrows(BadRequestException.class, () -> sync.exportToFolder(studyId, selection(true, true)));
         noTemporaryFiles();

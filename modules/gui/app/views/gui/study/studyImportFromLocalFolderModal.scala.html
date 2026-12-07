@@ -13,7 +13,7 @@
                 <div class="modal-body">
                     <div class="row mb-3">
                         <label for="localFolderStudyPath" class="col-sm-3 col-form-label" data-bs-tooltip="An existing folder on the computer running JATOS. This is not necessarily this browser's computer. The allowed roots might be restrict in JATOS configuration.">Folder path<span class="input-required" data-bs-tooltip="required"></span></label>
-                        <div class="col-sm-9"><input id="localFolderStudyPath" name="localFolderPath" class="form-control" maxlength="4096" required></div>
+                        <div class="col-sm-9"><input id="localFolderStudyPath" name="localFolder.path" class="form-control" maxlength="4096" required></div>
                     </div>
                 </div>
                 <div class="modal-footer">
@@ -48,7 +48,7 @@
         if (button.prop("disabled")) return;
         FormValidation.clear("#localFolderStudyForm");
         alerts.hideAll();
-        const data = {connection: {type: "LOCAL_FOLDER", localFolderPath: $("#localFolderStudyPath").val()}};
+        const data = {connection: {localFolder: {path: $("#localFolderStudyPath").val()}}};
         form.find("input, button").prop("disabled", true);
         $.ajax({
             beforeSend: WaitingModal.show,

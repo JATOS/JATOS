@@ -13,7 +13,7 @@ import static org.junit.Assert.*;
 public class StudyConnectionsMigrationTest {
 
     @Test
-    public void enforcesExclusiveUniqueOwnersAndCascadesDeletion() throws Exception {
+    public void storesConfigurationWithoutConnectionTable() throws Exception {
         Database db = Databases.createFrom("org.h2.Driver", "jdbc:h2:mem:" + UUID.randomUUID()
                 + ";MODE=MySQL;DATABASE_TO_UPPER=FALSE;NON_KEYWORDS=USER;DB_CLOSE_DELAY=-1");
         try {
@@ -27,26 +27,13 @@ public class StudyConnectionsMigrationTest {
                         .split("# --- !Ups")[1].split("# --- !Downs")[0].replaceAll("(?m)^#.*$", "");
                 for (String statement : up.split(";")) if (!statement.isBlank()) sql(db, statement);
             }
-            sql(db, "INSERT INTO StudyConnections (study_id) VALUES (1),(2)");
-            assertThrows(SQLException.class, () -> sql(db, "INSERT INTO StudyConnections (study_id) VALUES (1)"));
-            assertThrows(SQLException.class, () -> credentials(db, "NULL", "NULL"));
-            assertThrows(SQLException.class, () -> credentials(db, "1", "'alice'"));
-            assertThrows(SQLException.class, () -> credentials(db, "99", "NULL"));
-            credentials(db, "1", "NULL");
-            credentials(db, "NULL", "'alice'");
-            assertThrows(SQLException.class, () -> credentials(db, "1", "NULL"));
-            assertThrows(SQLException.class, () -> credentials(db, "NULL", "'alice'"));
+            assertThrows(SQLException.class, () -> count(db, "StudyConnectionsAccessor"));
+            sql(db, "UPDATE Study SET configuration='{\"git\":{\"anonymous\":true}}' WHERE id=1");
+            sql(db, "UPDATE `User` SET configuration='{\"git\":{\"anonymous\":true}}' WHERE username='alice'");
             sql(db, "DELETE FROM Study WHERE id=1");
-            assertEquals(1, count(db, "GitCredentials"));
-            assertEquals(1, count(db, "StudyConnections"));
+            assertEquals(1, count(db, "Study"));
             sql(db, "DELETE FROM `User` WHERE username='alice'");
-            assertEquals(0, count(db, "GitCredentials"));
         } finally {db.shutdown();}
-    }
-
-    private void credentials(Database db, String connection, String user) throws SQLException {
-        sql(db, "INSERT INTO GitCredentials (study_connections_id,user_username,username,encryptedSecret,origin,createdAt) VALUES ("
-                + connection + "," + user + ",'git','encrypted','https://example.org',CURRENT_TIMESTAMP)");
     }
 
     private long count(Database db, String table) throws SQLException {

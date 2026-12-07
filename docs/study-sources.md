@@ -1,13 +1,17 @@
-# Study source settings
+# Study connection settings
 
-Open a study and choose **More → Study Source**. Only the study owner or an
+Git overrides and credential storage are documented in
+[User and study configuration](configuration.md).
+
+Open a study and choose **More → Study Connections**. Only the study owner or an
 enabled superuser can read or change these settings. Ordinary study members
 cannot configure sources or study-specific credentials.
 
-Choose one source:
+Git and local-folder connections can coexist. Their locations are stored in
+`Study.configuration.connections`; there is no separate connection entity or table.
+Disconnecting clears only the selected connection and, for Git, its study-specific
+credentials and anonymous override. Previous entries remain in the study log.
 
-- **None** removes source configuration and study-specific Git credentials.
-  The StudySource row is deleted; previous entries remain in the study log.
 - **Git repository** accepts an HTTPS URL and an optional branch or tag.
   Leave the ref empty for the default branch. SSH URLs, embedded credentials,
   query strings, fragments, and arbitrary commit IDs are not supported.
@@ -21,11 +25,12 @@ Archive export remains available as a backup.
 ## Git credentials
 
 Enter a username and a nonempty password/access token to set or replace study
-credentials. An omitted or empty secret keeps the stored password/token. Changing the username
-requires a new password/token. An omitted or
-empty username leaves the stored username unchanged when no new secret is supplied.
-Select **Remove study credentials** to delete them (`removeCredentials: true`
-in API requests). Supplying both removal and a nonempty secret is rejected.
+credentials. In connection PATCH requests, supply these under `git.credentials`;
+the origin is derived from `git.url`. An omitted or empty secret retains the stored
+secret only for an unchanged username and origin. Select **Remove study credentials**
+to delete them; API clients send `git.credentials: null` to do the same.
+Omitted fields remain unchanged. Send `git: null` or `localFolder: null` to disconnect
+one connection while preserving the other. See [configuration API examples](configuration.md#api).
 The stored study-specific username is returned and displayed; secrets are never returned to the browser. The credential
 origin is derived from the repository URL. Removing credentials does not force
 anonymous access; use the separate anonymous setting for that.
@@ -125,7 +130,7 @@ Use **My studies → + → From local folder**, or POST JSON to
 `/jatos/api/v1/studies`:
 
 ```json
-{"source":{"type":"LOCAL_FOLDER","localFolderPath":"/absolute/path/to/study"}}
+{"connection":{"localFolder":{"path":"/absolute/path/to/study"}}}
 ```
 
 The path is on the JATOS host, not necessarily on the browser's computer. The
@@ -327,11 +332,12 @@ failures return an error without including remote server response bodies or secr
 The API uses `POST /jatos/api/v1/studies` with JSON:
 
 ```json
-{"source":{"type":"GIT","gitUrl":"https://git.example.org/group/study.git","gitRef":"main"}}
+{"connection":{"git":{"url":"https://git.example.org/group/study.git","ref":"main"}}}
 ```
 
-Optional `username` and `secret` fields configure study-specific credentials. Use
-`anonymous: true` to disable fallback credentials. Creation returns HTTP 201 with the
+Optional `connection.git.credentials` (username and secret) configures study-specific
+credentials; the origin is derived from the URL. Use `connection.git.anonymous: true`
+to disable fallback credentials. Creation returns HTTP 201 with the
 study in `data` and a success `message`. Session-authenticated requests require CSRF
 protection, just like other creation methods. Source configuration and credentials are
 not included in `.jas` files or study exports.

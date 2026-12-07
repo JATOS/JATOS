@@ -1,6 +1,7 @@
 package services.gui.importexport;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import configuration.common.StudyConnectionsAccessor;
 import daos.common.UserDao;
 import exceptions.common.BadRequestException;
 import exceptions.common.ImportExportException;
@@ -9,9 +10,7 @@ import general.common.StudyLogger;
 import http.common.Http.Context;
 import json.common.DomainJsonMapper;
 import models.common.Study;
-import models.common.StudyConnections;
 import models.common.User;
-import models.gui.StudyConnectionsProperties;
 import models.gui.StudyConnectionsImportExportProperties;
 import services.gui.importexport.GitCredentialsResolver.ResolvedCredentials;
 import services.gui.importexport.GitStudyRepositoryIO.FetchedStudy;
@@ -47,15 +46,15 @@ public class GitStudyPullPush {
 
     @Inject
     public GitStudyPullPush(JpaTransactions transactions,
-                                GitCredentialsResolver gitCredentialsResolver,
-                                GitStudyRepositoryIO gitStudyRepositoryIO,
-                                StudyImportService studyImportService,
-                                StudyConnectionsService studyConnectionsService,
-                                DomainJsonMapper domainJsonMapper,
-                                StudyLogger studyLogger,
-                                UserDao userDao,
-                                StudyImportExportFileOperations studyImportExportFileOperations,
-                                IOUtils ioUtils) {
+                            GitCredentialsResolver gitCredentialsResolver,
+                            GitStudyRepositoryIO gitStudyRepositoryIO,
+                            StudyImportService studyImportService,
+                            StudyConnectionsService studyConnectionsService,
+                            DomainJsonMapper domainJsonMapper,
+                            StudyLogger studyLogger,
+                            UserDao userDao,
+                            StudyImportExportFileOperations studyImportExportFileOperations,
+                            IOUtils ioUtils) {
         this.transactions = transactions;
         this.gitCredentialsResolver = gitCredentialsResolver;
         this.gitStudyRepositoryIO = gitStudyRepositoryIO;
@@ -143,9 +142,9 @@ public class GitStudyPullPush {
         }
     }
 
-    private StudyConnections gitConnection(Study study) {
-        var connection = study.getStudyConnections();
-        if (connection == null || connection.getGitUrl() == null)
+    private StudyConnectionsAccessor gitConnection(Study study) {
+        var connection = new StudyConnectionsAccessor(study.getConfiguration());
+        if (connection.getGitUrl() == null)
             throw new BadRequestException("This study has no configured Git connection.");
         return connection;
     }
@@ -155,17 +154,20 @@ public class GitStudyPullPush {
     /**
      * Creates a study from Git and saves its connection settings. An existing study UUID causes an error.
      */
-    public CreationResult createStudyFromGit(StudyConnectionsProperties props) {
+    public CreationResult createStudyFromGit(JsonNode gitSettings) {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-        try (ResolvedCredentials access = resolveCredentials(props, signedinUser);
-             FetchedStudy fetchedStudy = gitStudyRepositoryIO.stage(props.getGitUrl(), props.getGitRef(), access)) {
+        try (ResolvedCredentials credentials = resolveCredentials(gitSettings, signedinUser);
+             FetchedStudy fetchedStudy = gitStudyRepositoryIO.stage(
+                     gitSettings.path("url").asText().trim(),
+                     gitSettings.path("ref").asText(null),
+                     credentials)) {
 
             Study preparedStudy = studyImportService.prepareStudyFromStagedSource(fetchedStudy.content());
             String scope = fetchedStudy.content().getProperties().isPresent()
                     ? (fetchedStudy.content().getAssets().isPresent() ? "properties and assets" : "properties only")
                     : "assets only";
             try {
-                JsonNode result = createStudyInTransaction(props, fetchedStudy, preparedStudy, signedinUser, scope);
+                JsonNode result = createStudyInTransaction(gitSettings, fetchedStudy, preparedStudy, signedinUser, scope);
                 return new CreationResult(result, "Study created from Git: imported " + scope + ".");
             } catch (RuntimeException e) {
                 throw studyImportService.translateStudyCreationConflict(e, preparedStudy.getUuid());
@@ -178,15 +180,15 @@ public class GitStudyPullPush {
     /**
      * Creates the study and its connection settings in a transaction.
      */
-    private JsonNode createStudyInTransaction(StudyConnectionsProperties props, FetchedStudy fetchedStudy,
+    private JsonNode createStudyInTransaction(JsonNode gitSettings, FetchedStudy fetchedStudy,
                                               Study preparedStudy, User signedinUser, String scope) {
         return transactions.withTransaction(em -> {
             Study study = studyImportService.createStudyFromStagedSource(fetchedStudy.content(), preparedStudy);
-            studyConnectionsService.save(study.getId(), props);
+            studyConnectionsService.patch(study.getId(), play.libs.Json.newObject().set("git", gitSettings));
 
             String uuid = study.getUuid();
             String userName = signedinUser.getName();
-            String message = "Created study from Git: imported " + scope + " from " + props.getGitUrl().trim()
+            String message = "Created study from Git: imported " + scope + " from " + gitSettings.path("url").asText().trim()
                     + " at commit " + fetchedStudy.commitId();
             transactions.afterCommit("Log Git study creation", () -> studyLogger.log(uuid, userName, message));
 
@@ -196,10 +198,10 @@ public class GitStudyPullPush {
         });
     }
 
-    private ResolvedCredentials resolveCredentials(StudyConnectionsProperties props, User user) {
+    private ResolvedCredentials resolveCredentials(JsonNode gitSettings, User user) {
         return transactions.withTransaction(em -> {
             User managedUser = userDao.findByUsername(user.getUsername());
-            return gitCredentialsResolver.forStudyCreation(props, managedUser);
+            return gitCredentialsResolver.forStudyCreation(gitSettings, managedUser);
         });
     }
 }

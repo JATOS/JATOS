@@ -1,17 +1,24 @@
 package services.gui.importexport;
 
+import configuration.common.UserGitCredentialsAccessor;
+
+import configuration.common.StudyConnectionsAccessor;
+
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.google.common.base.Strings;
 import exceptions.common.BadRequestException;
+import exceptions.common.FieldValidationException;
 import general.common.Common;
 import http.common.HttpUtils;
-import models.common.GitCredentials;
+import configuration.common.GitCredentials;
 import models.common.Study;
 import models.common.User;
-import models.gui.StudyConnectionsProperties;
 import org.eclipse.jgit.transport.CredentialItem;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
+import configuration.common.ConfigurationService;
 import utils.common.GitCredentialsEncryption;
 
 import javax.inject.Inject;
@@ -39,28 +46,43 @@ public class GitCredentialsResolver {
     /**
      * Selects credentials for a new study from validated study connection settings and its future owner.
      */
-    public ResolvedCredentials forStudyCreation(StudyConnectionsProperties props, User owner) {
-        String origin = HttpUtils.getGitOriginFromRepositoryUrl(props.getGitUrl());
-        if (props.isAnonymous()) {
-            return resolveAnonymousCredentials(origin);
+    public ResolvedCredentials forStudyCreation(JsonNode git, User owner) {
+        StudyConnectionsService.validateGitForCreation(git);
+        Study overrides = new Study();
+        var config = overrides.getConfiguration();
+        new StudyConnectionsAccessor(config).setAnonymous(git.path("anonymous").asBoolean());
+        overrides.setConfiguration(config);
+        String origin = HttpUtils.getGitOriginFromRepositoryUrl(git.path("url").asText());
+        var credentials = git.path("credentials");
+        if (credentials.isObject()) {
+            if (credentials.path("secret").asText().isEmpty())
+                throw new FieldValidationException("git.credentials.secret", "Provide a secret for new credentials.");
+            if (credentials.path("username").asText().contains(":"))
+                throw new FieldValidationException("git.credentials.username", "Git usernames cannot contain colons.");
         }
-        if (!Strings.isNullOrEmpty(props.getSecret())) {
-            return new ResolvedCredentials(origin, "study", props.getUsername(), props.getSecret());
-        }
-        return resolveOwnerOrGlobalCredentials(origin, owner);
+        if (new StudyConnectionsAccessor(overrides.getConfiguration()).isAnonymous())
+            return resolveAnonymousCredentials(origin).withConfiguration(overrides, owner);
+        if (credentials.isObject())
+            return new ResolvedCredentials(origin, "study", credentials.path("username").asText(), credentials.path("secret").asText())
+                    .withConfiguration(overrides, owner);
+        return resolveOwnerOrGlobalCredentials(origin, owner).withConfiguration(overrides, owner);
     }
 
     /**
      * Selects credentials for an existing study, honoring its anonymous override and stored credentials.
      */
     public ResolvedCredentials forExistingStudy(Study study) {
-        var studyConnections = study.getStudyConnections();
+        return selectForStudy(study).withConfiguration(study, study.getOwner());
+    }
+
+    private ResolvedCredentials selectForStudy(Study study) {
+        var studyConnections = new StudyConnectionsAccessor(study.getConfiguration());
         String origin = HttpUtils.getGitOriginFromRepositoryUrl(studyConnections.getGitUrl());
         if (studyConnections.isAnonymous()) {
             return resolveAnonymousCredentials(origin);
         }
         if (studyConnections.getGitCredentials() != null) {
-            return resolveStoredCredentials(origin, "study", studyConnections.getGitCredentials());
+            return resolveStoredCredentials(origin, "study", studyConnections.getGitCredentials(), "study:" + study.getId());
         }
         return resolveOwnerOrGlobalCredentials(origin, study.getOwner());
     }
@@ -69,9 +91,9 @@ public class GitCredentialsResolver {
      * Uses matching owner credentials, otherwise considers global credentials.
      */
     private ResolvedCredentials resolveOwnerOrGlobalCredentials(String origin, User owner) {
-        GitCredentials credentials = owner.getGitCredentials();
-        if (credentials != null && origin.equals(credentials.getOrigin())) {
-            return resolveStoredCredentials(origin, "owner", credentials);
+        GitCredentials credentials = new UserGitCredentialsAccessor(owner.getConfiguration()).get();
+        if (credentials != null && origin.equals(credentials.origin())) {
+            return resolveStoredCredentials(origin, "owner", credentials, "user:" + owner.getUsername());
         }
         return resolveGlobalOrAnonymousCredentials(origin);
     }
@@ -100,14 +122,41 @@ public class GitCredentialsResolver {
     }
 
     /**
+     * Reports the saved connection's credential source without decrypting secrets or testing authentication.
+     */
+    public String credentialSource(Study study) {
+        var connection = new StudyConnectionsAccessor(study.getConfiguration());
+        String repositoryUrl = connection.getGitUrl();
+        if (repositoryUrl == null) return "none";
+        if (repositoryUrl.length() > 2048) return "invalid_url";
+        final String origin;
+        try {
+            origin = HttpUtils.getGitOriginFromRepositoryUrl(repositoryUrl);
+        } catch (IllegalArgumentException e) {
+            return "invalid_url";
+        }
+        if (connection.isAnonymous()) return "anonymous";
+        GitCredentials studyCredentials = connection.getGitCredentials();
+        if (studyCredentials != null)
+            return origin.equals(studyCredentials.origin()) ? "study" : "invalid_credentials";
+        GitCredentials credentials = new UserGitCredentialsAccessor(study.getOwner().getConfiguration()).get();
+        if (credentials != null && origin.equals(credentials.origin())) return "owner";
+        try (var resolved = resolveGlobalOrAnonymousCredentials(origin)) {
+            return resolved.source();
+        } catch (BadRequestException e) {
+            return "invalid_global";
+        }
+    }
+
+    /**
      * Checks the stored credentials origin and decrypts its secret; failures never trigger a fallback.
      */
-    private ResolvedCredentials resolveStoredCredentials(String origin, String source, GitCredentials credentials) {
-        if (!origin.equals(credentials.getOrigin()))
+    private ResolvedCredentials resolveStoredCredentials(String origin, String source, GitCredentials credentials, String owner) {
+        if (!origin.equals(credentials.origin()))
             throw new BadRequestException("The stored Git credentials origin does not match the repository. Replace or remove it.");
         try {
-            String decryptedSecret = encryption.decrypt(credentials.getEncryptedSecret(), GitCredentialsService.encryptionContext(credentials));
-            return new ResolvedCredentials(origin, source, credentials.getUsername(), decryptedSecret);
+            String decryptedSecret = encryption.decrypt(credentials.encryptedSecret(), GitCredentialsService.encryptionContext(owner, credentials));
+            return new ResolvedCredentials(origin, source, credentials.username(), decryptedSecret);
         } catch (IllegalStateException e) {
             throw new BadRequestException("Stored Git credentials cannot be decrypted. Enter the password or token again.");
         }
@@ -124,6 +173,18 @@ public class GitCredentialsResolver {
      * Noninteractive, origin-bound provider. Deliberately not a DTO; never return it in an API response.
      */
     public static final class ResolvedCredentials extends CredentialsProvider implements AutoCloseable {
+
+        private ObjectNode configuration;
+
+        private ResolvedCredentials withConfiguration(Study study, User owner) {
+            configuration = ConfigurationService.effective(study, owner);
+            return this;
+        }
+
+        public int timeout() { return configuration.path("timeout").path("value").asInt(); }
+        public String identityName() { return configuration.path("name").path("value").asText(); }
+        public String identityEmail() { return configuration.path("email").path("value").asText(); }
+        public boolean useUserDetails() { return configuration.path("useUserDetails").path("value").asBoolean(); }
 
         private final String origin;
         private final String source;

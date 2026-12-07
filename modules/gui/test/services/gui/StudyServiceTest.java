@@ -66,7 +66,6 @@ public class StudyServiceTest {
         entityManager = callbacks.em;
         JPAMocker.mockTransactions(entityManager, transactions);
         when(studyDao.findAndLock(any())).thenAnswer(inv -> inv.getArgument(0));
-        when(userDao.findByUsernameAndLock(any())).thenAnswer(inv -> inv.getArgument(0));
 
         Context.setCurrent(new Context(Helpers.fakeRequest().build()));
         Context.current().args().put(SIGNEDIN_USER, new User("owner", "Owner", "owner@example.org"));
@@ -99,6 +98,7 @@ public class StudyServiceTest {
     public void bulkRemovalBySuperuserPreservesActualOwner() {
         Study study = new Study();
         User owner = new User("owner", "Owner", "owner@example.org");
+        when(userDao.findByUsernameAndLock(owner.getUsername())).thenReturn(owner);
         User superuser = new User("superuser", "Superuser", "superuser@example.org");
         study.setOwner(owner);
         study.addUser(superuser);
@@ -112,6 +112,7 @@ public class StudyServiceTest {
     public void deniedOwnershipActionsDoNotModifyStudy() {
         Study study = new Study();
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
+        when(userDao.findByUsernameAndLock(signedinUser.getUsername())).thenReturn(signedinUser);
         doThrow(new ForbiddenException("Not owner"))
                 .when(authorizationService).checkLockedStudyOwner(eq(study), eq(signedinUser), anyBoolean());
         for (Runnable action : List.<Runnable>of(
@@ -129,6 +130,7 @@ public class StudyServiceTest {
     public void removingOwnerIsRejectedEvenWithOtherMembers() {
         Study study = new Study();
         User owner = new User("owner", "Owner", "owner@example.org");
+        when(userDao.findByUsernameAndLock(owner.getUsername())).thenReturn(owner);
         study.setOwner(owner);
         study.addUser(new User("member", "Member", "member@example.org"));
         when(studyDao.isOwner(study, owner)).thenReturn(true);
@@ -284,6 +286,7 @@ public class StudyServiceTest {
     @Test
     public void clone_clonesProperties_components_andAssetsDir() throws IOException {
         Study original = newStudyWithComponents("My Study", "origDir", 2);
+        original.setConfiguration(play.libs.Json.parse("{\"connections\":{\"git\":{\"anonymous\":true,\"url\":\"https://example.org/repo.git\"}}}"));
         original.setDescription("desc");
         original.setComments("comments");
         original.setEndRedirectUrl("https://example.org/end");
@@ -310,6 +313,8 @@ public class StudyServiceTest {
         when(ioUtils.cloneStudyAssetsDirectory("origDir")).thenReturn("newDir");
 
         Study clone = studyService.clone(original);
+        assertThat(clone.getConfiguration().isEmpty()).isTrue();
+        assertThat(original.getConfiguration().has("connections")).isTrue();
 
         assertThat(clone.getUuid()).isNotEqualTo(original.getUuid());
         assertThat(clone.getTitle()).isEqualTo("My Study (clone)");
@@ -369,6 +374,7 @@ public class StudyServiceTest {
         // precondition: user not in set
         assertThat(study.getUserList().contains(user)).isFalse();
 
+        when(userDao.findByUsernameAndLock(user.getUsername())).thenReturn(user);
         studyService.changeUserMember(study, user, true);
 
         assertThat(study.getUserList().contains(user)).isTrue();
@@ -382,6 +388,7 @@ public class StudyServiceTest {
         User user = mock(User.class);
         study.addUser(user);
 
+        when(userDao.findByUsernameAndLock(user.getUsername())).thenReturn(user);
         studyService.changeUserMember(study, user, true);
 
         verify(studyDao, never()).merge(any());
@@ -403,6 +410,7 @@ public class StudyServiceTest {
         Batch b = mock(Batch.class);
         study.addBatch(b);
 
+        when(userDao.findByUsernameAndLock(toRemove.getUsername())).thenReturn(toRemove);
         studyService.changeUserMember(study, toRemove, false);
 
         assertThat(study.getUserList().contains(toRemove)).isFalse();
@@ -416,6 +424,7 @@ public class StudyServiceTest {
         User onlyUser = mock(User.class);
         study.setOwner(onlyUser);
 
+        when(userDao.findByUsernameAndLock(onlyUser.getUsername())).thenReturn(onlyUser);
         studyService.changeUserMember(study, onlyUser, false);
     }
 
@@ -503,7 +512,7 @@ public class StudyServiceTest {
 
         User signedInUser = new User("alice", "Alice", "alice@example.org");
         Context.current().args().put(SIGNEDIN_USER, signedInUser);
-        when(userDao.findByUsernameAndLock(signedInUser)).thenReturn(signedInUser);
+        when(userDao.findByUsernameAndLock(signedInUser.getUsername())).thenReturn(signedInUser);
 
         Batch defaultBatch = mock(Batch.class);
         when(batchService.createDefaultBatch()).thenReturn(defaultBatch);
@@ -547,7 +556,7 @@ public class StudyServiceTest {
 
         User signedInUser = new User("alice", "Alice", "alice@example.org");
         Context.current().args().put(SIGNEDIN_USER, signedInUser);
-        when(userDao.findByUsernameAndLock(signedInUser)).thenReturn(signedInUser);
+        when(userDao.findByUsernameAndLock(signedInUser.getUsername())).thenReturn(signedInUser);
 
         Study returned = studyService.createAndPersistStudy(study);
 
@@ -578,7 +587,7 @@ public class StudyServiceTest {
 
         User signedInUser = new User("alice", "Alice", "alice@example.org");
         Context.current().args().put(SIGNEDIN_USER, signedInUser);
-        when(userDao.findByUsernameAndLock(signedInUser)).thenReturn(signedInUser);
+        when(userDao.findByUsernameAndLock(signedInUser.getUsername())).thenReturn(signedInUser);
 
         Batch defaultBatch = mock(Batch.class);
         when(batchService.createDefaultBatch()).thenReturn(defaultBatch);

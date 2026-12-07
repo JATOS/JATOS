@@ -1,9 +1,9 @@
 package services.gui;
 
+import configuration.common.StudyConnectionsAccessor;
 import general.common.Common;
 import http.common.Http.Context;
 import models.common.Study;
-import models.common.StudyConnections;
 import models.common.User;
 import org.junit.Before;
 import org.junit.Rule;
@@ -40,7 +40,7 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
 
     private com.fasterxml.jackson.databind.node.ObjectNode sourceRequest(String path) {
         var body = Json.newObject();
-        body.set("connection", Json.newObject().put("type", "LOCAL_FOLDER").put("localFolderPath", path));
+        body.set("connection", Json.newObject().set("localFolder", Json.newObject().put("path", path)));
         return body;
     }
 
@@ -86,8 +86,8 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
             assertEquals(uuid, study.getUuid());
             assertEquals(admin.getUsername(), study.getOwner().getUsername());
             assertTrue(study.getUserList().contains(study.getOwner()));
-            assertNotNull(study.getStudyConnections().getLocalFolderPath());
-            assertEquals(source.toString(), study.getStudyConnections().getLocalFolderPath());
+            assertNotNull(new StudyConnectionsAccessor(study.getConfiguration()).getLocalFolderPath());
+            assertEquals(source.toString(), new StudyConnectionsAccessor(study.getConfiguration()).getLocalFolderPath());
         });
         assertEquals("example", Files.readString(IOUtils.generateStudyAssetsPath("folder-assets").resolve("index.html")));
         var duplicate = api("/jatos/api/v1/studies").post(sourceRequest(source.toString()));
@@ -138,7 +138,7 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
     public void rejectsSourceWithoutPropertiesOrAssetsThroughApi() throws Exception {
         var response = api("/jatos/api/v1/studies").post(sourceRequest(source.toString()));
         assertEquals(response.getBody(), 400, response.getStatus());
-        assertTrue(response.asJson().path("error").path("fields").path("localFolderPath").toString()
+        assertTrue(response.asJson().path("error").path("fields").path("localFolder.path").toString()
                 .contains("The source folder must contain a .jas file or an assets/ directory, or both."));
         assertNoStaging();
     }
@@ -198,7 +198,7 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
         var missing = api("/jatos/api/v1/studies")
                 .post(sourceRequest(source.resolve("missing").toString()));
         assertEquals(400, missing.getStatus());
-        assertTrue(missing.asJson().path("error").path("fields").has("localFolderPath"));
+        assertTrue(missing.asJson().path("error").path("fields").has("localFolder.path"));
         assertNoStaging();
     }
 

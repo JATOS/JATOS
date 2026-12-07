@@ -1,11 +1,14 @@
 package models.common;
 
+
 import com.fasterxml.jackson.annotation.JsonIgnore;
 import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonView;
-import models.common.workers.JatosWorker;
-
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import configuration.common.ConfigurationService;
 import jakarta.persistence.*;
+import models.common.workers.JatosWorker;
 
 import java.sql.Timestamp;
 import java.text.Normalizer;
@@ -94,8 +97,8 @@ public class User {
     private String passwordHash;
 
     /**
-     * Sessions must match this version. Incrementing it revokes all existing sessions.
-     * Updated only by explicit revocation.
+     * Sessions must match this version. Incrementing it revokes all existing sessions. Updated only by explicit
+     * revocation.
      */
     @JsonIgnore
     @Column(nullable = false, updatable = false)
@@ -151,11 +154,14 @@ public class User {
     private String lastVisitedPageUrl;
 
     /**
-     * Git credentials that can be used to synchronize a study via git if this user is the study's owner
+     * Additional configuration stored as JSON in the database, intended for less frequently used settings. Where
+     * supported, values are resolved together with global configuration (jatos.conf) and configuration in other
+     * entities. May contain encrypted secrets; do not serialize directly.
      */
     @JsonIgnore
-    @OneToOne(mappedBy = "user", cascade = CascadeType.ALL, orphanRemoval = true)
-    private GitCredentials gitCredentials;
+    @Lob
+    @Column(name = "configuration")
+    private String configuration;
 
     public User(String username, String name, String email) {
         this(username, name, email, Role.USER);
@@ -408,14 +414,12 @@ public class User {
     }
 
     @JsonIgnore
-    public GitCredentials getGitCredentials() {
-        return gitCredentials;
+    public ObjectNode getConfiguration() {
+        return ConfigurationService.parse(configuration);
     }
 
-    public void setGitCredentials(GitCredentials value) {
-        if (value != null && value.getUser() != this)
-            throw new IllegalArgumentException("Configuration must belong to this user");
-        gitCredentials = value;
+    public void setConfiguration(JsonNode value) {
+        configuration = value == null ? null : value.toString();
     }
 
     @Override

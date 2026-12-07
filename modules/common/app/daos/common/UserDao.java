@@ -1,6 +1,5 @@
 package daos.common;
 
-import exceptions.common.NotFoundException;
 import general.common.JpaTransactions;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -71,32 +70,17 @@ public class UserDao extends AbstractDao {
 
     /**
      * User locks precede study locks. Adding members/creating studies and account deletion share this lock, preventing
-     * an account from acquiring new memberships while it is being deleted.
+     * an account from acquiring new memberships while it is being deleted. Refreshes on the first lock only,
+     * preserving changes already made in this transaction. Returns null if the user no longer exists.
      */
-    public User findByUsernameAndLock(User user) {
+    public User findByUsernameAndLock(String username) {
         return withTransaction(em -> {
-            User managed = em.find(User.class, user.getUsername());
-            if (managed == null) throw new NotFoundException("User doesn't exist.");
+            User managed = em.find(User.class, username);
+            if (managed == null) return null;
             if (em.getLockMode(managed) != LockModeType.PESSIMISTIC_WRITE) {
                 em.refresh(managed, LockModeType.PESSIMISTIC_WRITE);
             }
             return managed;
-        });
-    }
-
-    /**
-     * Loads and locks a user and refreshes credentials loaded before that lock. User locks must be acquired before the
-     * study locks.
-     */
-    public User findByUsernameWithGitCredentialsAndLock(String username) {
-        return withTransaction(em -> {
-            User user = findByUsername(username);
-            if (user == null) return null;
-            boolean alreadyLocked = em.getLockMode(user) == LockModeType.PESSIMISTIC_WRITE;
-            user = findByUsernameAndLock(user);
-            // Refresh only on the first lock, preserving changes from earlier calls in this transaction.
-            if (!alreadyLocked && user.getGitCredentials() != null) em.refresh(user.getGitCredentials());
-            return user;
         });
     }
 
@@ -132,7 +116,6 @@ public class UserDao extends AbstractDao {
             return em.createQuery("SELECT u FROM User u", User.class).getResultList();
         });
     }
-
 
     public List<User> findAllAndLock() {
         return withTransaction(em -> {

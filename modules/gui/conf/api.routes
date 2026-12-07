@@ -82,7 +82,7 @@ POST     /jatos/api/v1/studies/:id/connections/folder/import                @con
 GET      /jatos/api/v1/studies/:id/connections/folder/export                @controllers.gui.api.StudyApi.previewStudyFolderExport(id)
 POST     /jatos/api/v1/studies/:id/connections/folder/export                @controllers.gui.api.StudyApi.exportStudyToFolder(request: Request, id)
 GET      /jatos/api/v1/studies/:id/connections                              @controllers.gui.api.StudyApi.getStudyConnections(id)
-PUT      /jatos/api/v1/studies/:id/connections                              @controllers.gui.api.StudyApi.saveStudyConnections(request: Request, id)
+PATCH    /jatos/api/v1/studies/:id/connections                              @controllers.gui.api.StudyApi.saveStudyConnections(request: Request, id)
 GET      /jatos/api/v1/studies/:id/members                                  @controllers.gui.api.StudyApi.allMembersOfStudy(id)
 PUT      /jatos/api/v1/studies/:id/members/:userId                          @controllers.gui.api.StudyApi.addMemberToStudy(id, userId: Long)
 DELETE   /jatos/api/v1/studies/:id/members/:userId                          @controllers.gui.api.StudyApi.removeMemberFromStudy(id, userId: Long)

@@ -9,16 +9,18 @@ import com.fasterxml.jackson.databind.cfg.CoercionAction;
 import com.fasterxml.jackson.databind.cfg.CoercionInputShape;
 import com.fasterxml.jackson.databind.type.LogicalType;
 import exceptions.common.BadRequestException;
+import exceptions.common.FieldValidationException;
 import exceptions.common.JatosException;
+import exceptions.common.ValidationException;
 import general.common.ApiEnvelope.ErrorCode;
-import play.data.validation.Constraints.Validatable;
-import play.data.validation.ValidationError;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.io.IOException;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.Collectors;
 
 /**
  * A custom Jackson JSON object mapper with strict validation settings to enforce rigid mapping rules. It is derived
@@ -32,7 +34,7 @@ public class StrictJson {
     private final ObjectMapper mapper;
 
     @Inject
-    StrictJson(ObjectMapper objectMapper) {
+    public StrictJson(ObjectMapper objectMapper) {
         this.mapper = objectMapper.copy();
 
         this.mapper.configure(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES, true);
@@ -80,7 +82,11 @@ public class StrictJson {
         }
     }
 
-    public <T extends Validatable<List<ValidationError>>> T updateFromJson(T obj, JsonNode json) {
+    /**
+     * Applies supplied JSON fields to an existing object, preserving fields omitted from the request. Enforces strict
+     * JSON mapping.
+     */
+    public <T> T updateFromJson(T obj, JsonNode json) {
         try {
             return mapper.readerForUpdating(obj).readValue(json);
         } catch (JsonMappingException e) {
@@ -91,10 +97,29 @@ public class StrictJson {
         }
     }
 
+    /**
+     * Creates a new object with strict JSON mapping, reporting nested field paths without submitted values.
+     */
+    public <T> T readFromJson(JsonNode json, Class<T> type) {
+        if (json == null || !json.isObject())
+            throw new ValidationException("Expected an object.");
+        try {
+            return mapper.readerFor(type)
+                    .with(DeserializationFeature.FAIL_ON_IGNORED_PROPERTIES)
+                    .readValue(json);
+        } catch (JsonMappingException e) {
+            String path = e.getPath().stream().map(JsonMappingException.Reference::getFieldName)
+                    .filter(Objects::nonNull).collect(Collectors.joining("."));
+            throw new FieldValidationException(path, "Invalid field or value.");
+        } catch (IOException e) {
+            throw new BadRequestException("Invalid settings.", ErrorCode.VALIDATION_ERROR);
+        }
+    }
+
     public Optional<String> firstFieldName(JsonMappingException e) {
         List<JsonMappingException.Reference> path = e.getPath();
         if (path == null || path.isEmpty()) return Optional.empty();
-        JsonMappingException.Reference last = path.get(path.size() - 1);
+        JsonMappingException.Reference last = path.getLast();
         return Optional.ofNullable(last.getFieldName());
     }
 

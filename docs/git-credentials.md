@@ -1,66 +1,8 @@
-# Git credentials storage
+# Git credentials
 
-HTTPS Git passwords and tokens can be managed in **My settings → Git credentials**
-and in the **Study Source** modal. Credential fallback and Git network operations
-are not implemented yet.
-
-In My settings, enter an HTTPS origin, Git username, and password/token, then
-choose **Save**. Profile and credential changes are saved together in one transaction.
-There is one credential per user. Enter a new password/token to replace it, or
-select **Remove Git credentials** and save to delete it. External sign-in users
-can manage credentials while their name and email remain read-only.
-
-GET `/jatos/api/v1/users/:id` includes `gitCredentials` metadata only for the
-signed-in user's own account. PATCH on the same endpoint accepts a nested object:
-
-```json
-{"name":"My name","gitCredentials":{"origin":"https://github.com","username":"git-user","secret":"new-token"}}
-```
-
-Omitting `gitCredentials` leaves it unchanged. Omitted username/origin retain
-existing values, and an empty or omitted secret preserves the stored secret.
-Use `{"gitCredentials":{"removeCredentials":true}}` to remove it. Removal cannot
-be combined with a new secret. Administrators cannot read or modify other users'
-Git credentials through these endpoints. Session-authenticated writes require CSRF
-protection; API tokens are also supported. Stored secrets are never returned.
-
-Each credential belongs to either a user or a study source. The existing
-database constraints enforce exactly one owner and at most one credential per
-owner. A token is stored in the same way as a password.
-
-## Service API
-
-`GitCredentialsService` provides status, save and remove operations:
-
-- User operations always apply to the signed-in user.
-- Study-source operations require the study owner or an enabled superuser.
-  Saving also requires a configured Git source.
-- Status returns whether credentials exist, their origin, and their Git username.
-- A null or empty secret preserves an existing secret. A new credential requires
-  a secret. Removal is a separate operation.
-- Changing the origin or username requires entering a new password/token.
-- Passwords and tokens are not trimmed. A supplied new secret replaces even an
-  unreadable stored value.
-
-The service rechecks permissions and updates managed credential relationships
-inside a transaction. Cascading persists credentials, and orphan removal deletes
-them when their relationship is cleared. The service calls `UserDao` and
-`StudyDao` directly to load, lock, and refresh the user and study with their
-credential relationships, following the existing user-before-study lock order. Credential changes join an existing transaction and roll back
-with it. Validation, encryption, and safe status responses remain in the service.
-
-## Origins
-
-An origin is an HTTPS scheme, hostname, and optional port, such as
-`https://github.com` or `https://git.example.org:8443`. Hostnames are normalized
-to lowercase and the default HTTPS port 443 is omitted. A trailing slash is
-accepted and removed. Paths, embedded credentials, queries, and fragments are
-rejected. Internationalized hostnames must use their ASCII (punycode) form.
-
-Study credentials must match the configured repository URL's origin. Origin
-validation does not perform DNS lookup or contact the server. Future Git
-transport code must also enforce the credential destination when connecting
-and handling redirects; parsing an origin alone is not that enforcement.
+Git credentials are part of the user and study configuration JSON. See
+[User and study configuration](configuration.md) for forms, API payloads,
+inheritance, permissions and archive behavior.
 
 ## Encryption
 
@@ -91,8 +33,9 @@ again. Unknown versions, malformed values, and failed authentication produce a
 generic re-entry error without including the stored value or cryptographic
 provider details.
 
-Credential relationships and encrypted secrets remain excluded from normal
-entity JSON serialization and study exports. Controllers use the safe status response rather than serialize credential entities.
+Stored configuration and encrypted secrets remain excluded from normal entity
+serialization. APIs explicitly return redacted configuration, and archives include
+only portable nonsecret settings.
 
 
 ## Generated deployment secret
@@ -122,5 +65,5 @@ recover credentials encrypted under an earlier, unsaved secret.
 
 User settings validation failures return HTTP 400 with `error.code` set to
 `VALIDATION_ERROR` and an `error.fields` object mapping field names to arrays of
-messages, e.g. `name` or `gitCredentials.secret`. My settings displays these
+messages, e.g. `name` or `config.git.credentials.secret`. My settings displays these
 messages below the corresponding inputs. General errors retain `error.message`.

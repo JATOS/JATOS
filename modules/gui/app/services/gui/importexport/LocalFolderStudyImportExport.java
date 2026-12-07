@@ -9,7 +9,6 @@ import general.common.JpaTransactions;
 import json.common.DomainJsonMapper;
 import models.common.Study;
 import models.gui.StagedStudySource;
-import models.gui.StudyConnectionsProperties;
 import models.gui.StudyConnectionsImportExportProperties;
 import utils.common.IOUtils;
 
@@ -23,7 +22,6 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static java.nio.file.LinkOption.NOFOLLOW_LINKS;
-import static models.gui.StudyConnectionsProperties.Type.LOCAL_FOLDER;
 
 /**
  * Creates studies from local folders and imports/exports content for existing studies.
@@ -79,7 +77,7 @@ public class LocalFolderStudyImportExport {
         try {
             return localFolderStudySourceIO.stage(localFolderPath);
         } catch (IOException e) {
-            throw new FieldValidationException("localFolderPath", "Could not read the source folder: " + e.getMessage());
+            throw new FieldValidationException("localFolder.path", "Could not read the source folder: " + e.getMessage());
         }
     }
 
@@ -88,10 +86,9 @@ public class LocalFolderStudyImportExport {
         try {
             return transactions.withTransaction(em -> {
                 Study study = studyImportService.createStudyFromStagedSource(stagedStudySource, preparedStudy);
-                StudyConnectionsProperties props = new StudyConnectionsProperties();
-                props.setType(LOCAL_FOLDER);
-                props.setLocalFolderPath(localFolderPath);
-                studyConnectionsService.save(study.getId(), props);
+                var connection = play.libs.Json.newObject();
+                connection.putObject("localFolder").put("path", localFolderPath);
+                studyConnectionsService.patch(study.getId(), connection);
                 JsonNode result = domainJsonMapper.studyAsJsonForApi(study, false, false);
                 closeStagedSourceBeforeCommit(stagedStudySource);
                 return result;
@@ -147,8 +144,8 @@ public class LocalFolderStudyImportExport {
     public record ExportPreview(Path folder, String propertiesFilename, boolean assetsAvailable) {}
 
     /**
-     * Checks the destination folder and available study content before export.
-     * Rejects an existing .jas file belonging to another study. Export repeats these checks before writing.
+     * Checks the destination folder and available study content before export. Rejects an existing .jas file belonging
+     * to another study. Export repeats these checks before writing.
      */
     public ExportPreview previewExport(Study study, String localFolderStr) throws IOException {
         var allowedRoots = Common.getStudyConnectionsLocalFolderAllowedRoots();

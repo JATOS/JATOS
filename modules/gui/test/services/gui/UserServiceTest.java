@@ -58,7 +58,7 @@ public class UserServiceTest {
 
         EntityManager entityManager = Mockito.mock(EntityManager.class);
         JPAMocker.mockTransactions(entityManager, transactions);
-        when(userDao.findByUsernameAndLock(any())).thenAnswer(inv -> inv.getArgument(0));
+        when(userDao.findByUsernameAndLock(anyString())).thenAnswer(inv -> userDao.findByUsername(inv.getArgument(0)));
         when(studyDao.findAllByUserWithLock(any())).thenAnswer(inv ->
                 new java.util.ArrayList<>(((User) inv.getArgument(0)).getStudyList()));
 

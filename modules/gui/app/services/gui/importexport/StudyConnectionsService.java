@@ -1,192 +1,254 @@
 package services.gui.importexport;
 
-import com.google.common.base.Strings;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import configuration.common.ConfigurationService;
+import configuration.common.StudyConnectionsAccessor;
 import daos.common.StudyDao;
 import exceptions.common.BadRequestException;
 import exceptions.common.FieldValidationException;
+import exceptions.common.NotFoundException;
 import general.common.Common;
 import general.common.JpaTransactions;
 import general.common.StudyLogger;
 import http.common.Http.Context;
 import http.common.HttpUtils;
+import json.common.StrictJson;
 import models.common.Study;
-import models.common.StudyConnections;
 import models.gui.StudyConnectionsProperties;
-import models.gui.StudyConnectionsProperties.Type;
+import models.gui.StudyConnectionsProperties.CredentialsResponse;
+import models.gui.StudyConnectionsProperties.GitResponse;
+import models.gui.StudyConnectionsProperties.LocalFolderResponse;
+import models.gui.StudyConnectionsProperties.Response;
+import play.data.validation.ValidationError;
+import play.libs.Json;
 import utils.common.IOUtils;
 import utils.common.StringUtils;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.io.IOException;
-import java.util.Objects;
+import java.util.LinkedHashMap;
+import java.util.List;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static general.common.ApiEnvelope.ErrorCode.CONFIG_ERROR;
+import static general.common.ApiEnvelope.ErrorCode.INVALID_REQUEST;
 
 /**
- * Handles reading, validating, and saving a study’s connection configuration. Saving does not fetch or import connection
- * content.
+ * Handles reading, validating, and saving a study’s connection configuration. Saving does not fetch or import
+ * connection content.
  */
 @Singleton
 public class StudyConnectionsService {
 
     private final JpaTransactions transactions;
-    private final StudyDao studies;
-    private final GitCredentialsService credentials;
-    private final StudyLogger logger;
+    private final StudyDao studyDao;
+    private final GitCredentialsService gitCredentialsService;
+    private final StudyLogger studyLogger;
     private final IOUtils ioUtils;
+    private final StrictJson strictJson;
+    private final GitCredentialsResolver gitCredentialsResolver;
 
     @Inject
     public StudyConnectionsService(JpaTransactions transactions,
-                              StudyDao studies,
-                              GitCredentialsService credentials,
-                              StudyLogger logger,
-                              IOUtils ioUtils) {
+                                   StudyDao studyDao,
+                                   GitCredentialsService gitCredentialsService,
+                                   StudyLogger studyLogger,
+                                   IOUtils ioUtils,
+                                   GitCredentialsResolver gitCredentialsResolver,
+                                   StrictJson strictJson) {
         this.transactions = transactions;
-        this.studies = studies;
-        this.credentials = credentials;
-        this.logger = logger;
+        this.studyDao = studyDao;
+        this.gitCredentialsService = gitCredentialsService;
+        this.studyLogger = studyLogger;
         this.ioUtils = ioUtils;
-    }
-
-    public StudyConnectionsProperties get(long studyId) {
-        Study study = studies.findByIdWithConnectionsAndLock(studyId);
-        StudyConnections connection = study.getStudyConnections();
-        // Reading an unconfigured study must not create a persisted connection.
-        if (connection == null) connection = new StudyConnections(study);
-        return bindToProperties(connection);
+        this.strictJson = strictJson;
+        this.gitCredentialsResolver = gitCredentialsResolver;
     }
 
     /**
-     * Validates and saves connection settings and credentials for an owner or enabled superuser.
+     * Returns grouped connection settings directly from the stored study, without secrets.
      */
-    public StudyConnectionsProperties save(long studyId, StudyConnectionsProperties props) {
-        Study study = studies.findByIdWithConnectionsAndLock(studyId);
+    public ObjectNode get(long studyId) {
+        Study study = studyDao.findByIdAndLock(studyId);
+        if (study == null) throw new NotFoundException("Study doesn't exist.");
+        return connectionView(study);
+    }
 
-        var errors = props.validate();
-        if (errors != null)
-            throw new FieldValidationException(errors.getFirst().key(), errors.getFirst().message());
-
-        StudyConnections connection = study.getStudyConnections();
-        if (connection == null) connection = new StudyConnections(study);
-
-        StudyConnectionsProperties propsBefore = bindToProperties(connection);
-        boolean credentialsReplaced = false;
-        String message = "Changed study connection: " + props.getType();
-
-        if (props.isDisconnect()) {
-            disconnect(studyId, connection, props.getType());
-            message += " (disconnected)";
-        } else {
-            credentialsReplaced = updateConnection(study, connection, props);
+    /**
+     * Requires exactly one complete connection for creation, using the same fields as updates.
+     */
+    public void validateCreation(JsonNode connection) {
+        if (!connection.isObject())
+            throw new BadRequestException("'connection' must be a JSON object.", INVALID_REQUEST);
+        GitCredentialsService.checkPatchFields(connection, "connection", "git", "localFolder");
+        if (connection.has("git") == connection.has("localFolder"))
+            throw new BadRequestException("Specify exactly one connection: git or localFolder.");
+        if (connection.has("git")) validateGitForCreation(connection.get("git"));
+        else {
+            var folder = connection.get("localFolder");
+            GitCredentialsService.checkPatchFields(folder, "localFolder", "path");
+            if (!folder.path("path").isTextual())
+                throw new FieldValidationException("localFolder.path", "Provide a folder path.");
+            validateFolderPath(folder.get("path").asText());
         }
-        if (connection.getGitUrl() == null && connection.getLocalFolderPath() == null) study.setStudyConnections(null);
+    }
 
-        StudyConnectionsProperties propsAfter = bindToProperties(connection);
+    /**
+     * Validates grouped Git creation settings; credential origins are derived rather than accepted from clients.
+     */
+    static void validateGitForCreation(JsonNode git) {
+        GitCredentialsService.checkPatchFields(git, "git", "url", "ref", "anonymous", "credentials");
+        if (!git.path("url").isTextual()) throw new FieldValidationException("git.url", "Provide a repository URL.");
+        if (git.has("ref") && !git.get("ref").isNull() && !git.get("ref").isTextual())
+            throw new FieldValidationException("git.ref", "Expected a ref or null.");
+        validateGitLocation(git.get("url").asText(), git.path("ref").asText(null));
+        var settings = ((ObjectNode) git).deepCopy();
+        settings.remove(List.of("url", "ref"));
+        if (settings.has("credentials")) {
+            var credentials = settings.get("credentials");
+            if (credentials.isNull()) settings.remove("credentials");
+            else {
+                GitCredentialsService.checkPatchFields(credentials, "git.credentials", "username", "secret");
+                ((ObjectNode) credentials).put("origin", HttpUtils.getGitOriginFromRepositoryUrl(git.get("url").asText()));
+            }
+        }
+        var config = Json.newObject();
+        config.putObject("connections").set("git", settings);
+        try {ConfigurationService.validate(config, "study");} catch (
+                FieldValidationException e) {
+            var fields = new LinkedHashMap<String, List<String>>();
+            e.getFieldErrors().forEach((key, messages) -> fields.put(key.replaceFirst("^config\\.connections\\.", ""), messages));
+            throw new FieldValidationException(e.getMessage(), fields);
+        }
+    }
 
-        if (!isEqualStudyConnectionsProperties(propsBefore, propsAfter) || credentialsReplaced) {
-            String logMessage = message;
-            String studyUuid = study.getUuid();
+    /**
+     * Validates the complete location after merging supplied fields with stored settings.
+     */
+    static void validateGitLocation(String url, String ref) {
+        var git = new StudyConnectionsProperties.Git();
+        git.setUrl(url);
+        git.setRef(ref);
+        checkValidationErrors(git.validate());
+    }
+
+    /**
+     * Applies DTO syntax validation before creation or filesystem access.
+     */
+    private static void validateFolderPath(String path) {
+        var folder = new StudyConnectionsProperties.LocalFolder();
+        folder.setPath(path);
+        checkValidationErrors(folder.validate());
+    }
+
+    /**
+     * Converts property validation errors to the API's field error representation.
+     */
+    private static void checkValidationErrors(List<ValidationError> errors) {
+        if (errors.isEmpty()) return;
+        var fields = new LinkedHashMap<String, List<String>>();
+        errors.forEach(error -> fields.put(error.key(), error.messages()));
+        throw new FieldValidationException("Invalid connection settings.", fields);
+    }
+
+    /**
+     * Applies a partial connection update atomically. Omission preserves fields; null disconnects a connection.
+     */
+    public ObjectNode patch(long studyId, JsonNode patch) {
+        Study study = gitCredentialsService.lockStudyAndCheckOwnership(studyId);
+        var props = strictJson.readFromJson(patch, StudyConnectionsProperties.class);
+        var errors = props.validate();
+        if (errors != null && !errors.isEmpty()) {
+            var fields = new LinkedHashMap<String, List<String>>();
+            errors.forEach(error -> fields.put(error.key(), error.messages()));
+            throw new FieldValidationException("Invalid settings.", fields);
+        }
+        var storedConfig = study.getConfiguration();
+        var updatedConfig = storedConfig.deepCopy();
+        var studyConnections = new StudyConnectionsAccessor(updatedConfig);
+
+        if (props.isGitPresent()) {
+            var git = props.getGit();
+            if (git == null) studyConnections.disconnectGit();
+            else {
+                if (git.isUrlPresent()) studyConnections.setGitUrl(git.getUrl().trim());
+                if (git.isRefPresent()) {
+                    studyConnections.setGitRef(StringUtils.trimIfNotNull(git.getRef()));
+                }
+                if ((git.isUrlPresent() || git.isRefPresent() || git.isAnonymousPresent() || git.isCredentialsPresent())) {
+                    validateGitLocation(studyConnections.getGitUrl(), studyConnections.getGitRef());
+                    var prepared = gitCredentialsService.prepareGitPatch(
+                            git.credentialSettings(),
+                            updatedConfig,
+                            "study",
+                            "study:" + studyId,
+                            HttpUtils.getGitOriginFromRepositoryUrl(studyConnections.getGitUrl()));
+                    updatedConfig.removeAll().setAll(prepared);
+                }
+            }
+        }
+        if (props.isLocalFolderPresent()) {
+            var folder = props.getLocalFolder();
+            if (folder == null) studyConnections.setLocalFolderPath(null);
+            else if (folder.isPathPresent()) studyConnections.setLocalFolderPath(validateFolder(folder.getPath()));
+        }
+
+        if (!storedConfig.equals(updatedConfig)) {
+            study.setConfiguration(updatedConfig);
+            String uuid = study.getUuid();
             String userName = Context.current().args().get(SIGNEDIN_USER).getName();
             transactions.afterCommit("Log study connection configuration change",
-                    () -> logger.log(studyUuid, userName, logMessage));
+                    () -> studyLogger.log(uuid, userName, "Changed study connection settings"));
         }
-        return propsAfter;
+        return connectionView(study);
     }
 
     /**
-     * Clears only the selected connection, including its study-specific Git credentials.
+     * Maps the study's connection settings and credential status to the API response.
      */
-    private void disconnect(long studyId, StudyConnections connection, Type type) {
-        if (type == Type.GIT) {
-            connection.setGitUrl(null);
-            connection.setGitRef(null);
-            connection.setAnonymous(false);
-            if (connection.getGitCredentials() != null) credentials.removeGitCredentialsFromConnection(studyId);
-        } else {
-            connection.setLocalFolderPath(null);
-        }
+    private ObjectNode connectionView(Study study) {
+        var connection = new StudyConnectionsAccessor(study.getConfiguration());
+        var credentials = connection.getGitCredentials();
+        var git = connection.getGitUrl() == null ? null : new GitResponse(
+                connection.getGitUrl(),
+                connection.getGitRef(),
+                connection.isAnonymous(),
+                credentials == null ? null : new CredentialsResponse(credentials.username()));
+        var folder = connection.getLocalFolderPath() == null ? null
+                : new LocalFolderResponse(connection.getLocalFolderPath());
+        var props = new Response(
+                git,
+                folder,
+                localFolderAllowed(),
+                ConfigurationService.effective(study, study.getOwner()),
+                gitCredentialsResolver.credentialSource(study));
+        return (ObjectNode) Json.toJson(props);
     }
 
     /**
-     * Validates and updates only the selected connection. Returns whether a Git secret was supplied for replacement.
+     * Reports whether this installation permits local-folder connections.
      */
-    private boolean updateConnection(Study study, StudyConnections connection, StudyConnectionsProperties props) {
-        if (props.getType() == Type.LOCAL_FOLDER) {
-            connection.setLocalFolderPath(validateFolder(props.getLocalFolderPath()));
-            study.setStudyConnections(connection);
-            return false;
-        }
-
-        boolean replaceCredentials = !Strings.isNullOrEmpty(props.getSecret());
-        boolean updateUsername = connection.getGitCredentials() != null
-                && !Strings.isNullOrEmpty(props.getUsername())
-                && !Objects.equals(props.getUsername(), connection.getGitCredentials().getUsername());
-        String gitOrigin = HttpUtils.getGitOriginFromRepositoryUrl(props.getGitUrl());
-        // Do not reuse credentials for a different Git origin, e.g., when changing from GitHub to GitLab.
-        if (!props.isRemoveCredentials() && !replaceCredentials
-                && connection.getGitCredentials() != null
-                && !Objects.equals(connection.getGitCredentials().getOrigin(), gitOrigin)) {
-            throw new FieldValidationException("gitUrl",
-                    "Remove or replace the saved credentials when changing the repository origin.");
-        }
-
-        connection.setGitUrl(props.getGitUrl().trim());
-        connection.setGitRef(StringUtils.trimIfNotNull(props.getGitRef()));
-        connection.setAnonymous(props.isAnonymous());
-        // Attach the connection; Hibernate saves it through Study's cascade mapping.
-        study.setStudyConnections(connection);
-
-        if (props.isRemoveCredentials()) {
-            if (connection.getGitCredentials() != null) credentials.removeGitCredentialsFromConnection(study.getId());
-        } else if (replaceCredentials || updateUsername) {
-            // Credential authorization can refresh the study; persist its new connection before that refresh.
-            transactions.em("default").flush();
-            credentials.saveGitCredentialsForConnection(study.getId(), props.getUsername(), gitOrigin, props.getSecret());
-        }
-        return replaceCredentials;
-    }
-
-    private StudyConnectionsProperties bindToProperties(StudyConnections connection) {
-        StudyConnectionsProperties props = new StudyConnectionsProperties();
-        props.setGitUrl(connection.getGitUrl());
-        props.setGitRef(connection.getGitRef());
-        props.setLocalFolderPath(connection.getLocalFolderPath());
-        props.setAnonymous(connection.isAnonymous());
-        props.setCredentialsConfigured(connection.getGitCredentials() != null);
-        props.setUsername(connection.getGitCredentials() == null ? null : connection.getGitCredentials().getUsername());
-        props.setLocalFolderAllowed(localFolderAllowed());
-        return props;
-    }
-
-    /**
-     * Compares connection settings, including the username, but excluding secrets and installation flags.
-     */
-    private boolean isEqualStudyConnectionsProperties(StudyConnectionsProperties before, StudyConnectionsProperties after) {
-        return Objects.equals(before.getGitUrl(), after.getGitUrl())
-                && Objects.equals(before.getGitRef(), after.getGitRef())
-                && Objects.equals(before.getUsername(), after.getUsername())
-                && Objects.equals(before.getLocalFolderPath(), after.getLocalFolderPath())
-                && before.isAnonymous() == after.isAnonymous()
-                && before.isCredentialsConfigured() == after.isCredentialsConfigured();
-    }
-
     private boolean localFolderAllowed() {
         return !Common.isServer() || !Common.getStudyConnectionsLocalFolderAllowedRoots().isEmpty();
     }
 
+    /**
+     * Validates and resolves a readable folder within the installation's allowed roots.
+     */
     private String validateFolder(String value) {
+        validateFolderPath(value);
         if (!localFolderAllowed()) throw new BadRequestException(
                 "Local-folder sources require configured allowed roots in server mode.", CONFIG_ERROR);
         try {
             var path = ioUtils.resolveReadableDirectoryWithinRoots(value, Common.getStudyConnectionsLocalFolderAllowedRoots());
             if (path.isPresent()) return path.get().toString();
         } catch (IOException | IllegalArgumentException e) {
-            throw new FieldValidationException("localFolderPath",
+            throw new FieldValidationException("localFolder.path",
                     "The connection folder or its allowed root is unavailable or unreadable.");
         }
-        throw new FieldValidationException("localFolderPath",
+        throw new FieldValidationException("localFolder.path",
                 "The connection folder must be inside one of the configured allowed roots");
     }
 }

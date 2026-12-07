@@ -1,21 +1,21 @@
 package services.gui;
 
+import configuration.common.StudyConnectionsAccessor;
 import exceptions.common.BadRequestException;
-import exceptions.common.ForbiddenException;
 import exceptions.common.ConflictException;
+import exceptions.common.ForbiddenException;
 import general.common.Common;
 import general.common.StudyLogger;
 import http.common.Http.Context;
 import models.common.Study;
-import models.gui.StudyConnectionsImportExportProperties;
 import models.common.User;
+import models.gui.StudyConnectionsImportExportProperties;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import play.libs.Json;
 import services.gui.importexport.*;
-import services.gui.importexport.StudyImportExportFileOperations;
 import testutils.JatosTest;
 import utils.common.IOUtils;
 
@@ -26,7 +26,8 @@ import java.util.UUID;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.CALLS_REAL_METHODS;
+import static org.mockito.Mockito.mockStatic;
 
 public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
 
@@ -87,14 +88,15 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
     @Test
     public void folderImportPreservesConcurrentGitConnection() throws Exception {
         jpaApi.withTransaction(em -> {
-            var connection = em.find(Study.class, studyId).getStudyConnections();
+            var connection = new StudyConnectionsAccessor(em.find(Study.class, studyId).getConfiguration());
             connection.setGitUrl("https://example.org/study.git");
+            em.find(Study.class, studyId).setConfiguration(connection.getConfiguration());
         });
         var result = importExport.importFromFolder(studyId, selection(false, true));
         assertTrue(result.assetsUpdated());
         jpaApi.withTransaction(em -> {
             assertEquals("https://example.org/study.git",
-                    em.find(Study.class, studyId).getStudyConnections().getGitUrl());
+                    new StudyConnectionsAccessor(em.find(Study.class, studyId).getConfiguration()).getGitUrl());
         });
     }
 
@@ -120,7 +122,7 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
             assertEquals("Updated", study.getTitle());
             assertEquals(admin.getUsername(), study.getOwner().getUsername());
             assertTrue(study.getUserList().stream().anyMatch(u -> u.getUsername().equals(member.getUsername())));
-            assertEquals(source.toString(), study.getStudyConnections().getLocalFolderPath());
+            assertEquals(source.toString(), new StudyConnectionsAccessor(study.getConfiguration()).getLocalFolderPath());
         });
         assertEquals(403, api("/jatos/api/v1/studies/" + studyId + "/connections")
                 .token(createApiToken(member)).get().getStatus());
@@ -137,7 +139,7 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
         importExport.importFromFolder(studyId, selection(true, false));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
         jpaApi.withTransaction(em -> {
-            var state = em.find(Study.class, studyId).getStudyConnections();
+            var state = new StudyConnectionsAccessor(em.find(Study.class, studyId).getConfiguration());
         });
         assertNoStaging();
     }
@@ -287,7 +289,11 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
         assertThrows(ForbiddenException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
         Context.current().args().put(SIGNEDIN_USER, admin);
         jpaApi.withTransaction(em -> {
-            em.find(Study.class, studyId).getStudyConnections().setLocalFolderPath(null);
+            {
+                var config = em.find(Study.class, studyId).getConfiguration();
+                new StudyConnectionsAccessor(config).setLocalFolderPath(null);
+                em.find(Study.class, studyId).setConfiguration(config);
+            }
         });
         assertThrows(BadRequestException.class, () -> importExport.importFromFolder(studyId, selection(true, true)));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));

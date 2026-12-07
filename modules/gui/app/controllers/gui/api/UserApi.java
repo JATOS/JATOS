@@ -7,8 +7,10 @@ import auth.gui.AuthAction.Auth;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import configuration.common.ConfigurationService;
 import daos.common.UserDao;
 import exceptions.common.BadRequestException;
+import exceptions.common.NotFoundException;
 import general.common.ApiEnvelope;
 import http.common.Http.Context;
 import json.common.DefaultJson;
@@ -23,7 +25,6 @@ import play.mvc.Result;
 import services.gui.ApiService;
 import services.gui.AuthorizationService;
 import services.gui.UserService;
-import services.gui.importexport.GitCredentialsService;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -44,7 +45,6 @@ public class UserApi extends Controller {
     private final AuthorizationService authorizationService;
     private final ApiService apiService;
     private final UserService userService;
-    private final GitCredentialsService gitCredentialsService;
     private final UserDao userDao;
     private final DefaultJson defaultJson;
     private final StrictJson strictJson;
@@ -53,14 +53,12 @@ public class UserApi extends Controller {
     public UserApi(AuthorizationService authorizationService,
                    ApiService apiService,
                    UserService userService,
-                   GitCredentialsService gitCredentialsService,
                    UserDao userDao,
                    DefaultJson defaultJson,
                    StrictJson strictJson) {
         this.authorizationService = authorizationService;
         this.apiService = apiService;
         this.userService = userService;
-        this.gitCredentialsService = gitCredentialsService;
         this.userDao = userDao;
         this.defaultJson = defaultJson;
         this.strictJson = strictJson;
@@ -108,7 +106,8 @@ public class UserApi extends Controller {
 
         ObjectNode userNode = (ObjectNode) defaultJson.asJsonForApi(user);
         if (user.equals(signedinUser)) {
-            userNode.set("gitCredentials", Json.toJson(gitCredentialsService.getUserGitCredentialsConfigStatus()));
+            userNode.set("git", ConfigurationService.publicView(user.getConfiguration()).path("git"));
+            userNode.set("effectiveConfig", ConfigurationService.effective(null, user));
         }
         return ok(ApiEnvelope.wrap(userNode).asJsonNode());
     }
@@ -134,13 +133,12 @@ public class UserApi extends Controller {
     public Result updateUser(Request request, Long id) {
         JsonNode json = apiService.getJsonFromBody(request);
         if (!json.isObject()) throw new BadRequestException("Request body is not a JSON object");
-        if (json.has("gitCredentials") && json.get("gitCredentials").isNull())
-            throw new BadRequestException("Use removeCredentials to remove Git credentials.");
 
         User user = userDao.findById(id);
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.checkAdminOrSelf(signedinUser, user);
-        user = userDao.findByUsernameWithGitCredentialsAndLock(user.getUsername());
+        user = userDao.findByUsernameAndLock(user.getUsername());
+        if (user == null) throw new NotFoundException("User doesn't exist.");
         UserProperties props = strictJson.updateFromJson(userService.bindToProperties(user), json);
         apiService.validateProps(props);
         authorizationService.checkSignedinUserAllowedToChangeUser(props, signedinUser, user);
@@ -148,7 +146,8 @@ public class UserApi extends Controller {
 
         ObjectNode userJson = (ObjectNode) defaultJson.asJsonForApi(user);
         if (user.equals(signedinUser)) {
-            userJson.set("gitCredentials", Json.toJson(gitCredentialsService.getUserGitCredentialsConfigStatus()));
+            userJson.set("git", ConfigurationService.publicView(user.getConfiguration()).path("git"));
+            userJson.set("effectiveConfig", ConfigurationService.effective(null, user));
         }
         return ok(ApiEnvelope.wrap(userJson).asJsonNode());
     }

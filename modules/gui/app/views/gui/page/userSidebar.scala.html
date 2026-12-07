@@ -102,14 +102,14 @@
                         </div>
                     </div>
                     <div class="row mb-3">
-                        <label for="myUserSettingsEmail" class="col-sm-3 col-form-label">Email</label>
+                        <label for="myUserSettingsEmail" class="col-sm-3 col-form-label" data-bs-tooltip="This email address is additional contact information, used to reach you if problems arise. It is not used to identify your account.">Email</label>
                         <div class="col-sm-9">
                             <input type="email" class="form-control" id="myUserSettingsEmail" name="email" autocomplete="email">
                         </div>
                     </div>
                     <div class="card card-body mt-5 card-with-border-title" id="myGitCredentials">
                         <div class="card-title px-2">
-                            <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from their user settings; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
+                            <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from their user settings; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access in Study Connections skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
                         </div>
                         <div class="mb-3 alert alert-light" role="alert">
                             <i class="bi-exclamation-triangle text-warning pe-1"></i>
@@ -119,7 +119,7 @@
                         <div class="row mb-3 d-none" id="myGitRemoveRow">
                             <label for="myGitRemove" class="col-sm-3 col-form-label">Remove Git credentials</label>
                             <div class="col-sm-9 pt-2"><label class="switch no-info-icon">
-                                <input id="myGitRemove" name="gitCredentials.removeCredentials" type="checkbox" class="form-check-input">
+                                <input id="myGitRemove" name="removeCredentials" type="checkbox" class="form-check-input">
                                 <span class="slider slider-admin round"></span>
                             </label></div>
                         </div>
@@ -127,20 +127,20 @@
                             <div class="row mb-3">
                                 <label for="myGitOrigin" class="col-sm-3 col-form-label" data-bs-tooltip="The HTTPS base address of your Git server, without a repository path, e.g. https://github.com or https://git.example.org:8443. HTTPS is required. Credentials are only sent to this origin, including its port.">Git origin</label>
                                 <div class="col-sm-9">
-                                    <input id="myGitOrigin" name="gitCredentials.origin" class="form-control" type="url" maxlength="2048" placeholder="https://github.com">
+                                    <input id="myGitOrigin" name="git.credentials.origin" class="form-control" type="url" maxlength="2048" placeholder="https://github.com">
                                 </div>
                             </div>
                             <div class="row mb-3">
                                 <label for="myGitUsername" class="col-sm-3 col-form-label">Git username</label>
                                 <div class="col-sm-9">
-                                    <input id="myGitUsername" name="gitCredentials.username" class="form-control" maxlength="255" autocomplete="off">
+                                    <input id="myGitUsername" name="git.credentials.username" class="form-control" maxlength="255" autocomplete="off">
                                 </div>
                             </div>
                             <div class="row mb-3">
                                 <label for="myGitSecret" class="col-sm-3 col-form-label" data-bs-tooltip="Leave empty to keep the stored secret. Changing the username or origin requires entering a password/token again.">Password or access token</label>
                                 <div class="col-sm-9">
                                     <div class="input-group">
-                                        <input id="myGitSecret" name="gitCredentials.secret" class="form-control" type="password" maxlength="16384" autocomplete="new-password">
+                                        <input id="myGitSecret" name="git.credentials.secret" class="form-control" type="password" maxlength="16384" autocomplete="new-password">
                                         <button id="myGitSecretVisibility" class="btn btn-nav" type="button" aria-label="Show password or access token" aria-pressed="false" aria-controls="myGitSecret"><i class="bi-eye-slash-fill" aria-hidden="true"></i></button>
                                     </div>
                                     <div class="form-text">Stored passwords/tokens are never displayed.</div>
@@ -277,7 +277,7 @@
         $("#myGitRemoveRow").addClass("d-none");
         $("#myGitFields").removeClass("d-none");
         Helpers.generateModalSubtitles("#myUserSettingsModal", {"Username": window.signedinUser.username});
-        settingsForm.find("input, button[type='submit']").prop("disabled", true);
+        settingsForm.find("input, select, button[type='submit']").prop("disabled", true);
         $.ajax({
             url: window.routes.Api.getUser(window.signedinUser.id),
             success: (response) => fillUserSettingsForm(response.data),
@@ -297,12 +297,12 @@
     function fillUserSettingsForm(data) {
         $("#myUserSettingsName").val(data.name);
         $("#myUserSettingsEmail").val(data.email);
-        const credential = data.gitCredentials;
+        const credential = data.git?.credentials || {};
         gitCredentialsConfigured = !!credential.origin;
         $("#myGitOrigin").val(credential.origin);
         $("#myGitUsername").val(credential.username);
         $("#myGitRemoveRow").toggleClass("d-none", !gitCredentialsConfigured);
-        settingsForm.find("input, button[type='submit']").prop("disabled", false);
+        settingsForm.find("input, select, button[type='submit']").prop("disabled", false);
         $("#myUserSettingsName, #myUserSettingsEmail").prop("readonly", !editableProfile);
     }
 
@@ -332,6 +332,8 @@
         event.preventDefault();
         if (settingsSave.prop("disabled")) return;
         FormValidation.clear("#myUserSettingsForm");
+        settingsForm.find("input, select, button").prop("disabled", true);
+        alerts.hideAll();
         const data = {};
         if (editableProfile) {
             data.name = $("#myUserSettingsName").val();
@@ -342,13 +344,10 @@
             username: $("#myGitUsername").val(),
             secret: $("#myGitSecret").val()
         };
-        if ($("#myGitRemove").is(":checked")) {
-            data.gitCredentials = {removeCredentials: true};
-        } else if (gitCredentialsConfigured || credentials.origin || credentials.username || credentials.secret) {
-            data.gitCredentials = credentials;
+        data.git = {credentials: null};
+        if (!$("#myGitRemove").is(":checked") && (gitCredentialsConfigured || credentials.origin || credentials.username || credentials.secret)) {
+            data.git.credentials = credentials;
         }
-        settingsForm.find("input, button").prop("disabled", true);
-        alerts.hideAll();
         $.ajax({
             type: "PATCH",
             url: window.routes.Api.updateUser(window.signedinUser.id),
@@ -364,7 +363,7 @@
             },
             error: settingsError,
             complete: function() {
-                settingsForm.find("input, button").prop("disabled", false);
+                settingsForm.find("input, select, button").prop("disabled", false);
                 toggleGitFields();
             }
         });

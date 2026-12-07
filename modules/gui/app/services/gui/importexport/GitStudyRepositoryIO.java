@@ -1,12 +1,11 @@
 package services.gui.importexport;
 
 import exceptions.common.BadRequestException;
-import exceptions.common.FieldValidationException;
 import exceptions.common.ConflictException;
-import general.common.Common;
+import exceptions.common.FieldValidationException;
 import http.common.HttpUtils;
-import models.gui.StagedStudySource;
 import models.common.User;
+import models.gui.StagedStudySource;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheEntry;
 import org.eclipse.jgit.errors.TransportException;
@@ -129,7 +128,7 @@ public class GitStudyRepositoryIO {
                                                  ResolvedCredentials credentials) throws IOException {
         try (Transport transport = openTransport(repository, url.trim())) {
             transport.setCredentialsProvider(credentials);
-            transport.setTimeout(Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds()));
+            transport.setTimeout(credentials.timeout());
             transport.setCheckFetchedObjects(true);
             try (FetchConnection connection = transport.openFetch()) {
                 return prepareDestination(repository, work, connection, ref);
@@ -155,7 +154,7 @@ public class GitStudyRepositoryIO {
         // HEAD must identify a branch; matching commit IDs alone cannot identify the default branch.
         Ref branch = selected.getLeaf();
         if (!branch.getName().startsWith(Constants.R_HEADS))
-            throw new FieldValidationException("gitRef", "Git push requires a branch. Select a named branch if the default branch cannot be determined; tags support pulling only.");
+            throw new FieldValidationException("git.ref", "Git push requires a branch. Select a named branch if the default branch cannot be determined; tags support pulling only.");
         connection.fetch(NullProgressMonitor.INSTANCE, List.of(branch), Set.of());
         return new PushDestination(repository, branch.getName(),
                 extractStudySource(repository, branch.getObjectId(), work, true));
@@ -176,9 +175,9 @@ public class GitStudyRepositoryIO {
             boolean changed = parent == null || !tree.equals(parent.getTree().getId());
             ObjectId commit = base;
             if (changed) {
-                String name = Common.getStudyConnectionsGitIdentityName();
-                String email = Common.getStudyConnectionsGitIdentityEmail();
-                if (Common.isStudyConnectionsGitIdentityUseUserDetails() && user != null) {
+                String name = credentials.identityName();
+                String email = credentials.identityEmail();
+                if (credentials.useUserDetails() && user != null) {
                     if (user.getName() != null && !user.getName().isBlank()) name = user.getName();
                     if (user.getEmail() != null && !user.getEmail().isBlank()) email = user.getEmail();
                 }
@@ -245,7 +244,7 @@ public class GitStudyRepositoryIO {
                             String branch, ObjectId base, ObjectId commit) throws IOException {
         try (Transport transport = openTransport(repository, url.trim())) {
             transport.setCredentialsProvider(credentials);
-            transport.setTimeout(Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds()));
+            transport.setTimeout(credentials.timeout());
             var update = new RemoteRefUpdate(repository, null, commit, branch, false, null, base);
             transport.push(NullProgressMonitor.INSTANCE, List.of(update));
             switch (update.getStatus()) {
@@ -270,7 +269,7 @@ public class GitStudyRepositoryIO {
      */
     private ObjectId fetchRevision(Repository repository, String url, String ref,
                                    ResolvedCredentials credentials) throws IOException {
-        int timeout = Math.toIntExact(Common.getStudyConnectionsGitTimeout().getSeconds());
+        int timeout = credentials.timeout();
         try (Transport transport = openTransport(repository, url.trim())) {
             transport.setCredentialsProvider(credentials);
             transport.setTimeout(timeout);
@@ -392,11 +391,11 @@ public class GitStudyRepositoryIO {
             if (head != null && head.isSymbolic()) branch = head.getLeaf().getName();
         }
         if (branch.isEmpty())
-            throw new FieldValidationException("gitRef",
+            throw new FieldValidationException("git.ref",
                     "This repository is empty. Configure an initial branch name in Study Connections, e.g. main.");
         if (!branch.startsWith(Constants.R_REFS)) branch = Constants.R_HEADS + branch;
         if (!branch.startsWith(Constants.R_HEADS) || !Repository.isValidRefName(branch))
-            throw new FieldValidationException("gitRef", "Git push requires a valid branch name, not a tag.");
+            throw new FieldValidationException("git.ref", "Git push requires a valid branch name, not a tag.");
         return branch;
     }
 
@@ -414,11 +413,11 @@ public class GitStudyRepositoryIO {
             Ref branch = refs.get(Constants.R_HEADS + name);
             Ref tag = refs.get(Constants.R_TAGS + name);
             if (branch != null && tag != null)
-                throw new FieldValidationException("gitRef", "The name matches both a branch and a tag. Use refs/heads/ or refs/tags/ to select one.");
+                throw new FieldValidationException("git.ref", "The name matches both a branch and a tag. Use refs/heads/ or refs/tags/ to select one.");
             selected = branch != null ? branch : tag;
         }
         if (selected == null || selected.getObjectId() == null)
-            throw new FieldValidationException("gitRef", "The requested branch or tag does not exist, or the repository has no default branch commit.");
+            throw new FieldValidationException("git.ref", "The requested branch or tag does not exist, or the repository has no default branch commit.");
         return selected;
     }
 

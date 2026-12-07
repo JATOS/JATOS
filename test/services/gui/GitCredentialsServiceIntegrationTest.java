@@ -1,13 +1,14 @@
 package services.gui;
 
+import configuration.common.GitCredentials;
+import configuration.common.StudyConnectionsAccessor;
+import configuration.common.UserGitCredentialsAccessor;
 import exceptions.common.BadRequestException;
 import exceptions.common.FieldValidationException;
 import exceptions.common.ForbiddenException;
 import general.common.Common;
 import http.common.Http.Context;
-import models.common.GitCredentials;
 import models.common.Study;
-import models.common.StudyConnections;
 import models.common.User;
 import org.junit.Before;
 import org.junit.Test;
@@ -39,19 +40,43 @@ public class GitCredentialsServiceIntegrationTest extends JatosTest {
             Study study = new Study();
             study.setTitle("Credentials");
             study.setOwner(em.find(User.class, admin.getUsername()));
-            StudyConnections source = new StudyConnections(study);
+            StudyConnectionsAccessor source = new StudyConnectionsAccessor(study.getConfiguration());
             source.setGitUrl("https://example.org/study.git");
-            study.setStudyConnections(source);
+            study.setConfiguration(source.getConfiguration());
             em.persist(study);
             em.flush();
             return study.getId();
         });
     }
 
+    @Test
+    public void copiedCiphertextCannotBeUsedByAnotherStudyOrUser() {
+        long original = study();
+        long target = study();
+        service.saveGitCredentialsForConnection(original, "git-user", "https://example.org", "private-token");
+        service.saveGitCredentialsForUser("git-user", "https://example.org", "owner-token");
+        var resolver = application.injector().instanceOf(services.gui.importexport.GitCredentialsResolver.class);
+        jpaApi.withTransaction(em -> {
+            Study source = em.find(Study.class, original);
+            Study destination = em.find(Study.class, target);
+            destination.setConfiguration(source.getConfiguration());
+            // Same origin and username cannot bypass encryption's study ownership binding.
+            assertThrows(exceptions.common.BadRequestException.class, () -> resolver.forExistingStudy(destination));
+            User other = new User("other", "Other", "other@example.org");
+            other.setConfiguration(em.find(User.class, admin.getUsername()).getConfiguration());
+            Study userTarget = new Study();
+            userTarget.setOwner(other);
+            var config = destination.getConfiguration();
+            new StudyConnectionsAccessor(config).setGitCredentials(null);
+            userTarget.setConfiguration(config);
+            assertThrows(exceptions.common.BadRequestException.class, () -> resolver.forExistingStudy(userTarget));
+        });
+    }
+
     private String userSecret() {
         return jpaApi.withTransaction(em -> {
-            GitCredentials c = em.find(User.class, admin.getUsername()).getGitCredentials();
-            return crypto.decrypt(c.getEncryptedSecret(), GitCredentialsService.encryptionContext(c));
+            GitCredentials c = new UserGitCredentialsAccessor(em.find(User.class, admin.getUsername()).getConfiguration()).get();
+            return crypto.decrypt(c.encryptedSecret(), GitCredentialsService.encryptionContext("user:" + admin.getUsername(), c));
         });
     }
 
@@ -69,9 +94,9 @@ public class GitCredentialsServiceIntegrationTest extends JatosTest {
         assertEquals("token-two", userSecret());
         jpaApi.withTransaction(em -> {
             User user = em.find(User.class, admin.getUsername());
-            GitCredentials c = user.getGitCredentials();
-            assertTrue(c.getEncryptedSecret().startsWith("v1:"));
-            assertFalse(c.getEncryptedSecret().contains("token-two"));
+            GitCredentials c = new UserGitCredentialsAccessor(user.getConfiguration()).get();
+            assertTrue(c.encryptedSecret().startsWith("v1:"));
+            assertFalse(c.encryptedSecret().contains("token-two"));
             assertFalse(Json.toJson(user).has("gitCredentials"));
             assertFalse(Json.toJson(c).has("encryptedSecret"));
             assertEquals("git-user", service.getUserGitCredentialsConfigStatus().username());
@@ -80,7 +105,7 @@ public class GitCredentialsServiceIntegrationTest extends JatosTest {
         service.removeGitCredentialsFromUser();
         assertNull(service.getUserGitCredentialsConfigStatus().origin());
         jpaApi.withTransaction(em -> {
-            assertEquals(Long.valueOf(0), em.createQuery("select count(c) from GitCredentials c", Long.class).getSingleResult());
+            assertFalse(em.find(User.class, admin.getUsername()).getConfiguration().path("git").has("credentials"));
         });
     }
 
@@ -95,8 +120,8 @@ public class GitCredentialsServiceIntegrationTest extends JatosTest {
             throw new IllegalStateException("rollback");
         }));
         jpaApi.withTransaction(em -> {
-            GitCredentials c = em.find(StudyConnections.class, id).getGitCredentials();
-            assertEquals("original", crypto.decrypt(c.getEncryptedSecret(), GitCredentialsService.encryptionContext(c)));
+            GitCredentials c = new StudyConnectionsAccessor(em.find(Study.class, id).getConfiguration()).getGitCredentials();
+            assertEquals("original", crypto.decrypt(c.encryptedSecret(), GitCredentialsService.encryptionContext("study:" + id, c)));
         });
         service.removeGitCredentialsFromConnection(id);
         assertNull(service.getConnectionGitCredentialsConfigStatus(id).origin());
@@ -138,7 +163,14 @@ public class GitCredentialsServiceIntegrationTest extends JatosTest {
         });
         assertEquals("second", userSecret());
         jpaApi.withTransaction(em -> {
-            em.find(User.class, admin.getUsername()).getGitCredentials().setEncryptedSecret("unreadable");
+            User user = em.find(User.class, admin.getUsername());
+            var credentials = new UserGitCredentialsAccessor(user.getConfiguration()).get();
+            credentials = new GitCredentials(credentials.username(), credentials.origin(), "unreadable");
+            {
+                var config = user.getConfiguration();
+                new UserGitCredentialsAccessor(config).set(credentials);
+                user.setConfiguration(config);
+            }
         });
         assertThrows(FieldValidationException.class, () -> service.saveGitCredentialsForUser("changed", "https://example.org", ""));
         service.saveGitCredentialsForUser("changed", "https://example.org", "replacement");
@@ -146,19 +178,22 @@ public class GitCredentialsServiceIntegrationTest extends JatosTest {
     }
 
     @Test
-    public void requiresActiveSignedInUserAndGitSource() {
-        Context.current().args().clear();
-        assertThrows(ForbiddenException.class, () -> service.saveGitCredentialsForUser("user", "https://example.org", "token"));
+    public void requiresGitSourceAndTrustsAuthenticationForActiveStatus() {
         Context.current().args().put(SIGNEDIN_USER, admin);
         long id = study();
         jpaApi.withTransaction(em -> {
-            em.find(StudyConnections.class, id).setGitUrl(null);
+            {
+                var config = em.find(Study.class, id).getConfiguration();
+                new StudyConnectionsAccessor(config).setGitUrl(null);
+                em.find(Study.class, id).setConfiguration(config);
+            }
         });
         assertThrows(BadRequestException.class, () -> service.saveGitCredentialsForConnection(id, "user", "https://example.org", "token"));
         jpaApi.withTransaction(em -> {
             em.find(User.class, admin.getUsername()).setActive(false);
         });
-        assertThrows(ForbiddenException.class, () -> service.saveGitCredentialsForUser("user", "https://example.org", "token"));
+        service.saveGitCredentialsForUser("user", "https://example.org", "token");
+        assertEquals("token", userSecret());
     }
 
     @Test
@@ -178,13 +213,102 @@ public class GitCredentialsServiceIntegrationTest extends JatosTest {
         }));
         assertEquals("user-token", userSecret());
         jpaApi.withTransaction(em -> {
-            GitCredentials credentials = em.find(StudyConnections.class, id).getGitCredentials();
-            assertEquals("renamed", credentials.getUsername());
-            assertEquals("second", crypto.decrypt(credentials.getEncryptedSecret(),
-                    GitCredentialsService.encryptionContext(credentials)));
-            assertEquals(Long.valueOf(2), em.createQuery(
-                    "select count(c) from GitCredentials c", Long.class).getSingleResult());
+            GitCredentials credentials = new StudyConnectionsAccessor(em.find(Study.class, id).getConfiguration()).getGitCredentials();
+            assertEquals("renamed", credentials.username());
+            assertEquals("second", crypto.decrypt(credentials.encryptedSecret(),
+                    GitCredentialsService.encryptionContext("study:" + id, credentials)));
+            assertTrue(em.find(User.class, admin.getUsername()).getConfiguration().path("git").has("credentials"));
+            assertTrue(em.find(Study.class, id).getConfiguration().path("connections").path("git").has("credentials"));
         });
     }
 
+    @Test
+    public void configurationReplacementEncryptsPreservesResetsAndRollsBack() {
+        var config = Json.parse("{\"git\":{\"credentials\":{\"origin\":\"https://example.org\",\"username\":\"git\",\"secret\":\"private-token\"}}}");
+        service.updateUserConfiguration(config);
+        assertEquals("private-token", userSecret());
+        var publicConfig = jpaApi.withTransaction(em -> {
+            var stored = em.find(User.class, admin.getUsername()).getConfiguration();
+            assertFalse(stored.toString().contains("private-token"));
+            return configuration.common.ConfigurationService.publicView(stored);
+        });
+        assertFalse(publicConfig.toString().contains("encryptedSecret"));
+        service.updateUserConfiguration(publicConfig);
+        assertEquals("private-token", userSecret());
+        ((com.fasterxml.jackson.databind.node.ObjectNode) publicConfig.path("git").path("credentials")).put("username", "changed");
+        assertThrows(FieldValidationException.class, () -> service.updateUserConfiguration(publicConfig));
+        assertEquals("private-token", userSecret());
+        assertThrows(IllegalStateException.class, () -> jpaApi.withTransaction((jakarta.persistence.EntityManager em) -> {
+            service.updateUserConfiguration(Json.newObject());
+            throw new IllegalStateException("rollback");
+        }));
+        assertEquals("private-token", userSecret());
+        service.updateUserConfiguration(Json.newObject());
+        assertNull(service.getUserGitCredentialsConfigStatus().origin());
+    }
+
+    @Test
+    public void studyConfigurationBindsSecretToStudyAndRejectsCrossOwnerUse() {
+        long id = study();
+        service.updateStudyConfiguration(id, Json.parse("{\"connections\":{\"git\":{\"credentials\":{\"origin\":\"https://example.org\",\"username\":\"git\",\"secret\":\"study-token\"}}}}"));
+        jpaApi.withTransaction(em -> {
+            Study stored = em.find(Study.class, id);
+            var credentials = new StudyConnectionsAccessor(stored.getConfiguration()).getGitCredentials();
+            assertEquals("study-token", crypto.decrypt(credentials.encryptedSecret(), GitCredentialsService.encryptionContext("study:" + id, credentials)));
+            assertFalse(configuration.common.ConfigurationService.forExport(stored.getConfiguration()).toString().contains("credentials"));
+            assertFalse(configuration.common.ConfigurationService.forExport(stored.getConfiguration()).has("git"));
+        });
+        User other = createUser("other-config-user");
+        Context.current().args().put(SIGNEDIN_USER, other);
+        assertThrows(ForbiddenException.class, () -> service.updateStudyConfiguration(id, Json.newObject()));
+    }
+
+    @Test
+    public void fullConfigurationValidatesLocationsAndRollsBackAtomically() {
+        long id = study();
+        var config = Json.parse("{\"connections\":{\"git\":{\"anonymous\":true,\"url\":\"https://example.org/repo.git\",\"ref\":\"main\"}}}");
+        service.updateStudyConfiguration(id, config);
+        for (String invalid : new String[]{
+                "{\"connections\":{\"git\":{\"url\":\"http://example.org/repo.git\"}}}",
+                "{\"connections\":{\"git\":{\"ref\":\"main\"}}}",
+                "{\"connections\":{\"git\":{\"url\":\"https://example.org/repo.git\",\"ref\":\"bad..ref\"}}}",
+                "{\"connections\":{\"localFolder\":{\"path\":\"relative/folder\"}}}"}) {
+            assertThrows(FieldValidationException.class, () -> service.updateStudyConfiguration(id, Json.parse(invalid)));
+        }
+        assertThrows(IllegalStateException.class, () -> jpaApi.withTransaction((jakarta.persistence.EntityManager em) -> {
+            service.updateStudyConfiguration(id, Json.newObject());
+            throw new IllegalStateException("rollback");
+        }));
+        jpaApi.withTransaction(em -> {
+            var stored = em.find(Study.class, id);
+            assertEquals(config, stored.getConfiguration());
+            var imported = new Study();
+            imported.setTitle("Imported");
+            imported.setConfiguration(Json.newObject());
+            application.injector().instanceOf(StudyService.class).updateStudyWithoutDirName(stored, imported);
+            assertEquals(config, stored.getConfiguration());
+        });
+    }
+
+    @Test
+    public void emptyAndOlderArchivesPreserveLocalCredentialsAndAnonymousAccess() {
+        long id = study();
+        service.updateStudyConfiguration(id, Json.parse("{\"connections\":{\"git\":{\"anonymous\":true,\"credentials\":{\"origin\":\"https://example.org\",\"username\":\"git\",\"secret\":\"study-token\"}}}}"));
+        var studyService = application.injector().instanceOf(services.gui.StudyService.class);
+        jpaApi.withTransaction(em -> {
+            Study stored = em.find(Study.class, id);
+            Study imported = new Study();
+            imported.setTitle("Imported configuration");
+            imported.setConfiguration(Json.newObject());
+            studyService.updateStudyWithoutDirName(stored, imported);
+            assertTrue(stored.getConfiguration().path("connections").path("git").path("anonymous").asBoolean());
+            assertTrue(new StudyConnectionsAccessor(stored.getConfiguration()).isAnonymous());
+            var credentials = new StudyConnectionsAccessor(stored.getConfiguration()).getGitCredentials();
+            assertEquals("study-token", crypto.decrypt(credentials.encryptedSecret(), GitCredentialsService.encryptionContext("study:" + id, credentials)));
+            Study older = new Study();
+            older.setTitle("Older archive");
+            studyService.updateStudyWithoutDirName(stored, older);
+            assertTrue(stored.getConfiguration().path("connections").path("git").path("anonymous").asBoolean());
+        });
+    }
 }

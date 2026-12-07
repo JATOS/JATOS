@@ -12,7 +12,6 @@ public class FieldValidationException extends ValidationException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    @SuppressWarnings("serial")
     private final Map<String, List<String>> fieldErrors;
 
     public FieldValidationException(String field, String message) {

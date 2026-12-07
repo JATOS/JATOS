@@ -2,6 +2,7 @@
 @import models.common.workers.WorkerType
 @import general.common._
 @import utils.common._
+@import configuration.common._
 @(study: Option[common.Study], signedinUser: Option[common.User], worker: Option[common.workers.Worker])(implicit request: RequestHeader)
 
 @*
@@ -72,8 +73,8 @@
     window.study.isGroupStudy = @study.get.isGroupStudy;
     window.study.dirName = @StringUtils.javascriptValue(study.get.getDirName);
     window.study.localFolderAllowed = @(!general.common.Common.isServer || !general.common.Common.getStudyConnectionsLocalFolderAllowedRoots.isEmpty);
-    window.study.localFolderPath = @StringUtils.javascriptValue(Option(study.get.getStudyConnections).map(_.getLocalFolderPath).getOrElse(""));
-    window.study.gitUrl = @StringUtils.javascriptValue(Option(study.get.getStudyConnections).map(_.getGitUrl).getOrElse(""));
+    window.study.localFolderPath = @StringUtils.javascriptValue(Option(new StudyConnectionsAccessor(study.get.getConfiguration).getLocalFolderPath).getOrElse(""));
+    window.study.gitUrl = @StringUtils.javascriptValue(Option(new StudyConnectionsAccessor(study.get.getConfiguration).getGitUrl).getOrElse(""));
     }
 
     @if(signedinUser.isDefined) {

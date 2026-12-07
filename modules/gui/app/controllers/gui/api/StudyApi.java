@@ -1,5 +1,6 @@
 package controllers.gui.api;
 
+import exceptions.common.NotFoundException;
 import actions.common.AsyncAction.Async;
 import actions.common.AsyncAction.Executor;
 import actions.common.TransactionalAction.Transactional;
@@ -18,9 +19,8 @@ import json.common.DomainJsonMapper;
 import json.common.StrictJson;
 import models.common.Study;
 import models.common.User;
-import models.gui.StudyProperties;
-import models.gui.StudyConnectionsProperties;
 import models.gui.StudyConnectionsImportExportProperties;
+import models.gui.StudyProperties;
 import org.apache.pekko.stream.javadsl.FileIO;
 import org.apache.pekko.stream.javadsl.Source;
 import org.apache.pekko.util.ByteString;
@@ -28,6 +28,7 @@ import play.core.utils.HttpHeaderParameterEncoding;
 import play.http.HttpEntity;
 import play.libs.Json;
 import play.mvc.*;
+import play.mvc.Http.Request;
 import services.gui.ApiService;
 import services.gui.AuthorizationService;
 import services.gui.StudyService;
@@ -35,12 +36,12 @@ import services.gui.importexport.*;
 import services.gui.importexport.StudyConnectionsImportExport.ImportExportResult;
 import utils.common.IOUtils;
 
-import javax.inject.Inject;
-import javax.inject.Singleton;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.*;
+import javax.inject.Inject;
+import javax.inject.Singleton;
 
 import static auth.gui.AuthAction.AuthMethod.Type.SESSION;
 import static auth.gui.AuthAction.AuthMethod.Type.TOKEN;
@@ -106,7 +107,6 @@ public class StudyApi extends Controller {
         return study != null ? noContent() : notFound();
     }
 
-
     /**
      * Returns all study properties a user can access.
      *
@@ -135,7 +135,7 @@ public class StudyApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result createStudy(play.mvc.Http.Request request) {
+    public Result createStudy(Request request) {
         JsonNode json = apiService.getJsonFromBody(request);
         return createStudyFromJson(json, false);
     }
@@ -150,10 +150,9 @@ public class StudyApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(StudyUploadBodyParser.class)
-    public Result importOrCreateStudy(play.mvc.Http.Request request, boolean keepProperties, boolean keepAssets,
+    public Result importOrCreateStudy(Request request, boolean keepProperties, boolean keepAssets,
                                       boolean keepCurrentAssetsName, boolean renameAssets) {
         String contentType = request.header(CONTENT_TYPE).orElse("");
-
         if (contentType.startsWith("multipart/form-data")
                 || contentType.startsWith("application/zip")
                 || contentType.startsWith("application/jzip")
@@ -161,7 +160,6 @@ public class StudyApi extends Controller {
                 || contentType.isEmpty()) {
             return importStudy(request, keepProperties, keepAssets, keepCurrentAssetsName, renameAssets);
         }
-
         if (contentType.startsWith("application/json")) {
             JsonNode json = request.body().asJson();
             if (json == null) {
@@ -178,36 +176,22 @@ public class StudyApi extends Controller {
                 return createStudyFromJson(json, renameAssets);
             }
         }
-
         throw new HttpException(UNSUPPORTED_MEDIA_TYPE, "Wrong 'Content-Type' " + contentType, WRONG_CONTENT_TYPE);
     }
 
     private Result createStudyFromConnection(JsonNode json) {
         JsonNode connection = json.get("connection");
-        if (!connection.isObject())
-            throw new BadRequestException("'connection' must be a JSON object.", INVALID_REQUEST);
-        StudyConnectionsProperties props = strictJson.updateFromJson(new StudyConnectionsProperties(), connection);
-        if (props.isDisconnect())
-            throw new BadRequestException("Cannot disconnect a connection when creating a study.", INVALID_REQUEST);
-        if (props.isRemoveCredentials())
-            throw new BadRequestException("Cannot remove credentials when creating a study.", INVALID_REQUEST);
-        apiService.validateProps(props);
-        switch (props.getType()) {
-            case GIT -> {
-                if (props.getUsername() != null && !props.getUsername().isEmpty()
-                        && (props.getSecret() == null || props.getSecret().isEmpty()))
-                    throw new FieldValidationException("secret", "Provide a Git password or token with the username.");
-                var result = gitStudyPullPush.createStudyFromGit(props);
-                Context.current().response().putFlash(SUCCESS, result.message());
-                return created(ApiEnvelope.wrap(result.message(), result.study()).asJsonNode());
-            }
-            case LOCAL_FOLDER -> {
-                var result = localFolderStudyImportExport.createStudyFromLocalFolder(props.getLocalFolderPath());
-                Context.current().response().putFlash(SUCCESS, result.message());
-                return created(ApiEnvelope.wrap(result.message(), result.study()).asJsonNode());
-            }
-            default ->
-                    throw new BadRequestException("Unsupported connection type. Use GIT or LOCAL_FOLDER.", INVALID_REQUEST);
+        studyConnectionsService.validateCreation(connection);
+        if (connection.has("git")) {
+            var result = gitStudyPullPush.createStudyFromGit(connection.get("git"));
+            Context.current().response().putFlash(SUCCESS, result.message());
+            return created(ApiEnvelope.wrap(result.message(), result.study()).asJsonNode());
+        } else if (connection.has("localFolder")) {
+            var result = localFolderStudyImportExport.createStudyFromLocalFolder(connection.path("localFolder").path("path").asText());
+            Context.current().response().putFlash(SUCCESS, result.message());
+            return created(ApiEnvelope.wrap(result.message(), result.study()).asJsonNode());
+        } else {
+            throw new BadRequestException("Unsupported connection type. Use git or localFolder.", INVALID_REQUEST);
         }
     }
 
@@ -246,7 +230,7 @@ public class StudyApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(StudyUploadBodyParser.class)
-    public Result importStudy(play.mvc.Http.Request request, boolean keepProperties, boolean keepAssets,
+    public Result importStudy(Request request, boolean keepProperties, boolean keepAssets,
                               boolean keepCurrentAssetsName, boolean renameAssets) {
         List<String> allowedContentTypes = Arrays.asList("application/zip", "application/jzip", "application/octet-stream");
         Path file = apiService.extractFile(request, Study.STUDY, allowedContentTypes);
@@ -310,6 +294,7 @@ public class StudyApi extends Controller {
     @Transactional
     public Result deleteStudy(String id) {
         Study study = studyDao.findAndLock(studyService.getStudyFromIdOrUuid(id));
+        if (study == null) throw new NotFoundException("Study doesn't exist.");
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.checkLockedStudyOwner(study, signedinUser, false);
         authorizationService.checkStudyNotLocked(study);
@@ -338,7 +323,6 @@ public class StudyApi extends Controller {
         return ok(ApiEnvelope.wrap(studiesNode).asJsonNode());
     }
 
-
     /**
      * Updates study properties for members and enabled superusers. Only admins may change activation status; admins
      * without study access may update only that status.
@@ -347,7 +331,7 @@ public class StudyApi extends Controller {
     @Auth(roles = {USER, ADMIN, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
     @Transactional
-    public Result updateStudyProperties(play.mvc.Http.Request request, String id) throws IOException {
+    public Result updateStudyProperties(Request request, String id) throws IOException {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         Study study = studyService.getStudyFromIdOrUuid(id);
         authorizationService.canUserAccessStudy(study, signedinUser, true, true);
@@ -393,7 +377,7 @@ public class StudyApi extends Controller {
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
     @Transactional
-    public Result updateStudyLock(play.mvc.Http.Request request, String id) {
+    public Result updateStudyLock(Request request, String id) {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         Study study = studyService.getStudyFromIdOrUuid(id);
         authorizationService.canUserAccessStudy(study, signedinUser);
@@ -517,26 +501,23 @@ public class StudyApi extends Controller {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.checkStudyOwner(study, user, false);
-        StudyConnectionsProperties props = studyConnectionsService.get(study.getId());
+        ObjectNode props = studyConnectionsService.get(study.getId());
         return ok(ApiEnvelope.wrap(props).asJsonNode());
     }
 
     /**
-     * PUT request to update study connections configuration without synchronizing content.
+     * PATCH request to update study connections configuration without synchronizing content.
      */
     @Async(Executor.IO)
     @Transactional
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result saveStudyConnections(Http.Request request, String id) {
+    public Result saveStudyConnections(Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.checkStudyOwner(study, user, false);
         JsonNode json = apiService.getJsonFromBody(request);
-        if (!json.isObject()) throw new BadRequestException("Request body is not a JSON object", INVALID_JSON);
-        StudyConnectionsProperties props = strictJson.updateFromJson(new StudyConnectionsProperties(), json);
-        apiService.validateProps(props);
-        StudyConnectionsProperties settings = studyConnectionsService.save(study.getId(), props);
+        ObjectNode settings = studyConnectionsService.patch(study.getId(), json);
         return ok(ApiEnvelope.wrap(settings).asJsonNode());
     }
 
@@ -571,7 +552,7 @@ public class StudyApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result importStudyFromFolder(Http.Request request, String id) {
+    public Result importStudyFromFolder(Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
         StudyConnectionsImportExportProperties props = readStudyConnectionsImportExportProperties(request);
@@ -583,7 +564,7 @@ public class StudyApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result exportStudyToFolder(Http.Request request, String id) {
+    public Result exportStudyToFolder(Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
         StudyConnectionsImportExportProperties props = readStudyConnectionsImportExportProperties(request);
@@ -608,7 +589,7 @@ public class StudyApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result pullStudyFromGit(Http.Request request, String id) {
+    public Result pullStudyFromGit(Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
         StudyConnectionsImportExportProperties props = readStudyConnectionsImportExportProperties(request);
@@ -634,14 +615,14 @@ public class StudyApi extends Controller {
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result pushStudyToGit(Http.Request request, String id) {
+    public Result pushStudyToGit(Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         if (study == null) throw new NotFoundException("Study doesn't exist.");
         var result = studyConnectionsImportExport.pushToGit(study.getId(), readStudyConnectionsImportExportProperties(request));
         return ok(ApiEnvelope.wrap(result.message(), Json.toJson(result)).asJsonNode());
     }
 
-    private StudyConnectionsImportExportProperties readStudyConnectionsImportExportProperties(Http.Request request) {
+    private StudyConnectionsImportExportProperties readStudyConnectionsImportExportProperties(Request request) {
         JsonNode json = apiService.getJsonFromBody(request);
         if (!json.isObject()) throw new BadRequestException("Request body is not a JSON object", INVALID_JSON);
         StudyConnectionsImportExportProperties props = strictJson.updateFromJson(new StudyConnectionsImportExportProperties(), json);

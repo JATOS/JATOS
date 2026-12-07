@@ -6,7 +6,6 @@ import exceptions.common.BadRequestException;
 import general.common.Common;
 import http.common.HttpUtils;
 import models.common.User;
-import models.gui.StudyConnectionsProperties;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.Transport;
@@ -129,10 +128,8 @@ public class GitHttpsAccessTest {
     }
 
     private GitCredentialsResolver.ResolvedCredentials credentials(String secret) {
-        var props = new StudyConnectionsProperties();
-        props.setGitUrl(url);
-        props.setUsername("user");
-        props.setSecret(secret);
+        var props = play.libs.Json.newObject().put("url", url);
+        props.putObject("credentials").put("username", "user").put("secret", secret);
         return new GitCredentialsResolver(mock(GitCredentialsEncryption.class)).forStudyCreation(props, new User("user", "User", "u@example.org"));
     }
 

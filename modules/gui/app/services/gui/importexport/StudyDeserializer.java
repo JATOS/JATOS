@@ -38,13 +38,9 @@ public class StudyDeserializer {
         int version = node.path("version").asInt();
         Study study = switch (version) {
             case 0, 1, 2 ->
-                    // Version 2
                     throw new ImportExportException("Support for this version of the study model has been removed.");
-            case 3 ->
-                    // Current version
-                    mapper.jsonNodeAsObj(node.findValue("data"), Study.class);
-            default ->
-                    throw new ImportExportException("This study is from an unsupported version of JATOS.");
+            case 3 -> mapper.jsonNodeAsObj(node.path("data"), Study.class);
+            default -> throw new ImportExportException("This study is from an unsupported version of JATOS.");
         };
         return study;
     }

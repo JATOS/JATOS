@@ -13,29 +13,29 @@
                 <div class="modal-body">
                     <div class="row mb-3">
                         <label for="gitStudyUrl" class="col-sm-3 col-form-label" data-bs-tooltip="HTTPS URL of the repository containing a .jas file and/or assets/ directory at its root. A study with an existing UUID cannot be cloned again.">Repository URL<span class="input-required" data-bs-tooltip="required"></span></label>
-                        <div class="col-sm-9"><input id="gitStudyUrl" name="gitUrl" class="form-control" maxlength="2048" placeholder="https://github.com/owner/repository.git" required></div>
+                        <div class="col-sm-9"><input id="gitStudyUrl" name="git.url" class="form-control" maxlength="2048" placeholder="https://github.com/owner/repository.git" required></div>
                     </div>
                     <div class="row mb-3">
                         <label for="gitStudyRef" class="col-sm-3 col-form-label" data-bs-tooltip="A branch or tag name. Leave empty for the repository's default branch. Commit IDs are not supported.">Branch or tag</label>
-                        <div class="col-sm-9"><input id="gitStudyRef" name="gitRef" class="form-control" maxlength="255" placeholder="Default branch"></div>
+                        <div class="col-sm-9"><input id="gitStudyRef" name="git.ref" class="form-control" maxlength="255" placeholder="Default branch"></div>
                     </div>
                     <div class="row mb-3">
                         <label for="gitStudyAnonymous" class="col-sm-3 col-form-label" data-bs-tooltip="Use no credentials, even when your account or the server has matching Git credentials configured.">Anonymous</label>
                         <div class="col-sm-9 pt-2"><label class="switch no-info-icon">
-                            <input id="gitStudyAnonymous" name="anonymous" type="checkbox" class="form-check-input checkbox-study">
+                            <input id="gitStudyAnonymous" name="git.anonymous" type="checkbox" class="form-check-input checkbox-study">
                             <span class="slider slider-study round"></span>
                         </label></div>
                     </div>
                     <div id="gitStudyCredentials">
                         <div class="row mb-3">
                             <label for="gitStudyUsername" class="col-sm-3 col-form-label" data-bs-tooltip="If this repository requires a login, you can enter a Git username and password/token here. They will be saved for this study. If you leave both fields empty, JATOS first looks for login details for this Git server in your 'My settings', then in the JATOS administrator’s configuration. If none are configured for this Git server, JATOS tries without a login (for public repositories). If the selected login details fail, JATOS shows an error.">Git username</label>
-                            <div class="col-sm-9"><input id="gitStudyUsername" name="username" class="form-control" maxlength="255" autocomplete="off"></div>
+                            <div class="col-sm-9"><input id="gitStudyUsername" name="git.credentials.username" class="form-control" maxlength="255" autocomplete="off"></div>
                         </div>
                         <div class="row mb-3">
                             <label for="gitStudySecret" class="col-sm-3 col-form-label" data-bs-tooltip="A password or access token accepted by your Git provider. GitHub requires a token for HTTPS Git authentication.">Password / token</label>
                             <div class="col-sm-9">
                                 <div class="input-group">
-                                    <input id="gitStudySecret" name="secret" type="password" class="form-control" maxlength="16384" autocomplete="new-password">
+                                    <input id="gitStudySecret" name="git.credentials.secret" type="password" class="form-control" maxlength="16384" autocomplete="new-password">
                                     <button id="gitStudySecretVisibility" class="btn btn-nav" type="button" aria-label="Show password or access token" aria-pressed="false" aria-controls="gitStudySecret"><i class="bi-eye-slash-fill" aria-hidden="true"></i></button>
                                 </div>
                             </div>
@@ -97,18 +97,9 @@
         if (button.prop("disabled")) return;
         FormValidation.clear("#gitStudyForm");
         alerts.hideAll();
-
-        const anonymous = $("#gitStudyAnonymous").is(":checked");
-        const connection = {
-            type: "GIT",
-            gitUrl: $("#gitStudyUrl").val(),
-            gitRef: $("#gitStudyRef").val(),
-            anonymous};
-        if (!anonymous) {
-            connection.username = $("#gitStudyUsername").val();
-            connection.secret = $("#gitStudySecret").val();
-        }
         modal.find("input, button").prop("disabled", true);
+
+        const connection = getGitStudyFormData();
         $.ajax({
             beforeSend: WaitingModal.show,
             url: window.routes.Api.importOrCreateStudy,
@@ -127,4 +118,20 @@
             complete: WaitingModal.hide
         });
     });
+
+    function getGitStudyFormData() {
+        const anonymous = $("#gitStudyAnonymous").is(":checked");
+        const git = {
+            url: $("#gitStudyUrl").val(),
+            ref: $("#gitStudyRef").val() || null,
+            anonymous
+        };
+        if (!anonymous && ($("#gitStudyUsername").val() || $("#gitStudySecret").val())) {
+            git.credentials = {
+                username: $("#gitStudyUsername").val(),
+                secret: $("#gitStudySecret").val()
+            };
+        }
+        return {git};
+    }
 </script>

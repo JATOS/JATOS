@@ -271,7 +271,7 @@ public class AuthorizationService {
                 || !Objects.equals(props.getEmail(), user.getEmail()))) {
             throw new ForbiddenException("Name and email are managed by the external sign-in provider.");
         }
-        if (props.getGitCredentials() != null && !user.equals(signedinUser)) {
+        if (props.getGit() != null && !user.equals(signedinUser)) {
             throw new ForbiddenException("You can only change your own Git credentials.");
         }
 

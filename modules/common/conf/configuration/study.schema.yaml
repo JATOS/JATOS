@@ -1,0 +1,22 @@
+type: object
+additionalProperties: false
+properties:
+  connections:
+    type: object
+    additionalProperties: false
+    properties:
+      git:
+        type: object
+        additionalProperties: false
+        properties:
+          url: {type: string, minLength: 1, maxLength: 2048}
+          ref: {type: string, minLength: 1, maxLength: 255}
+          anonymous: {type: boolean}
+          credentials: {$ref: git-credentials.schema.yaml}
+      localFolder:
+        type: object
+        additionalProperties: false
+        properties:
+          path: {type: string, minLength: 1, maxLength: 4096}
+$schema: https://json-schema.org/draft/2020-12/schema
+title: JATOS study configuration

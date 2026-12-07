@@ -1,14 +1,16 @@
 package models.gui;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.annotation.JsonDeserialize;
+import com.fasterxml.jackson.databind.node.NullNode;
 import general.common.Common;
 import json.common.StrictStringDeserializer;
 import org.apache.commons.lang3.tuple.Pair;
 import org.jsoup.Jsoup;
 import org.jsoup.safety.Safelist;
-import play.data.validation.Constraints;
 import play.data.validation.Constraints.Validatable;
+import play.data.validation.Constraints;
 import play.data.validation.ValidationError;
 
 import java.util.ArrayList;
@@ -48,10 +50,8 @@ public class UserProperties implements Validatable<List<ValidationError>> {
 
     private boolean active = true;
 
-    /**
-     * Optional credentials update; omission leaves the user's credentials unchanged.
-     */
-    private GitCredentialsProperties gitCredentials;
+    @JsonProperty(access = WRITE_ONLY)
+    private JsonNode git;
 
     public void setId(Long id) {
         this.id = id;
@@ -85,15 +85,6 @@ public class UserProperties implements Validatable<List<ValidationError>> {
         return active;
     }
 
-    public GitCredentialsProperties getGitCredentials() {
-        return gitCredentials;
-    }
-
-    @SuppressWarnings("unused")
-    public void setGitCredentials(GitCredentialsProperties gitCredentials) {
-        this.gitCredentials = gitCredentials;
-    }
-
     public String getName() {
         return name;
     }
@@ -108,6 +99,15 @@ public class UserProperties implements Validatable<List<ValidationError>> {
 
     public void setEmail(String email) {
         this.email = email;
+    }
+
+    public JsonNode getGit() {
+        return git;
+    }
+
+    public void setGit(JsonNode value) {
+        // Preserve the distinction between omission and an explicit null; the service validates the document.
+        git = value == null ? NullNode.instance : value;
     }
 
     @Override

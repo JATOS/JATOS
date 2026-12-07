@@ -1,7 +1,16 @@
 openapi: 3.0.3
 info:
   title: JATOS API
-  description: This is the JATOS API specification using OpenAPI.
+  description: |
+    This is the JATOS API specification using OpenAPI.
+
+    Each operation states its authorization requirements. Roles are additive:
+    ADMIN does not automatically grant USER or SUPERUSER permissions.
+    Study owners are also study members. For components, batches, groups, study codes,
+    and results, membership refers to their containing study. A caller must satisfy
+    both the listed role requirements and any membership or ownership requirement.
+    Except for the public participant proxy, API calls require an active authenticated
+    account. The bearer token security scheme documents authentication for API clients.
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -24,7 +33,9 @@ tags:
 paths:
   /jatos/api/v1/admin/status:
     get:
-      summary: Get the status of your JATOS (for admin tokens only)
+      summary: Get the status of your JATOS
+      description: >-
+        Authorization: Administrators (ADMIN role) only.
       tags: [ admin ]
       responses:
         '200':
@@ -41,6 +52,9 @@ paths:
   /jatos/api/v1/admin/token:
     get:
       summary: Get details of the token used in this request
+      description: >-
+        Authorization: Any authenticated VIEWER, USER, ADMIN, or SUPERUSER using an API token. Returns only
+        the token used for this request
       tags: [ admin ]
       responses:
         '200':
@@ -56,7 +70,9 @@ paths:
 
   /jatos/api/v1/admin/logs/list:
     get:
-      summary: List all log files (application logs - not study logs; admin tokens only)
+      summary: List all log files (application logs - not study logs)
+      description: >-
+        Authorization: Administrators (ADMIN role) only.
       tags: [ admin ]
       responses:
         '200':
@@ -75,7 +91,9 @@ paths:
 
   /jatos/api/v1/admin/logs/{filename}:
     get:
-      summary: Get a log file (application logs - not study logs; admin tokens only)
+      summary: Get a log file (application logs - not study logs)
+      description: >-
+        Authorization: Administrators (ADMIN role) only.
       tags: [ admin ]
       parameters:
         - in: path
@@ -105,7 +123,9 @@ paths:
 
   /jatos/api/v1/users:
     get:
-      summary: Get all users (admin tokens only)
+      summary: Get all users
+      description: >-
+        Authorization: Administrators (ADMIN role) only.
       tags: [ admin ]
       responses:
         '200':
@@ -119,7 +139,9 @@ paths:
         '403':
           $ref: "#/components/responses/ForbiddenError"
     post:
-      summary: Create a new user (admin tokens only)
+      summary: Create a new user
+      description: >-
+        Authorization: Administrators (ADMIN role) only.
       tags: [ admin ]
       requestBody:
         description: A JSON object containing the new user's properties
@@ -144,7 +166,9 @@ paths:
 
   /jatos/api/v1/users/{id}:
     head:
-      summary: Check whether a user exists (admin tokens only)
+      summary: Check whether a user exists
+      description: >-
+        Authorization: Administrators (ADMIN role) only.
       tags: [ admin ]
       parameters:
         - in: path
@@ -162,8 +186,10 @@ paths:
         '404':
           description: User not found
     get:
-      summary: Get a user (admin or self)
+      summary: Get a user
       description: >-
+        Authorization: The account holder (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator.
+
         Credential metadata is included only for the authenticated user's own account.
         Stored secrets are never returned.
       security:
@@ -191,8 +217,10 @@ paths:
         '404':
           description: User not found
     patch:
-      summary: Update a user (admin or self)
+      summary: Update a user
       description: >-
+        Authorization: The account holder (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator.
+
         Profile and Git credentials changes are applied in one transaction. Only the
         authenticated user may change their own Git credentials; admin access to
         another user does not grant credential access. Name and email are read-only
@@ -228,7 +256,10 @@ paths:
         '404':
           description: User not found
     delete:
-      summary: Delete a user (admin or self; cannot delete admins)
+      summary: Delete a user
+      description: >-
+        Authorization: The account holder (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator. The
+        built-in admin account cannot be deleted.
       tags: [ admin ]
       parameters:
         - in: path
@@ -252,8 +283,10 @@ paths:
 
   /jatos/api/v1/users/{id}/roles:
     patch:
-      summary: Change a user's role (admin only)
+      summary: Change a user's role
       description: >-
+        Authorization: Administrators (ADMIN role) only.
+
         Changes the role of a user. A user cannot change their
         own role. Allowed roles are `VIEWER` and `USER`.
         `VIEWER`: Can only view studies and their results.
@@ -292,7 +325,10 @@ paths:
 
   /jatos/api/v1/users/{id}/tokens:
     post:
-      summary: Generate an API token for a user (admin or self). Tokens generated via the API are by default valid for 1h.
+      summary: Generate an API token for a user. Tokens generated via the API are by default valid for 1h.
+      description: >-
+        Authorization: The account holder (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator generating
+        a token for a non-admin account. Administrators cannot generate tokens for other administrators.
       tags: [ admin ]
       parameters:
         - in: path
@@ -323,7 +359,9 @@ paths:
         '403':
           $ref: "#/components/responses/ForbiddenError"
     get:
-      summary: List API token metadata for a user (admin or self)
+      summary: List API token metadata for a user
+      description: >-
+        Authorization: The account holder (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator.
       tags: [ admin ]
       parameters:
         - in: path
@@ -347,7 +385,9 @@ paths:
 
   /jatos/api/v1/tokens/{id}:
     get:
-      summary: Get API token metadata by token id (admin or self)
+      summary: Get API token metadata by token id
+      description: >-
+        Authorization: The token owner (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator.
       tags: [ admin ]
       parameters:
         - in: path
@@ -371,7 +411,10 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundError"
     patch:
-      summary: Activate/deactivate an API token (admin or self)
+      summary: Activate/deactivate an API token
+      description: >-
+        Authorization: The token owner (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator managing a
+        non-admin account. Administrators cannot manage another administrator's token.
       tags: [ admin ]
       parameters:
         - in: path
@@ -404,7 +447,10 @@ paths:
         "404":
           $ref: "#/components/responses/NotFoundError"
     delete:
-      summary: Delete an API token (admin or self)
+      summary: Delete an API token
+      description: >-
+        Authorization: The token owner (VIEWER, USER, ADMIN, or SUPERUSER), or an administrator managing a
+        non-admin account. Administrators cannot manage another administrator's token.
       tags: [ admin ]
       parameters:
         - in: path
@@ -432,6 +478,9 @@ paths:
     post:
       deprecated: true
       summary: Deprecated - use "POST /jatos/api/v1/studies" instead
+      description: >-
+        Authorization: Authenticated users with the USER or SUPERUSER role. Replacing an existing study also
+        requires study membership or enabled superuser privileges, and an unlocked study.
       tags: [ study ]
       responses:
         '201':
@@ -445,6 +494,8 @@ paths:
     post:
       deprecated: true
       summary: Deprecated - use "POST /jatos/api/v1/studies" instead
+      description: >-
+        Authorization: Authenticated users with the USER or SUPERUSER role. The VIEWER role alone does not grant access.
       tags: [ study ]
       responses:
         '201':
@@ -458,6 +509,9 @@ paths:
     post:
       summary: Import or create a study
       description: |
+        Authorization: Authenticated users with the USER or SUPERUSER role. Replacing an existing study also
+        requires study membership or enabled superuser privileges, and an unlocked study.
+
         Imports a JATOS study archive or creates a study from properties or a local-folder source.
         The endpoint's behavior is determined by the **Content-Type** header.
         ---
@@ -473,12 +527,11 @@ paths:
         * **UUID Conflicts:** If a study with the same UUID already exists,
         behavior is controlled by query parameters (e.g., whether to overwrite
         or keep existing properties and assets).
-        
+
         ### 3. Create From a Local Folder
         Creates a new JATOS study by importing study properties and assets from a folder on the computer running JATOS.
-        Use `application/json` with a `connection` object containing `type: LOCAL_FOLDER`
-        and `localFolderPath`, an absolute path on the computer running JATOS.
-        Copies one root `.jas` file and `assets/` without modifying the source.
+        Use `application/json` with a `connection.localFolder` object containing `path`, an absolute path
+        on the computer running JATOS. Copies one root `.jas` file and `assets/` without modifying the source.
         The folder must contain a root `.jas` file or an `assets/` directory, or both.
         Missing properties use new-study defaults; missing assets produce an empty directory.
         An existing UUID is rejected, without overwriting the study.
@@ -488,8 +541,8 @@ paths:
 
         ### 4. Create From Git
         Creates a new JATOS study by downloading study properties and assets from a Git repository.
-        Use `application/json` with a `connection` object containing `type: GIT`, `gitUrl`, and
-        optionally `gitRef`, `anonymous`, `username`, and `secret`. Only HTTPS is supported.
+        Use `application/json` with a `connection.git` object containing `url`, and
+        optionally `ref`, `anonymous`, and `credentials` (username and secret). Only HTTPS is supported.
         An empty ref selects the default branch; named branches and tags are supported.
         Credentials are selected once: explicit anonymous access, supplied study credentials,
         matching owner credentials, matching server credentials, then anonymous access.
@@ -605,7 +658,9 @@ paths:
 
   /jatos/api/v1/studies/{id}:
     head:
-      summary: Check whether a study exists (admin tokens only)
+      summary: Check whether a study exists
+      description: >-
+        Authorization: Administrators (ADMIN role) only.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -621,6 +676,9 @@ paths:
     get:
       summary: Export a study
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
+
         Export a study by specifying its ID or UUID. The exported study will be in the
         JATOS study archive file format, packed as ZIP.
       tags: [ study ]
@@ -645,6 +703,9 @@ paths:
     delete:
       summary: Delete a study
       description: >-
+        Authorization: The study owner with the USER, ADMIN, or SUPERUSER role, or an enabled superuser. ADMIN
+        alone does not grant access. The study must be unlocked.
+
         Delete a study (including its components, batches, study links,
         study assets and all result data and files).
       tags: [ study ]
@@ -672,9 +733,12 @@ paths:
     get:
       summary: Preview pull from the configured Git repository
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Fetches the configured branch or tag and returns available content, resolved commit, and credential source.
         A .jas UUID differing from the target study is rejected, even for assets-only imports.
-        Requires study membership. Rejects studies without a configured GIT connection.
+        Rejects studies without a configured GIT connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -696,6 +760,9 @@ paths:
     post:
       summary: Pull selected study content from the configured Git repository
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Select properties, assets, or both. Selected assets replace the entire directory,
         never merge; an empty assets directory clears existing assets. Missing content
         cannot be selected. The .jas UUID must match. Existing ownership, membership,
@@ -703,7 +770,7 @@ paths:
         A preview is optional. Each pull fetches the ref again, so it may apply a newer commit than the preview.
         Uses study credentials, matching owner credentials, matching global credentials, or anonymous access;
         explicit anonymous access overrides credentials. Authentication failures do not trigger fallback.
-        No commits, merges, or pushes are made. Requires study membership. Rejects studies without a
+        No commits, merges, or pushes are made. Rejects studies without a
         configured GIT connection.
       tags: [ study ]
       security:
@@ -738,8 +805,11 @@ paths:
     get:
       summary: Preview push to the configured Git branch
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Fetches the destination branch and checks its study identity. Returns the resolved branch, commitId,
-        credential source, and content available in JATOS. Requires study membership and a configured GIT connection.
+        credential source, and content available in JATOS. Requires a configured GIT connection.
         Tags cannot be pushed to. This preview checks read access; write access and branch protection are checked
         during the push. Empty repositories return a null commitId and the initial branch name.
         Configure a branch name if the server does not advertise its default branch.
@@ -764,10 +834,13 @@ paths:
     post:
       summary: Push selected study content to the configured Git branch
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Exports selected properties and/or assets to the configured default or named branch. A preview is optional.
         Replaces selected content completely, preserving unrelated repository files.
-        Source settings, credentials, and import/export history are excluded. Requires study membership;
-        the selected credentials must have write access. Credential selection is the same as for pulling.
+        Source settings, credentials, and import/export history are excluded.
+        The selected credentials must have write access. Credential selection is the same as for pulling.
         Exported study properties retain their normal content. No force push or automatic merge is performed.
         Returns the resulting commit and changed=false if no new commit was needed. Existing empty repositories
         support an initial commit; configure a branch name if no default is advertised by the server.
@@ -805,9 +878,12 @@ paths:
     get:
       summary: Preview import from the configured local folder
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Stages the configured local folder and returns available content for confirmation.
         A .jas UUID differing from the target study is rejected, even for assets-only imports.
-        Requires study membership. Rejects studies without a configured LOCAL_FOLDER connection.
+        Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -829,11 +905,14 @@ paths:
     post:
       summary: Import selected study content from the configured local folder
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Select properties, assets, or both. Selected assets replace the entire directory,
         never merge; an empty assets directory clears existing assets. Missing content
         cannot be selected. The .jas UUID must match. Existing ownership, membership,
         connection settings, batches and the internal assets directory name are preserved.
-        Requires study membership. Rejects studies without a configured LOCAL_FOLDER connection.
+        Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -867,9 +946,12 @@ paths:
     get:
       summary: Preview export to the configured local folder
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Returns available study content. Invalid destinations return an error, including a different
         .jas UUID, an invalid .jas, or multiple .jas files. No content is changed.
-        Requires study membership. Rejects studies without a configured LOCAL_FOLDER connection.
+        Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -891,14 +973,16 @@ paths:
     post:
       summary: Export selected study content to the configured local folder
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         Select properties, assets, or both.
         Export reuses the single existing .jas filename or creates study.jas. A different UUID,
         invalid .jas, or multiple .jas files block export, including assets-only export.
         Selected assets replace the entire destination assets directory without merging.
         Empty study assets clear destination assets; missing study assets cannot be exported.
         Unrelated root files like .git are preserved. Source settings, credentials, and import/export
-        history are excluded from the exported .jas. Requires study membership.
-        Rejects studies without a configured LOCAL_FOLDER connection.
+        history are excluded from the exported .jas. Rejects studies without a configured LOCAL_FOLDER connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -932,9 +1016,12 @@ paths:
     get:
       summary: Get study connections
       description: >-
-        Requires the study owner or an enabled superuser. Returns connection settings
+        Authorization: The study owner with the USER or SUPERUSER role, or an enabled superuser. Membership or
+        ADMIN alone does not grant access.
+
+        Returns connection settings
         and credential metadata. An unconfigured study returns
-        null for Git URL and local-folder path. Connection settings are excluded from study exports.
+        null for disconnected git and localFolder groups. Connection settings are excluded from study exports.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -951,13 +1038,17 @@ paths:
           $ref: '#/components/responses/ForbiddenError'
         '404':
           $ref: '#/components/responses/NotFoundError'
-    put:
+    patch:
       summary: Update a study connection
       description: >-
-        Requires the study owner or an enabled superuser. Saving connection settings
-        does not fetch or import or export study content.
-        Git and local-folder connections coexist. Type GIT or LOCAL_FOLDER updates only
-        that connection. Set disconnect to true to remove only the selected connection.
+        Authorization: The study owner with the USER or SUPERUSER role, or an enabled superuser. Membership or
+        ADMIN alone does not grant access.
+
+        Saving connection settings does not fetch or import or export study content.
+        Git and local-folder connections coexist. Omitted fields remain unchanged, including
+        fields inside objects. A null git or localFolder disconnects that connection.
+        Null git.credentials removes study credentials; null git.ref selects the default branch.
+        Credential origins are derived from the repository URL.
         Changing the repository origin requires removing or replacing saved study credentials.
       tags: [ study ]
       security:
@@ -971,17 +1062,13 @@ paths:
             examples:
               git:
                 value:
-                  type: GIT
-                  gitUrl: https://github.com/example/study.git
-                  gitRef: main
+                  git: {url: https://github.com/example/study.git, ref: main}
               folder:
                 value:
-                  type: LOCAL_FOLDER
-                  localFolderPath: /srv/studies/example
+                  localFolder: {path: /srv/studies/example}
               remove:
                 value:
-                  type: GIT
-                  disconnect: true
+                  git: null
       responses:
         '200':
           description: Saved connection configuration
@@ -1001,6 +1088,9 @@ paths:
   /jatos/api/v1/studies/{id}/lock:
     patch:
       summary: Lock or unlock a study
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1034,10 +1124,13 @@ paths:
     get:
       summary: Get study properties
       description: |
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
+
         Returns the properties of a study identified by its ID or UUID.
-        
+
         Set `withComponentProperties=true` to include component properties. Otherwise, only the ID and UUID of each component are returned.
-        
+
         Set `withBatchProperties=true` to include batch properties. Otherwise, only the ID and UUID of each batch are returned.
       tags: [ study ]
       parameters:
@@ -1076,8 +1169,11 @@ paths:
     patch:
       summary: Update study properties
       description: >-
-        Regular users may update only studies they are a member of.
-        Admins may update only the `active` flag of any study.
+        Authorization: Study members with the USER, ADMIN, or SUPERUSER role, or enabled superusers.
+        Administrators without study access may change only the active flag; only administrators may change
+        that flag. The study must be unlocked.
+
+        Updates the study properties.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1111,6 +1207,9 @@ paths:
     get:
       summary: Get all study properties that are accessible to the user
       description: >-
+        Authorization: Authenticated VIEWER, USER, or SUPERUSER accounts. Returns only studies of which the
+        caller is a member; enabled superusers can see all studies.
+
         The properties of the study's components can be included by setting the
         flag `withComponentProperties`. The batch properties can be included by
         setting the flag `withBatchProperties`.
@@ -1148,6 +1247,9 @@ paths:
     get:
       summary: Returns the directory structure of a study assets directory in JSON.
       description: |
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
+
         Each entry represents a file or directory with the following fields:
         * `name` - name of the file or directory
         * `path` - path relative to the study assets directory
@@ -1188,6 +1290,9 @@ paths:
   /jatos/api/v1/studies/{id}/assets/{filepath}:
     get:
       summary: Download a file from the study assets
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1233,6 +1338,9 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     post:
       summary: Upload a file to the study assets
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1293,6 +1401,9 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     delete:
       summary: Delete a file from the study assets
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1337,6 +1448,9 @@ paths:
     post:
       summary: Upload a file to the study assets
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
         The file will be saved at the top-level of the study assets directory.
         Existing files will be overwritten. Use `POST /jatos/api/v1/studies/{id}/assets/{filepath}`
         to upload a file to a subdirectory or save it under a different filename.
@@ -1379,7 +1493,11 @@ paths:
   /jatos/api/v1/studies/{id}/assets/size:
     get:
       summary: Get the size of study assets for a study
-      description: Returns sizes in bytes. Accessible to study members, administrators and superusers.
+      description: >-
+        Authorization: Study members with the VIEWER, USER, ADMIN, or SUPERUSER role, enabled superusers, or
+        administrators without membership.
+
+        Returns sizes in bytes.
       tags: [ studies ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1402,6 +1520,9 @@ paths:
   /jatos/api/v1/studies/{id}/members:
     get:
       summary: Get members of a study
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1424,6 +1545,9 @@ paths:
   /jatos/api/v1/studies/{id}/members/{userId}:
     put:
       summary: Add a member to a study. If the user is already a member do nothing.
+      description: >-
+        Authorization: The study owner with the USER or SUPERUSER role, or an enabled superuser. Membership or
+        ADMIN alone does not grant access.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1449,6 +1573,10 @@ paths:
           description: Study or user not found
     delete:
       summary: Remove a member from a study. If the user isn't a member do nothing.
+      description: >-
+        Authorization: The study owner or an enabled superuser may remove other members. Members (including
+        viewers) may remove themselves. Requires VIEWER, USER, or SUPERUSER. The study owner must transfer
+        ownership before being removed.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1477,6 +1605,9 @@ paths:
     get:
       summary: Get the study log of a study
       description: |
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
+
         If `download=true` (default), returns the complete log file in its stored order
         as a downloadable `application/octet-stream` response. `entryLimit` is ignored.
 
@@ -1534,6 +1665,9 @@ paths:
   /jatos/api/v1/studies/{id}/components:
     post:
       summary: Create a component within a study
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1561,6 +1695,9 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     get:
       summary: List components of a study
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1583,6 +1720,9 @@ paths:
   /jatos/api/v1/components/{id}:
     get:
       summary: Get a component
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/ComponentIdOrUuidParameter'
@@ -1603,6 +1743,9 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     patch:
       summary: Update a component
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/ComponentIdOrUuidParameter'
@@ -1629,6 +1772,9 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     delete:
       summary: Delete a component
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
       tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/ComponentIdOrUuidParameter'
@@ -1651,6 +1797,9 @@ paths:
   /jatos/api/v1/studies/{id}/batches:
     post:
       summary: Create a batch within a study
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1677,6 +1826,9 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     get:
       summary: List batches of a study
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1699,6 +1851,9 @@ paths:
   /jatos/api/v1/batches/{id}:
     get:
       summary: Get batch properties
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
@@ -1719,6 +1874,9 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     patch:
       summary: Update batch properties
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
@@ -1745,7 +1903,11 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     delete:
       summary: Delete a batch
-      description: Deletes a non-default batch and its results. The study's default batch cannot be deleted.
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. The study must be unlocked.
+
+        Deletes a non-default batch and its results. The study's default batch cannot be deleted.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
@@ -1768,6 +1930,9 @@ paths:
   /jatos/api/v1/batches/{id}/session:
     get:
       summary: Get the batch session data
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership. The study must be unlocked.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
@@ -1799,6 +1964,9 @@ paths:
     patch:
       summary: Update the batch session data
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
+
         Updates the batch session data with optimistic concurrency control via `version`.
         If the provided `version` is not the latest one, the request is rejected.
       tags: [ study-runs ]
@@ -1839,6 +2007,9 @@ paths:
   /jatos/api/v1/batches/{id}/groups:
     get:
       summary: List the groups that belong to a batch
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
@@ -1861,6 +2032,9 @@ paths:
   /jatos/api/v1/groups/{id}/session:
     get:
       summary: Get the group session data
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study-runs ]
       parameters:
         - in: path
@@ -1896,6 +2070,9 @@ paths:
     patch:
       summary: Update the group session data
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
+
         Updates the group session data with optimistic concurrency control via `version`.
         If the provided `version` is not the latest one, the request is rejected.
       tags: [ study-runs ]
@@ -1941,6 +2118,9 @@ paths:
     get:
       deprecated: true
       summary: Deprecated - use "POST /jatos/api/v1/studies/{id}/studyCodes" instead
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
       tags: [ study-runs ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -1950,6 +2130,9 @@ paths:
     post:
       summary: Get one or multiple study codes
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
+
         Parameters can be provided either via query parameters
         or via a JSON request body. At least `type` must be provided (in query or body).
       tags: [ study-runs ]
@@ -2013,6 +2196,9 @@ paths:
   /jatos/api/v1/studyCodes/{code}:
     get:
       summary: Get study code data by code
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ study-runs ]
       parameters:
         - in: path
@@ -2038,7 +2224,11 @@ paths:
           $ref: "#/components/responses/NotFoundError"
     patch:
       summary: Update a study code
-      description: Update activation and/or a comment. Omitted fields are unchanged; an empty comment clears it.
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
+
+        Update activation and/or a comment. Omitted fields are unchanged; an empty comment clears it.
       tags: [ study-runs ]
       parameters:
         - in: path
@@ -2072,7 +2262,11 @@ paths:
   /jatos/api/v1/groups/{id}/fixed:
     patch:
       summary: Set group fixed state
-      description: Set a group fixed or open. Only STARTED and FIXED states change; FINISHED groups remain unchanged.
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access.
+
+        Set a group fixed or open. Only STARTED and FIXED states change; FINISHED groups remain unchanged.
       tags: [ study-runs ]
       parameters:
         - name: id
@@ -2109,6 +2303,9 @@ paths:
     post:
       summary: Get results (combined with metadata, data, and files)
       description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership. Results outside the caller's accessible studies are omitted.
+
         Select results by specifying one or multiple of: study IDs/UUIDs,
         component IDs/UUIDs, batch IDs, group IDs, study result IDs, and
         component result IDs. You can use either **query parameters** or **JSON
@@ -2149,6 +2346,9 @@ paths:
     post:
       summary: Get result metadata as JSON
       description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership. Results outside the caller's accessible studies are omitted.
+
         Select results by specifying one or multiple of: study IDs/UUIDs,
         component IDs/UUIDs, batch IDs, group IDs, study result IDs, and
         component result IDs. You can use either **query parameters** or **JSON
@@ -2204,6 +2404,9 @@ paths:
     post:
       summary: Get only the data of results
       description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership. Results outside the caller's accessible studies are omitted.
+
         Select results by specifying one or multiple of: study IDs/UUIDs,
         component IDs/UUIDs, batch IDs, group IDs, study result IDs, and
         component result IDs. You can use either **query parameters** or **JSON
@@ -2277,7 +2480,11 @@ paths:
   /jatos/api/v1/results/data/{componentResultId}:
     get:
       summary: Get the exact data of one component result
-      description: Returns the stored text without adding separators or a trailing newline.
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
+
+        Returns the stored text without adding separators or a trailing newline.
       tags: [ results ]
       parameters:
         - in: path
@@ -2300,7 +2507,11 @@ paths:
   /jatos/api/v1/studies/{id}/results/data/size:
     get:
       summary: Get the size of result data for a study
-      description: Returns sizes in bytes. Accessible to study members, administrators and superusers.
+      description: >-
+        Authorization: Study members with the VIEWER, USER, ADMIN, or SUPERUSER role, enabled superusers, or
+        administrators without membership.
+
+        Returns sizes in bytes.
       tags: [ studies ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -2325,6 +2536,9 @@ paths:
     post:
       summary: Get only the files of results
       description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership. Results outside the caller's accessible studies are omitted.
+
         Select results by specifying one or multiple of: study IDs/UUIDs,
         component IDs/UUIDs, batch IDs, group IDs, study result IDs, and
         component result IDs. You can use either **query parameters** or **JSON
@@ -2363,6 +2577,9 @@ paths:
   /jatos/api/v1/results/files/{filename}:
     get:
       summary: Get a single result file
+      description: >-
+        Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
+        membership.
       tags: [ results ]
       parameters:
         - in: query
@@ -2398,7 +2615,11 @@ paths:
   /jatos/api/v1/studies/{id}/results/files/size:
     get:
       summary: Get the size of result files for a study
-      description: Returns sizes in bytes. Accessible to study members, administrators and superusers.
+      description: >-
+        Authorization: Study members with the VIEWER, USER, ADMIN, or SUPERUSER role, enabled superusers, or
+        administrators without membership.
+
+        Returns sizes in bytes.
       tags: [ studies ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
@@ -2421,6 +2642,10 @@ paths:
   /jatos/api/v1/results/delete:
     put:
       summary: Deprecated - use "POST /jatos/api/v1/results/delete" instead
+      description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. Only accessible results in unlocked studies may be
+        deleted.
       deprecated: true
       tags: [ results ]
       responses:
@@ -2433,6 +2658,10 @@ paths:
     post:
       summary: Delete results
       description: >-
+        Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
+        membership. The VIEWER role alone does not grant access. Only accessible results in unlocked studies may be
+        deleted.
+
         **Delete results (including data, metadata and files)** by specifying
         one or multiple of: study IDs/UUIDs, component IDs/UUIDs, batch IDs,
         group IDs, study result IDs, and component result IDs. You can  use
@@ -2475,8 +2704,12 @@ paths:
       security: []
       summary: Proxy GET request to OpenAI API
       description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
         Proxies a GET request to the OpenAI API for a running study.
-        Does not need an JATOS API token / the OpenAi API token has to be set in `jatos.conf`.
+        The OpenAI API key must be configured in `jatos.conf`.
       tags:
         - publix
       parameters:
@@ -2492,8 +2725,12 @@ paths:
     post:
       summary: Proxy POST request to OpenAI API
       description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
         Proxies a POST request with an optional JSON body to the OpenAI API.
-        Does not need an JATOS API token / the OpenAi API token has to be set in `jatos.conf`.
+        The OpenAI API key must be configured in `jatos.conf`.
       tags:
         - publix
       security: []
@@ -2515,8 +2752,12 @@ paths:
     delete:
       summary: Proxy DELETE request to OpenAI API
       description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
         Proxies a DELETE request to the OpenAI API for a running study.
-        Does not need an JATOS API token / the OpenAi API token has to be set in `jatos.conf`.
+        The OpenAI API key must be configured in `jatos.conf`.
       tags:
         - publix
       security: []
@@ -2533,9 +2774,13 @@ paths:
   /publix/api/v1/studyResults/{studyResultUuid}/openai/{path}:
     get:
       summary: Proxy GET request to specific OpenAI endpoint
-      description:  >-
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
         Proxies a GET request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study. Does not need an JATOS API token / the OpenAi API token has to be set in `jatos.conf`.
+        study. The OpenAI API key must be configured in `jatos.conf`.
       tags:
         - publix
       security: []
@@ -2553,8 +2798,12 @@ paths:
     post:
       summary: Proxy POST request to specific OpenAI endpoint
       description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
         Proxies a POST request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study. Does not need an JATOS API token / the OpenAi API token has to be set in `jatos.conf`.
+        study. The OpenAI API key must be configured in `jatos.conf`.
       tags:
         - publix
       security: []
@@ -2577,8 +2826,12 @@ paths:
     delete:
       summary: Proxy DELETE request to specific OpenAI endpoint
       description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
         Proxies a DELETE request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study. Does not need an JATOS API token / the OpenAi API token has to be set in `jatos.conf`.
+        study. The OpenAI API key must be configured in `jatos.conf`.
       tags:
         - publix
       security: []
@@ -2982,15 +3235,14 @@ components:
             fields:
               type: object
               description: >-
-                Optional field validation errors. Keys are field names, including
-                dotted names for nested fields such as gitCredentials.secret.
+                Optional field validation errors. Keys are field names.
                 Values are arrays of messages.
               additionalProperties:
                 type: array
                 items: { type: string }
               example:
                 name: [ Provide a name. ]
-                gitCredentials.secret: [ Provide a Git password or token. ]
+                git.credentials.secret: [ Provide a Git password or token. ]
           required: [ code ]
           additionalProperties: false
       required: [ apiVersion, error ]
@@ -3152,6 +3404,8 @@ components:
     User:
       type: object
       properties:
+        git: { $ref: '#/components/schemas/UserGitSettings' }
+        effectiveConfig: { $ref: '#/components/schemas/EffectiveConfiguration' }
         id: {type: integer, format: int64}
         username: { type: string }
         name: { type: string }
@@ -3166,7 +3420,6 @@ components:
           enum: [ DB, LDAP, OAUTH_GOOGLE, OIDC, ORCID, SRAM, CONEXT ]
         lastSignin: {type: integer, format: int64, nullable: true}
         lastSeen: {type: integer, format: int64, nullable: true}
-        gitCredentials: { $ref: '#/components/schemas/GitCredentialsStatus' }
         active: { type: boolean }
       required: [ id, username, name, roles, authMethod, active ]
 
@@ -3367,53 +3620,30 @@ components:
     UserUpdate:
       type: object
       description: >-
-        Partial update of a user. Provide only the fields you want to change.
+        Partial update of a user. Omitted fields remain unchanged, including fields inside git.
+        Git settings may only be changed by the user themselves. Null git clears their Git settings.
+        Null git.credentials removes credentials; an omitted or empty secret retains the
+        stored secret only when origin and username are unchanged.
       properties:
+        git: { $ref: '#/components/schemas/UserGitSettings' }
         name: {type: string, description: Name of the user}
         email: {type: string, nullable: true, description: Email address of the user}
         password: {type: string, description: New password (only applicable for `authMethod=DB`)}
         active: {type: boolean, description: Whether the user is active}
-        gitCredentials: { $ref: '#/components/schemas/UserGitCredentialsUpdate' }
       additionalProperties: false
 
-    GitCredentialsStatus:
+    EffectiveConfiguration:
       type: object
+      readOnly: true
       description: >-
-        Present only in GET/PATCH user responses for the authenticated user's own
-        account, not in user listings or responses for other users.
-        A null origin means no credentials are configured.
-      properties:
-        origin: { type: string, nullable: true, example: 'https://github.com' }
-        username: { type: string, nullable: true }
-      required: [ origin, username ]
-      additionalProperties: false
-
-    UserGitCredentialsUpdate:
-      type: object
-      description: >-
-        Omit this object to leave credentials unchanged. Only one credential is
-        allowed per user. Omitted username/origin retain their existing values.
-        An empty or omitted secret preserves the existing secret. Creating credentials
-        requires origin, username, and a nonempty secret. Changing username or origin
-        requires a new secret. Use removeCredentials to delete; null is not deletion.
-      properties:
-        origin:
-          type: string
-          description: HTTPS scheme, host and optional port, without a repository path or embedded credentials.
-          example: https://git.example.org:8443
-        username: {type: string, maxLength: 255, description: Git username without colons or control characters.}
-        secret:
-          type: string
-          format: password
-          writeOnly: true
-          maxLength: 16384
-          description: New password/token; never returned and not trimmed.
-        removeCredentials:
-          type: boolean
-          default: false
-          writeOnly: true
-          description: Delete credentials; cannot be combined with a nonempty secret.
-      additionalProperties: false
+        Effective nonsecret Git settings captured for display. Keys are timeout, name,
+        email and useUserDetails, plus anonymous for studies only (source study). Timeout and identity always come from
+        global configuration. Global includes application defaults.
+      additionalProperties:
+        type: object
+        properties:
+          value: {description: Resolved setting value.}
+          source: {type: string, enum: [study, global]}
 
     StudyConnectionsImportExportPreview:
       type: object
@@ -3477,66 +3707,69 @@ components:
         assetsUpdated: { type: boolean, description: Whether assets were replaced in the destination for this operation. }
         message: { type: string }
 
+    UserGitSettings:
+      type: object
+      nullable: true
+      additionalProperties: false
+      properties:
+        credentials:
+          type: object
+          nullable: true
+          additionalProperties: false
+          description: Credential update. New credentials require origin, username and a nonempty secret. Omitted fields retain their stored values. Null removes credentials.
+          properties:
+            origin: {type: string, minLength: 1, maxLength: 512, description: HTTPS origin without a repository path.}
+            username: {type: string, minLength: 1, maxLength: 255}
+            secret: {type: string, maxLength: 16384, format: password, writeOnly: true}
+
+    StudyGitSettings:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: Git connection update. Omitted fields retain their stored values. Null disconnects Git and removes its credentials and anonymous setting.
+      properties:
+        url: {type: string, maxLength: 2048, description: HTTPS repository URL without embedded credentials. Required when connecting Git.}
+        ref: {type: string, nullable: true, maxLength: 255, description: Branch or tag. Null or blank selects the default branch.}
+        anonymous: {type: boolean, description: Bypass all credentials when true.}
+        credentials:
+          type: object
+          nullable: true
+          additionalProperties: false
+          description: Credential update. Origin is derived from the repository URL. Omitted fields retain their stored values. Null removes study credentials.
+          properties:
+            username: {type: string, minLength: 1, maxLength: 255}
+            secret:
+              type: string
+              format: password
+              writeOnly: true
+              maxLength: 16384
+              description: Omitted or empty retains the stored secret only for an unchanged username and origin. Otherwise a nonempty secret is required.
+
+    StudyLocalFolderSettings:
+      type: object
+      nullable: true
+      additionalProperties: false
+      description: Folder update. Omitted fields retain their stored values. Null disconnects the local folder.
+      properties:
+        path: {type: string, maxLength: 4096, description: 'Readable absolute folder on the JATOS host, subject to allowed roots and server policy.'}
+
     StudyConnectionsUpdate:
       type: object
-      required: [ type ]
+      additionalProperties: false
+      description: Connection update. Omitted groups and fields remain unchanged. No content is synchronized.
       properties:
-        disconnect:
-          type: boolean
-          default: false
-          description: Remove only the connection selected by type; its configuration fields are not required.
-        type:
-          type: string
-          enum: [ GIT, LOCAL_FOLDER ]
-          writeOnly: true
-          description: Request-only selector identifying the connection to update or disconnect. Not stored or returned in responses.
-        gitUrl:
-          type: string
-          nullable: true
-          maxLength: 2048
-          description: Required for GIT. HTTPS repository URL without embedded credentials.
-        gitRef:
-          type: string
-          nullable: true
-          maxLength: 255
-          description: Branch or tag; blank uses the default branch. Arbitrary commit IDs are not supported.
-        localFolderPath:
-          type: string
-          nullable: true
-          maxLength: 4096
-          description: >-
-            Required for LOCAL_FOLDER. Absolute, readable folder on the JATOS host.
-            Nonempty allowedRoots restricts paths to those roots. Empty roots permit
-            all folders in local mode and disable folder sources in server mode.
-        anonymous: {type: boolean, default: false, description: 'Use no credentials, including study, owner, or global credentials.'}
-        username:
-          type: string
-          nullable: true
-          maxLength: 255
-          description: Git username. Changing a saved username requires a new password/token.
-        secret:
-          type: string
-          format: password
-          nullable: true
-          writeOnly: true
-          maxLength: 16384
-          description: Nonempty password/token replaces study credentials; omitted or empty preserves the secret.
-        removeCredentials:
-          type: boolean
-          default: false
-          writeOnly: true
-          description: Remove study credentials; cannot be combined with a nonempty secret.
+        git: { $ref: '#/components/schemas/StudyGitSettings' }
+        localFolder: { $ref: '#/components/schemas/StudyLocalFolderSettings' }
 
     StudyConnections:
-      allOf:
-        - $ref: '#/components/schemas/StudyConnectionsUpdate'
-        - type: object
-          properties:
-            credentialsConfigured: {type: boolean, readOnly: true}
-            localFolderAllowed:
-              type: boolean
-              readOnly: true
-              description: Whether the installation currently permits local-folder connections.
+      type: object
+      required: [git, localFolder, localFolderAllowed, effectiveConfig]
+      properties:
+        git: { $ref: '#/components/schemas/StudyGitSettings' }
+        localFolder: { $ref: '#/components/schemas/StudyLocalFolderSettings' }
+        effectiveConfig: { $ref: '#/components/schemas/EffectiveConfiguration' }
+        credentialSource: {type: string, readOnly: true, enum: [none, study, owner, global, anonymous, invalid_url, invalid_credentials, invalid_global], description: "Credential source for the saved connection. No secrets are returned or decrypted; authentication is not tested."}
+        localFolderAllowed: {type: boolean, readOnly: true, description: Whether the installation currently permits local-folder connections.}
 
     UserRoleChange:
       type: object
@@ -3550,45 +3783,31 @@ components:
       additionalProperties: false
 
     StudyConnectionCreate:
-      description: Create from a connection.
+      description: Create a study from exactly one connection, using the same grouped settings as connection updates.
       type: object
       additionalProperties: false
-      required: [ connection ]
+      required: [connection]
       properties:
         connection:
+          type: object
+          additionalProperties: false
           oneOf:
-            - $ref: '#/components/schemas/LocalFolderStudyConnectionCreate'
-            - $ref: '#/components/schemas/GitStudyConnectionCreate'
+            - required: [git]
+            - required: [localFolder]
+          properties:
+            git:
+              allOf:
+                - $ref: '#/components/schemas/StudyGitSettings'
+                - type: object
+                  required: [url]
+            localFolder:
+              allOf:
+                - $ref: '#/components/schemas/StudyLocalFolderSettings'
+                - type: object
+                  required: [path]
       example:
-        connection: {type: GIT, gitUrl: 'https://github.com/owner/study.git', gitRef: main}
-
-    LocalFolderStudyConnectionCreate:
-      type: object
-      additionalProperties: false
-      required: [ type, localFolderPath ]
-      properties:
-        type: { type: string, enum: [ LOCAL_FOLDER ] }
-        localFolderPath: {type: string, maxLength: 4096, description: Absolute path on the computer running JATOS.}
-
-    GitStudyConnectionCreate:
-      type: object
-      additionalProperties: false
-      required: [ type, gitUrl ]
-      properties:
-        type: { type: string, enum: [ GIT ] }
-        gitUrl: {type: string, maxLength: 2048, description: 'HTTPS repository URL, without embedded credentials, query, or fragment.'}
-        gitRef:
-          type: string
-          maxLength: 255
-          description: Branch or tag; empty selects the default branch. Use refs/heads/ or refs/tags/ for ambiguous names. Commit IDs are not supported.
-        anonymous: {type: boolean, default: false, description: 'Use no credentials, overriding all configured credentials.'}
-        username: {type: string, maxLength: 255, description: Optional study-specific username; requires a password/token.}
-        secret:
-          type: string
-          format: password
-          writeOnly: true
-          maxLength: 16384
-          description: Optional study-specific password/token; requires a username.
+        connection:
+          git: {url: 'https://github.com/owner/study.git', ref: main}
 
     StudyCreate:
       allOf:
@@ -3596,6 +3815,7 @@ components:
         - type: object
           required:
             - title
+          description: Create ordinary study properties. Use the connection endpoint to configure connections afterward.
 
     StudyPropertiesUpdate:
       type: object

@@ -1,9 +1,14 @@
 package models.common;
 
+
 import com.fasterxml.jackson.annotation.JsonAlias;
 import com.fasterxml.jackson.annotation.JsonIgnore;
+import com.fasterxml.jackson.annotation.JsonProperty;
 import com.fasterxml.jackson.annotation.JsonView;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Strings;
+import configuration.common.ConfigurationService;
 import jakarta.persistence.*;
 import json.common.DefaultJson.JsonForApi;
 import json.common.DefaultJson.JsonForPublix;
@@ -195,11 +200,14 @@ public class Study {
     private List<Batch> batchList = new ArrayList<>();
 
     /**
-     * Instance-local configuration; excluded from all study/user JSON representations.
+     * Additional configuration stored as JSON in the database, intended for less frequently used settings. Where
+     * supported, values are resolved together with global configuration (jatos.conf) and configuration in other
+     * entities. May contain encrypted secrets; do not serialize directly.
      */
     @JsonIgnore
-    @OneToOne(mappedBy = "study", cascade = CascadeType.ALL, orphanRemoval = true)
-    private StudyConnections studyConnections;
+    @Lob
+    @Column(name = "configuration")
+    private String configuration;
 
     public Study() {
         this.uuid = UUID.randomUUID().toString();
@@ -489,14 +497,35 @@ public class Study {
     }
 
     @JsonIgnore
-    public StudyConnections getStudyConnections() {
-        return studyConnections;
+    public ObjectNode getConfiguration() {
+        return ConfigurationService.parse(configuration);
     }
 
-    public void setStudyConnections(StudyConnections value) {
-        if (value != null && value.getStudy() != this)
-            throw new IllegalArgumentException("Configuration must belong to this study");
-        studyConnections = value;
+    public void setConfiguration(JsonNode value) {
+        configuration = value == null ? null : value.toString();
+    }
+
+    @JsonIgnore
+    public boolean hasConfiguration() {
+        return configuration != null;
+    }
+
+    /**
+     * Returns exportable configuration
+     */
+    @JsonProperty("config")
+    @JsonView(JsonForIO.class)
+    public ObjectNode getConfigForExport() {
+        return ConfigurationService.forExport(getConfiguration());
+    }
+
+    /**
+     * Validates and sets imported configuration
+     */
+    @JsonProperty("config")
+    public void setConfigFromImport(JsonNode value) {
+        ConfigurationService.validateImport(value);
+        setConfiguration(value);
     }
 
     @Override

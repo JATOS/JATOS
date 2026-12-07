@@ -1,10 +1,10 @@
 package services.gui;
 
+import configuration.common.StudyConnectionsAccessor;
 import general.common.Common;
 import general.common.JpaTransactions;
 import http.common.Http.Context;
 import models.common.Study;
-import models.common.StudyConnections;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.Transport;
@@ -87,8 +87,8 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
     }
 
     private com.fasterxml.jackson.databind.node.ObjectNode request() {
-        return Json.newObject().set("connection", Json.newObject().put("type", "GIT")
-                .put("gitUrl", "https://example.org/repo.git").put("gitRef", "main"));
+        return Json.newObject().set("connection", Json.newObject().set("git", Json.newObject()
+                .put("url", "https://example.org/repo.git").put("ref", "main")));
     }
 
     private void noStaging() throws Exception {
@@ -188,18 +188,28 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
     public void pushRejectsTagsLockedStudiesAndMissingSelections() throws Exception {
         long id = createGitStudy();
         git.tag().setName("release").setAnnotated(false).call();
-        jpaApi.withTransaction(em -> { em.find(Study.class, id).getStudyConnections().setGitRef("release"); });
+        jpaApi.withTransaction(em -> {
+            {
+                var config = em.find(Study.class, id).getConfiguration();
+                new StudyConnectionsAccessor(config).setGitRef("release");
+                em.find(Study.class, id).setConfiguration(config);
+            }
+        });
         var selection = Json.newObject().put("properties", true);
         assertEquals(400, api(pushUrl(id)).get().getStatus());
         assertEquals(400, api(pushUrl(id)).post(selection).getStatus());
         assertEquals(200, api(pullUrl(id)).get().getStatus());
         jpaApi.withTransaction(em -> {
-            em.find(Study.class, id).getStudyConnections().setGitRef("main");
+            {
+                var config = em.find(Study.class, id).getConfiguration();
+                new StudyConnectionsAccessor(config).setGitRef("main");
+                em.find(Study.class, id).setConfiguration(config);
+            }
             em.find(Study.class, id).setLocked(true);
         });
         assertEquals(403, api(pushUrl(id)).get().getStatus());
         assertEquals(403, api(pushUrl(id)).post(selection).getStatus());
-        jpaApi.withTransaction(em -> { em.find(Study.class, id).setLocked(false); });
+        jpaApi.withTransaction(em -> {em.find(Study.class, id).setLocked(false);});
         assertEquals(400, api(pushUrl(id)).post(Json.newObject()).getStatus());
         assertEquals(commit, git.getRepository().resolve("refs/heads/main").name());
         noStaging();
@@ -229,7 +239,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
             assertEquals("git-study", study.getDirName());
             assertEquals(admin.getUsername(), study.getOwner().getUsername());
             assertTrue(study.getUserList().stream().anyMatch(user -> user.getUsername().equals(member.getUsername())));
-            assertEquals("https://example.org/repo.git", study.getStudyConnections().getGitUrl());
+            assertEquals("https://example.org/repo.git", new StudyConnectionsAccessor(study.getConfiguration()).getGitUrl());
         });
         String log = Files.readString(Path.of(Common.getStudyLogsPath(), uuid + ".log"), java.nio.charset.StandardCharsets.ISO_8859_1);
         assertTrue(log.contains("Pulled properties and assets from Git at commit " + commit));
@@ -294,7 +304,11 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
             assertEquals(409, api(pullUrl(id)).post(Json.newObject().put("assets", true)).getStatus());
         }
         jpaApi.withTransaction(em -> {
-            em.find(Study.class, id).getStudyConnections().setGitUrl(null);
+            {
+                var config = em.find(Study.class, id).getConfiguration();
+                new StudyConnectionsAccessor(config).setGitUrl(null);
+                em.find(Study.class, id).setConfiguration(config);
+            }
         });
         assertEquals(400, api(pullUrl(id)).get().getStatus());
         assertEquals(400, api(pullUrl(id)).post(Json.newObject().put("assets", true)).getStatus());
@@ -378,8 +392,8 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
     @Test
     public void createsStudySavesSourceAndLogsCommitWithoutExportingSettings() throws Exception {
         var body = request();
-        ((com.fasterxml.jackson.databind.node.ObjectNode) body.get("connection"))
-                .put("username", "study-user").put("secret", "private-token-marker");
+        ((com.fasterxml.jackson.databind.node.ObjectNode) body.path("connection").path("git"))
+                .set("credentials", Json.parse("{\"username\":\"study-user\",\"secret\":\"private-token-marker\"}"));
         var response = api("/jatos/api/v1/studies").post(body);
         assertEquals(response.getBody(), 201, response.getStatus());
         long id = response.asJson().path("data").path("id").asLong();
@@ -389,12 +403,12 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
             assertEquals(uuid, study.getUuid());
             assertEquals("Git study", study.getTitle());
             assertEquals(admin.getUsername(), study.getOwner().getUsername());
-            var source = study.getStudyConnections();
+            var source = new StudyConnectionsAccessor(study.getConfiguration());
             assertNotNull(source.getGitUrl());
             assertEquals("https://example.org/repo.git", source.getGitUrl());
             assertEquals("main", source.getGitRef());
             assertNotNull(source.getGitCredentials());
-            assertFalse(source.getGitCredentials().getEncryptedSecret().contains("private-token-marker"));
+            assertFalse(source.getGitCredentials().encryptedSecret().contains("private-token-marker"));
             return study.getDirName();
         });
         Path assets = application.injector().instanceOf(IOUtils.class).getStudyAssetsDir(dirName);
@@ -430,7 +444,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
     public void validatesBeforeFetchingAndCleansUpInvalidStudy() throws Exception {
         for (String url : new String[]{"file:///tmp/repo", "ssh://example.org/repo", "http://example.org/repo", "https://user:token@example.org/repo"}) {
             var body = request();
-            ((com.fasterxml.jackson.databind.node.ObjectNode) body.get("connection")).put("gitUrl", url);
+            ((com.fasterxml.jackson.databind.node.ObjectNode) body.path("connection").path("git")).put("url", url);
             assertEquals(400, api("/jatos/api/v1/studies").post(body).getStatus());
         }
         assertEquals(0, fetches);
@@ -453,6 +467,14 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
         var body = request();
         ((com.fasterxml.jackson.databind.node.ObjectNode) body.get("connection")).put("type", "NONE");
         assertEquals(400, api("/jatos/api/v1/studies").post(body).getStatus());
+        for (String invalid : java.util.List.of(
+                "{\"connection\":{}}", "{\"connection\":{\"git\":null}}",
+                "{\"connection\":{\"git\":{}}}", "{\"connection\":{\"localFolder\":null}}",
+                "{\"connection\":{\"git\":{\"url\":\"https://example.org/repo.git\"},\"localFolder\":{\"path\":\"/tmp\"}}}",
+                "{\"connection\":{\"git\":{\"url\":\"https://example.org/repo.git\",\"credentials\":{\"origin\":\"https://example.org\",\"username\":\"user\",\"secret\":\"token\"}}}}",
+                "{\"connection\":{\"git\":{\"url\":\"https://example.org/repo.git\",\"ref\":true}}}")) {
+            assertEquals(invalid, 400, api("/jatos/api/v1/studies").post(Json.parse(invalid)).getStatus());
+        }
         assertEquals(0, fetches);
     }
 
@@ -460,11 +482,11 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
     public void usernameWithoutSecretIsRejectedBeforeFetching() {
         for (boolean anonymous : new boolean[]{false, true}) {
             var body = request();
-            ((com.fasterxml.jackson.databind.node.ObjectNode) body.get("connection"))
-                    .put("username", "user").put("anonymous", anonymous);
+            ((com.fasterxml.jackson.databind.node.ObjectNode) body.path("connection").path("git"))
+                    .put("anonymous", anonymous).set("credentials", Json.newObject().put("username", "user"));
             var response = api("/jatos/api/v1/studies").post(body);
             assertEquals(400, response.getStatus());
-            assertTrue(response.asJson().path("error").path("fields").has("secret"));
+            assertTrue(response.asJson().path("error").path("fields").has("git.credentials.secret"));
         }
         assertEquals(0, fetches);
     }
@@ -476,7 +498,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
         org.mockito.Mockito.doAnswer(call -> {
             call.callRealMethod();
             throw new IllegalStateException("Failure after source configuration");
-        }).when(sources).save(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
+        }).when(sources).patch(org.mockito.ArgumentMatchers.anyLong(), org.mockito.ArgumentMatchers.any());
         var service = new services.gui.importexport.GitStudyPullPush(jpaApi,
                 injector.instanceOf(services.gui.importexport.GitCredentialsResolver.class),
                 injector.instanceOf(GitStudyRepositoryIO.class),
@@ -485,15 +507,12 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
                 injector.instanceOf(general.common.StudyLogger.class),
                 injector.instanceOf(daos.common.UserDao.class),
                 injector.instanceOf(services.gui.importexport.StudyImportExportFileOperations.class), injector.instanceOf(IOUtils.class));
-        var props = new models.gui.StudyConnectionsProperties();
-        props.setType(models.gui.StudyConnectionsProperties.Type.GIT);
-        props.setGitUrl("https://example.org/repo.git");
-        props.setUsername("user");
-        props.setSecret("token");
+        var props = Json.newObject().put("url", "https://example.org/repo.git");
+        props.putObject("credentials").put("username", "user").put("secret", "token");
         assertEquals("Failure after source configuration",
                 assertThrows(IllegalStateException.class, () -> service.createStudyFromGit(props)).getMessage());
         jpaApi.withTransaction(em -> {
-            for (String entity : new String[]{"Study", "StudyConnections", "GitCredentials"})
+            for (String entity : new String[]{"Study"})
                 assertEquals(Long.valueOf(0), em.createQuery("select count(e) from " + entity + " e", Long.class).getSingleResult());
         });
         try (var paths = Files.list(Path.of(Common.getStudyAssetsRootPath()))) {assertEquals(0, paths.count());}

@@ -25,6 +25,29 @@ import static play.test.Helpers.*;
 public class StudyApiTest extends JatosTest {
 
     @Test
+    public void savedCredentialSourceDoesNotExposeSecrets() throws Exception {
+        Study study = importAndGetExampleStudy();
+        String base = "/jatos/api/v1/studies/" + study.getId() + "/connections";
+        assertThat(api("/jatos/api/v1/users/" + admin.getId()).patch(Json.parse("""
+                {"git":{"credentials":{"origin":"https://preview.example.org","username":"owner-git","secret":"owner-preview-token"}}}
+                """)).getStatus()).isEqualTo(OK);
+        assertThat(api(base).patch(Json.parse("""
+                {"git":{"url":"https://preview.example.org/repo.git"}}
+                """)).getStatus()).isEqualTo(OK);
+        var response = api(base).get();
+        assertThat(response.getStatus()).isEqualTo(OK);
+        assertThat(response.asJson().path("data").path("credentialSource").asText()).isEqualTo("owner");
+        assertThat(response.getBody()).doesNotContain("owner-preview-token", "owner-git", "encryptedSecret");
+        assertThat(api(base).patch(Json.parse("{\"git\":{\"anonymous\":true}}")).asJson()
+                .path("data").path("credentialSource").asText()).isEqualTo("anonymous");
+        User member = createUser("preview-member");
+        assertThat(api("/jatos/api/v1/studies/" + study.getId() + "/members/" + member.getId())
+                .put(Json.newObject()).getStatus()).isEqualTo(OK);
+        assertThat(api(base)
+                .token(createApiToken(member)).get().getStatus()).isEqualTo(FORBIDDEN);
+    }
+
+    @Test
     public void membershipGuiIdentifiesOwnerAndInitiallyHidesManagementControls() throws Exception {
         Study study = importAndGetExampleStudy();
         User member = createUser("gui-member");
@@ -59,6 +82,27 @@ public class StudyApiTest extends JatosTest {
                 var page = route(application, request);
                 assertThat(page.status()).isEqualTo(OK);
                 var document = org.jsoup.Jsoup.parse(contentAsString(page));
+                var editorScripts = document.select("script").stream()
+                        .filter(script -> script.data().contains("studyConnectionAnonymous\").prop(\"checked\""))
+                        .toList();
+                assertThat(editorScripts).hasSize(1);
+                assertThat(document.select("#myGitConfigAnonymous")).isEmpty();
+                assertThat(document.select("#studyConnectionAnonymous[type=checkbox]")).hasSize(1);
+                for (var element : document.select("#studyConnectionsModal [id]")) {
+                    assertThat(element.id()).startsWith("studyConnection");
+                }
+                assertThat(document.getElementById("studyConnectionAnonymous").attr("name")).isEqualTo("git.anonymous");
+                assertThat(document.getElementById("studyConnectionUsername").attr("name")).isEqualTo("git.credentials.username");
+                assertThat(document.getElementById("studyConnectionSecret").attr("name")).isEqualTo("git.credentials.secret");
+                for (var label : document.select("#studyConnectionsForm label[for]")) {
+                    assertThat(document.getElementById(label.attr("for"))).isNotNull();
+                }
+                assertThat(document.html()).doesNotContain("gitConfigurationEditor");
+                String scriptNonce = document.selectFirst("script[nonce]").attr("nonce");
+                assertThat(scriptNonce).isNotBlank();
+                for (var script : editorScripts) {
+                    assertThat(script.attr("nonce")).isEqualTo(scriptNonce);
+                }
                 // The server renders these controls hidden for everyone. Browser JavaScript reveals them
                 // for owners and enabled superusers; HTML presence alone does not establish visibility.
                 for (String selector : java.util.List.of("#removeStudy", "a[href='#studyConnectionsModal']")) {
@@ -294,5 +338,28 @@ public class StudyApiTest extends JatosTest {
         // Remove member
         WSResponse removeResp = api("/jatos/api/v1/studies/" + study.getId() + "/members/" + regularUser.getId()).delete();
         assertThat(removeResp.getStatus()).isEqualTo(OK);
+    }
+    @Test
+    public void studyPropertiesDoNotExposeOrUpdateConnectionConfiguration() {
+        Study study = importAndGetExampleStudy();
+        String base = "/jatos/api/v1/studies/" + study.getId();
+        User member = createUser("configuration-member");
+        assertThat(api(base + "/members/" + member.getId()).put(Json.newObject()).getStatus()).isEqualTo(OK);
+        var connection = Json.parse("""
+                {"git":{"url":"https://example.org/study.git","anonymous":true,
+                 "credentials":{"username":"git","secret":"study-token"}}}
+                """);
+        assertThat(api(base + "/connections").patch(connection).getStatus()).isEqualTo(OK);
+        String path = base + "/properties";
+        String token = createApiToken(member);
+        for (String credential : new String[]{apiToken, token}) {
+            var response = api(path).token(credential).get();
+            assertThat(response.asJson().path("data").has("config")).isFalse();
+            assertThat(response.asJson().path("data").has("effectiveConfig")).isFalse();
+            assertThat(response.getBody()).doesNotContain("study-token", "encryptedSecret");
+            assertThat(api(path).token(credential).patch(Json.parse("{\"config\":{}}")).getStatus()).isEqualTo(BAD_REQUEST);
+        }
+        assertThat(api(path).patch(Json.parse("{\"title\":\"Updated title\"}")).getStatus()).isEqualTo(OK);
+        assertThat(api(base + "/connections").get().asJson().path("data").path("git").path("anonymous").asBoolean()).isTrue();
     }
 }

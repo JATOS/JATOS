@@ -1,14 +1,15 @@
 package services.gui.importexport;
 
+import configuration.common.StudyConnectionsAccessor;
 import daos.common.StudyDao;
 import daos.common.UserDao;
 import exceptions.common.BadRequestException;
 import exceptions.common.ImportExportException;
+import exceptions.common.NotFoundException;
 import general.common.JpaTransactions;
 import general.common.StudyLogger;
 import http.common.Http.Context;
 import models.common.Study;
-import models.common.StudyConnections;
 import models.common.User;
 import models.gui.StudyConnectionsImportExportProperties;
 import services.gui.AuthorizationService;
@@ -20,7 +21,8 @@ import java.io.IOException;
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 
 /**
- * Imports and exports content through the configured study connection without changing connection settings or credentials.
+ * Imports and exports content through the configured study connection without changing connection settings or
+ * credentials.
  */
 @Singleton
 public class StudyConnectionsImportExport {
@@ -36,13 +38,13 @@ public class StudyConnectionsImportExport {
 
     @Inject
     public StudyConnectionsImportExport(JpaTransactions transactions,
-                                StudyDao studyDao,
-                                UserDao userDao,
-                                AuthorizationService authorizationService,
-                                StudyImportExportFileOperations studyImportExportFileOperations,
-                                StudyLogger studyLogger,
-                                LocalFolderStudyImportExport localFolderStudyImportExport,
-                                GitStudyPullPush gitStudyPullPush) {
+                                        StudyDao studyDao,
+                                        UserDao userDao,
+                                        AuthorizationService authorizationService,
+                                        StudyImportExportFileOperations studyImportExportFileOperations,
+                                        StudyLogger studyLogger,
+                                        LocalFolderStudyImportExport localFolderStudyImportExport,
+                                        GitStudyPullPush gitStudyPullPush) {
         this.transactions = transactions;
         this.studyDao = studyDao;
         this.userDao = userDao;
@@ -82,7 +84,8 @@ public class StudyConnectionsImportExport {
      * Checks which properties and assets can be imported from the local folder.
      */
     public LocalFolderPreview previewImportFromFolder(long studyId) {
-        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
+        Study study = studyDao.findByIdAndLock(studyId);
+        if (study == null) throw new NotFoundException("Study doesn't exist.");
         String localFolderPath = getLocalFolder(study);
         try {
             var preview = localFolderStudyImportExport.previewImport(study, localFolderPath);
@@ -129,7 +132,8 @@ public class StudyConnectionsImportExport {
      * Checks which study content can be exported to the local folder.
      */
     public LocalFolderPreview previewExportToFolder(long studyId) {
-        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
+        Study study = studyDao.findByIdAndLock(studyId);
+        if (study == null) throw new NotFoundException("Study doesn't exist.");
         String localFolderPath = getLocalFolder(study);
         try {
             var preview = localFolderStudyImportExport.previewExport(study, localFolderPath);
@@ -173,7 +177,8 @@ public class StudyConnectionsImportExport {
      * Checks which properties and assets can be pulled from Git.
      */
     public GitPreview previewGitPull(long studyId) {
-        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
+        Study study = studyDao.findByIdAndLock(studyId);
+        if (study == null) throw new NotFoundException("Study doesn't exist.");
         try {
             return gitStudyPullPush.previewPull(study);
         } catch (IOException e) {
@@ -196,7 +201,7 @@ public class StudyConnectionsImportExport {
                     User user = Context.current().args().get(SIGNEDIN_USER);
                     String userName = user.getName();
                     String message = "Pulled " + scope + " from Git at commit " + commit + ".";
-                    String url = study.getStudyConnections().getGitUrl();
+                    String url = new StudyConnectionsAccessor(study.getConfiguration()).getGitUrl();
                     transactions.afterCommit("Log Git pull",
                             () -> studyLogger.log(uuid, userName, message + " Repository: " + url));
                     return new ImportExportResult(studyId, props.isProperties(), props.isAssets(), message);
@@ -213,7 +218,8 @@ public class StudyConnectionsImportExport {
      * Checks the configured Git branch before exporting study content.
      */
     public GitPreview previewGitPush(long studyId) {
-        Study study = studyDao.findByIdWithConnectionsAndLock(studyId);
+        Study study = studyDao.findByIdAndLock(studyId);
+        if (study == null) throw new NotFoundException("Study doesn't exist.");
         try {
             return gitStudyPullPush.previewPush(study);
         } catch (IOException e) {
@@ -240,7 +246,7 @@ public class StudyConnectionsImportExport {
                     String uuid = study.getUuid();
                     User user = Context.current().args().get(SIGNEDIN_USER);
                     String userName = user.getName();
-                    String url = study.getStudyConnections().getGitUrl();
+                    String url = new StudyConnectionsAccessor(study.getConfiguration()).getGitUrl();
                     transactions.afterCommit("Log Git push",
                             () -> studyLogger.log(uuid, userName, message + " Repository: " + url));
                     return new GitPushResult(studyId, result.commitId(), result.changed(), message);
@@ -256,16 +262,16 @@ public class StudyConnectionsImportExport {
     private Study getAuthorizedStudy(long id) {
         User actor = Context.current().args().get(SIGNEDIN_USER);
         // Use the same lock order as connection configuration and read current membership under the study lock.
-        User user = userDao.findByUsernameAndLock(actor);
-        Study study = studyDao.findByIdWithConnectionsAndLock(id);
+        User user = userDao.findByUsernameAndLock(actor.getUsername());
+        if (user == null) throw new NotFoundException("User doesn't exist.");
+        Study study = studyDao.findByIdAndLock(id);
+        if (study == null) throw new NotFoundException("Study doesn't exist.");
         authorizationService.canUserAccessStudy(study, user, true);
         return study;
     }
 
     private String getLocalFolder(Study study) {
-        StudyConnections connection = study.getStudyConnections();
-        if (connection == null)
-            throw new BadRequestException("This study has no configured connection.");
+        StudyConnectionsAccessor connection = new StudyConnectionsAccessor(study.getConfiguration());
         if (connection.getLocalFolderPath() == null)
             throw new BadRequestException("This study has no configured local-folder connection.");
         return connection.getLocalFolderPath();

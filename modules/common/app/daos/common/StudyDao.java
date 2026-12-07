@@ -1,6 +1,5 @@
 package daos.common;
 
-import exceptions.common.NotFoundException;
 import general.common.JpaTransactions;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -48,11 +47,12 @@ public class StudyDao extends AbstractDao {
 
     /**
      * Use before checking or changing membership; the caller must keep the transaction open.
+     * Returns null if the study no longer exists.
      */
     public Study findAndLock(Study study) {
         return withTransaction(em -> {
             Study managed = em.find(Study.class, study.getId());
-            if (managed == null) throw new NotFoundException("Study doesn't exist.");
+            if (managed == null) return null;
             // find(..., lockMode) alone does not refresh an already managed entity/collection.
             // Do not refresh twice in one transaction: that would discard this transaction's changes.
             if (em.getLockMode(managed) != LockModeType.PESSIMISTIC_WRITE) {
@@ -64,20 +64,14 @@ public class StudyDao extends AbstractDao {
     }
 
     /**
-     * Loads and locks a study and refreshes the source and credentials loaded before that lock.
+     * Loads and locks a study, refreshing its embedded configuration when acquiring the first lock.
+     * Returns null if the study no longer exists.
      */
-    public Study findByIdWithConnectionsAndLock(long studyId) {
+    public Study findByIdAndLock(long studyId) {
         return withTransaction(em -> {
             Study study = findById(studyId);
             if (study == null) return null;
-            boolean alreadyLocked = em.getLockMode(study) == LockModeType.PESSIMISTIC_WRITE;
             study = findAndLock(study);
-            if (!alreadyLocked && study.getStudyConnections() != null) {
-                em.refresh(study.getStudyConnections());
-                if (study.getStudyConnections().getGitCredentials() != null) {
-                    em.refresh(study.getStudyConnections().getGitCredentials());
-                }
-            }
             return study;
         });
     }

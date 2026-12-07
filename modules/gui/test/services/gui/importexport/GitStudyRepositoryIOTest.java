@@ -4,7 +4,6 @@ import exceptions.common.BadRequestException;
 import exceptions.common.FieldValidationException;
 import general.common.Common;
 import models.common.User;
-import models.gui.StudyConnectionsProperties;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Repository;
 import org.eclipse.jgit.transport.Transport;
@@ -66,9 +65,7 @@ public class GitStudyRepositoryIOTest {
     }
 
     private GitCredentialsResolver.ResolvedCredentials anonymous() {
-        var props = new StudyConnectionsProperties();
-        props.setGitUrl(url);
-        props.setAnonymous(true);
+        var props = play.libs.Json.newObject().put("url", url).put("anonymous", true);
         return new GitCredentialsResolver(mock(GitCredentialsEncryption.class)).forStudyCreation(props, new User("user", "User", "u@example.org"));
     }
 
@@ -89,7 +86,7 @@ public class GitStudyRepositoryIOTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void usesConfiguredIdentityAndOptionalUserDetails() throws Exception {
-        try (var common = configuration(); var access = anonymous()) {
+        try (var common = configuration()) {
             common.when(Common::getStudyConnectionsGitIdentityName).thenReturn("Configured");
             common.when(Common::getStudyConnectionsGitIdentityEmail).thenReturn("configured@example.org");
             User[] users = {new User("user", "User", "u@example.org"),
@@ -101,7 +98,7 @@ public class GitStudyRepositoryIOTest {
                     "configured@example.org", "configured@example.org"};
             for (int i = 0; i < users.length; i++) {
                 common.when(Common::isStudyConnectionsGitIdentityUseUserDetails).thenReturn(i != 0);
-                try (var destination = io.preparePush(url, "main", access)) {
+                try (var access = anonymous(); var destination = io.preparePush(url, "main", access)) {
                     Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
                     Files.writeString(staged.resolve("study.jas"), "properties " + i);
                     var result = io.push(destination, url, access, staged, true, false, users[i]);
@@ -223,8 +220,8 @@ public class GitStudyRepositoryIOTest {
     public void emptyRepositoryRejectsTagsAndPulls() throws Exception {
         emptyRemote();
         try (var ignored = configuration(); var access = anonymous()) {
-            assertThrows(FieldValidationException.class, () -> io.preparePush(url, "refs/tags/release", access));
-            assertThrows(FieldValidationException.class, () -> io.stage(url, "main", access));
+            assertTrue(assertThrows(FieldValidationException.class, () -> io.preparePush(url, "refs/tags/release", access)).getFieldErrors().containsKey("git.ref"));
+            assertTrue(assertThrows(FieldValidationException.class, () -> io.stage(url, "main", access)).getFieldErrors().containsKey("git.ref"));
             noStaging();
         }
     }
@@ -233,8 +230,8 @@ public class GitStudyRepositoryIOTest {
     public void rejectsTagAndConcurrentRemoteChangeWithoutForcePush() throws Exception {
         git.tag().setName("release").setAnnotated(false).call();
         try (var ignored = configuration(); var access = anonymous()) {
-            assertThrows(FieldValidationException.class, () -> io.preparePush(url, "release", access));
-            assertThrows(FieldValidationException.class, () -> io.preparePush(url, "missing-branch", access));
+            assertTrue(assertThrows(FieldValidationException.class, () -> io.preparePush(url, "release", access)).getFieldErrors().containsKey("git.ref"));
+            assertTrue(assertThrows(FieldValidationException.class, () -> io.preparePush(url, "missing-branch", access)).getFieldErrors().containsKey("git.ref"));
             noStaging();
             try (var destination = io.preparePush(url, "main", access)) {
                 Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
@@ -298,7 +295,7 @@ public class GitStudyRepositoryIOTest {
         git.tag().setName("main").setAnnotated(false).call();
         try (var ignored = configuration(); var access = anonymous()) {
             for (String ref : new String[]{"missing", "main", git.getRepository().resolve("HEAD").name()})
-                assertThrows(FieldValidationException.class, () -> io.stage(url, ref, access));
+                assertTrue(assertThrows(FieldValidationException.class, () -> io.stage(url, ref, access)).getFieldErrors().containsKey("git.ref"));
             noStaging();
         }
     }

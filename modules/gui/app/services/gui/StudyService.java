@@ -1,11 +1,13 @@
 package services.gui;
 
 import com.google.common.base.Strings;
+import configuration.common.ConfigurationService;
 import daos.common.BatchDao;
 import daos.common.StudyDao;
 import daos.common.UserDao;
 import exceptions.common.ForbiddenException;
 import exceptions.common.JatosException;
+import exceptions.common.NotFoundException;
 import exceptions.common.ValidationException;
 import general.common.JpaTransactions;
 import general.common.StudyLogger;
@@ -85,6 +87,8 @@ public class StudyService {
         clone.setUuid(UUID.randomUUID().toString());
         clone.setTitle(cloneTitle(study.getTitle()));
         clone.setDescription(study.getDescription());
+        // Copy only exportable settings, excluding Git credentials, anonymous access, and connection locations.
+        clone.setConfiguration(ConfigurationService.forExport(study.getConfiguration()));
         clone.setDirName(study.getDirName());
         clone.setComments(study.getComments());
         clone.setEndRedirectUrl(study.getEndRedirectUrl());
@@ -128,7 +132,8 @@ public class StudyService {
     public void changeOwner(Study study, User newOwner) {
         transactions.withTransaction(em -> {
             authorizationService.checkUserExists(newOwner);
-            User managedNewOwner = userDao.findByUsernameAndLock(newOwner);
+            User managedNewOwner = userDao.findByUsernameAndLock(newOwner.getUsername());
+            if (managedNewOwner == null) throw new NotFoundException("User doesn't exist.");
             Study managedStudy = studyDao.findAndLock(study);
             User signedinUser = Context.current().args().get(SIGNEDIN_USER);
             authorizationService.checkLockedStudyOwner(managedStudy, signedinUser, true);
@@ -154,8 +159,10 @@ public class StudyService {
      */
     public void changeUserMember(Study study, User userToChange, boolean isMember) {
         transactions.withTransaction(em -> {
-            User managedUser = userDao.findByUsernameAndLock(userToChange);
+            User managedUser = userDao.findByUsernameAndLock(userToChange.getUsername());
+            if (managedUser == null) throw new NotFoundException("User doesn't exist.");
             Study managedStudy = studyDao.findAndLock(study);
+            if (managedStudy == null) throw new NotFoundException("Study doesn't exist.");
             changeLockedUserMember(managedStudy, managedUser, isMember);
         });
     }
@@ -200,7 +207,8 @@ public class StudyService {
     public void addAllUserMembers(Study study) {
         transactions.withTransaction(em -> {
             List<User> users = userDao.findAllAndLock();
-            addAllLockedUserMembers(studyDao.findAndLock(study), users);
+            Study managedStudy = studyDao.findAndLock(study);
+            addAllLockedUserMembers(managedStudy, users);
         });
     }
 
@@ -223,7 +231,8 @@ public class StudyService {
      */
     public void removeAllUserMembers(Study study) {
         transactions.withTransaction(em -> {
-            removeAllLockedUserMembers(studyDao.findAndLock(study));
+            Study managedStudy = studyDao.findAndLock(study);
+            removeAllLockedUserMembers(managedStudy);
         });
     }
 
@@ -278,7 +287,8 @@ public class StudyService {
     public Study createAndPersistStudy(Study study) {
         return transactions.withTransaction(em -> {
             User signedinUser = Context.current().args().get(SIGNEDIN_USER);
-            User managedSignedinUser = userDao.findByUsernameAndLock(signedinUser);
+            User managedSignedinUser = userDao.findByUsernameAndLock(signedinUser.getUsername());
+            if (managedSignedinUser == null) throw new NotFoundException("User doesn't exist.");
             study.setOwner(managedSignedinUser);
             Study managedStudy = studyDao.merge(study);
 
@@ -342,6 +352,15 @@ public class StudyService {
     }
 
     private void updateStudyCommon(Study study, Study updatedStudy) {
+        if (updatedStudy.hasConfiguration()) {
+            // Apply imported configuration while preserving this study's connection locations, Git credentials,
+            // and anonymous-access setting. If configuration is omitted, leave the stored configuration unchanged.
+            var updatedConfigForExport = ConfigurationService.forExport(updatedStudy.getConfiguration());
+            var oldConfig = study.getConfiguration();
+            if (oldConfig.has("connections"))
+                updatedConfigForExport.set("connections", oldConfig.get("connections"));
+            study.setConfiguration(updatedConfigForExport);
+        }
         study.setTitle(updatedStudy.getTitle());
         study.setDescription(updatedStudy.getDescription());
         study.setComments(updatedStudy.getComments());
@@ -460,6 +479,7 @@ public class StudyService {
         transactions.withTransaction(em -> {
             // Remove study from all member users
             Study managedStudy = studyDao.findAndLock(study);
+            if (managedStudy == null) throw new NotFoundException("Study doesn't exist.");
             for (User user : new ArrayList<>(managedStudy.getUserList())) {
                 managedStudy.removeUser(user);
             }
