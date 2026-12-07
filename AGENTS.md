@@ -21,7 +21,8 @@ dependencies.
 ## Working conventions
 
 - Inspect the working tree before editing. Preserve unrelated changes.
-- Keep it simple. Prefer human-readable concise code.
+- Keep it simple. Prefer human-readable, concise, and well-structured code.
+- Add comments where necessary for easy understanding.
 - Keep changes focused on the requested task.
 - Follow surrounding code style; avoid unrelated formatting or refactoring.
 - In `jatos-api.yaml`, use short inline mappings for simple schema properties (e.g. `locked: {type: boolean}`).
