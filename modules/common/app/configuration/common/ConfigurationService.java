@@ -33,7 +33,7 @@ public final class ConfigurationService {
     private static final List<String> SCHEMA_NAMES = List.of("study", "user", "git-credentials");
     private static final Map<String, JsonNode> SCHEMAS = loadSchemas();
     private static final List<String> SUPPORTED_SCOPES = List.of("study", "user");
-    private static final String SCHEMA_DIR = "configuration";
+    private static final String SCHEMA_DIR = "db-config-schemas";
     private static final String SCHEMA_SUFFIX = ".schema.yaml";
 
     /**
