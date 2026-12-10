@@ -32,6 +32,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
+import static configuration.common.GitCredentials.SECRET;
 import static general.common.ApiEnvelope.ErrorCode.CONFIG_ERROR;
 import static general.common.ApiEnvelope.ErrorCode.INVALID_REQUEST;
 
@@ -110,7 +111,7 @@ public class StudyConnectionsService {
             var credentials = settings.get("credentials");
             if (credentials.isNull()) settings.remove("credentials");
             else {
-                GitCredentialsService.checkPatchFields(credentials, "git.credentials", "username", "secret");
+                GitCredentialsService.checkPatchFields(credentials, "git.credentials", "username", SECRET);
                 ((ObjectNode) credentials).put("origin", HttpUtils.getGitOriginFromRepositoryUrl(git.get("url").asText()));
             }
         }
@@ -222,7 +223,7 @@ public class StudyConnectionsService {
                 git,
                 folder,
                 localFolderAllowed(),
-                ConfigurationService.effective(study, study.getOwner()),
+                ConfigurationService.effective(study),
                 gitCredentialsResolver.credentialSource(study));
         return (ObjectNode) Json.toJson(props);
     }

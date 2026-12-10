@@ -1,0 +1,333 @@
+openapi: 3.0.3
+info:
+  title: JATOS Study Run API
+  description: |
+    Participant-facing APIs for running JATOS studies.
+    No JATOS account or API token is required. Credentials and quotas are managed by JATOS.
+  license:
+    name: Apache 2.0
+    url: https://www.apache.org/licenses/LICENSE-2.0.html
+  version: 1.3.0
+externalDocs:
+  description: Find out more about JATOS
+  url: https://www.jatos.org
+servers:
+  - url: /
+tags:
+  - name: publix
+    description: Study run AI proxy endpoints
+security: []
+
+paths:
+  /publix/api/v1/studyResults/{studyResultUuid}/openai:
+    get:
+      security: []
+      summary: Proxy GET request to OpenAI API
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a GET request to the OpenAI API for a running study.
+      tags:
+        - publix
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Successful proxy response from OpenAI
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    post:
+      summary: Proxy POST request to OpenAI API
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a POST request with an optional JSON body to the OpenAI API.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Successful proxy response from OpenAI
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    delete:
+      summary: Proxy DELETE request to OpenAI API
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a DELETE request to the OpenAI API for a running study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Successful proxy response from OpenAI
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+  /publix/api/v1/studyResults/{studyResultUuid}/openai/{path}:
+    get:
+      summary: Proxy GET request to specific OpenAI endpoint
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a GET request to a specific OpenAI API endpoint specified in the path parameter for a running
+        study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - $ref: './jatos-api.yaml#/components/parameters/OpenAiPathParameter'
+      responses:
+        '200':
+          description: Successful proxy response from OpenAI
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    post:
+      summary: Proxy POST request to specific OpenAI endpoint
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a POST request to a specific OpenAI API endpoint specified in the path parameter for a running
+        study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - $ref: './jatos-api.yaml#/components/parameters/OpenAiPathParameter'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Successful proxy response from OpenAI
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    delete:
+      summary: Proxy DELETE request to specific OpenAI endpoint
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a DELETE request to a specific OpenAI API endpoint specified in the path parameter for a running
+        study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - $ref: './jatos-api.yaml#/components/parameters/OpenAiPathParameter'
+      responses:
+        '200':
+          description: Successful proxy response from OpenAI
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+
+  /publix/api/v1/studyResults/{studyResultUuid}/anthropic:
+    get:
+      security: []
+      summary: Proxy GET request to Anthropic API
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a GET request to the Anthropic API for a running study.
+      tags:
+        - publix
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Successful proxy response from Anthropic
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    post:
+      summary: Proxy POST request to Anthropic API
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a POST request with an optional JSON body to the Anthropic API.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Successful proxy response from Anthropic
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    delete:
+      summary: Proxy DELETE request to Anthropic API
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a DELETE request to the Anthropic API for a running study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Successful proxy response from Anthropic
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+  /publix/api/v1/studyResults/{studyResultUuid}/anthropic/{path}:
+    get:
+      summary: Proxy GET request to specific Anthropic endpoint
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a GET request to a specific Anthropic API endpoint specified in the path parameter for a running
+        study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - $ref: './jatos-api.yaml#/components/parameters/AnthropicPathParameter'
+      responses:
+        '200':
+          description: Successful proxy response from Anthropic
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    post:
+      summary: Proxy POST request to specific Anthropic endpoint
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a POST request to a specific Anthropic API endpoint specified in the path parameter for a running
+        study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - $ref: './jatos-api.yaml#/components/parameters/AnthropicPathParameter'
+      requestBody:
+        content:
+          application/json:
+            schema:
+              type: object
+      responses:
+        '200':
+          description: Successful proxy response from Anthropic
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+    delete:
+      summary: Proxy DELETE request to specific Anthropic endpoint
+      description: >-
+        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
+        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
+        limit applies.
+
+        Proxies a DELETE request to a specific Anthropic API endpoint specified in the path parameter for a running
+        study.
+      tags:
+        - publix
+      security: []
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - $ref: './jatos-api.yaml#/components/parameters/AnthropicPathParameter'
+      responses:
+        '200':
+          description: Successful proxy response from Anthropic
+        '403':
+          $ref: "./jatos-api.yaml#/components/responses/ForbiddenError"
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"

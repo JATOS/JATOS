@@ -1,0 +1,10 @@
+type: object
+properties:
+  allowed: {type: boolean}
+  secret: {type: string, maxLength: 16384}
+  urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+  callLimit: {type: integer, minimum: -1}
+  timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
+  organizationId: {type: string, minLength: 1, maxLength: 255}
+  projectId: {type: string, minLength: 1, maxLength: 255}
+required: [allowed, urlBasePath, callLimit, timeoutSeconds]

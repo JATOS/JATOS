@@ -102,6 +102,7 @@ lazy val jatos = (project in file("."))
     // Add files to distribution
     Universal / mappings ++= Seq(
       (baseDirectory.value / "jatos-api.yaml") -> "jatos-api.yaml",
+      (baseDirectory.value / "publix-api.yaml") -> "publix-api.yaml",
       (baseDirectory.value / "deploy" / "loader.sh") -> "loader.sh",
       (baseDirectory.value / "deploy" / "loader.bat") -> "loader.bat",
       file(baseDirectory.value + "/VERSION") -> "VERSION"

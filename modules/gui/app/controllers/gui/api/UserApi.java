@@ -107,7 +107,7 @@ public class UserApi extends Controller {
         ObjectNode userNode = (ObjectNode) defaultJson.asJsonForApi(user);
         if (user.equals(signedinUser)) {
             userNode.set("git", ConfigurationService.publicView(user.getConfiguration()).path("git"));
-            userNode.set("effectiveConfig", ConfigurationService.effective(null, user));
+            userNode.set("effectiveConfig", ConfigurationService.effective(null));
         }
         return ok(ApiEnvelope.wrap(userNode).asJsonNode());
     }
@@ -147,7 +147,7 @@ public class UserApi extends Controller {
         ObjectNode userJson = (ObjectNode) defaultJson.asJsonForApi(user);
         if (user.equals(signedinUser)) {
             userJson.set("git", ConfigurationService.publicView(user.getConfiguration()).path("git"));
-            userJson.set("effectiveConfig", ConfigurationService.effective(null, user));
+            userJson.set("effectiveConfig", ConfigurationService.effective(null));
         }
         return ok(ApiEnvelope.wrap(userJson).asJsonNode());
     }

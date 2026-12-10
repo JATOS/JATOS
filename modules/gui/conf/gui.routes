@@ -3,6 +3,9 @@
 # Order is important!
 # ~~~~
 
+# Keep API routes ahead of other GUI routes.
+->  /  apiGui.Routes
+
 # Admin controller
 GET      /jatos/admin                                                       @controllers.gui.Admin.administration(request: Request)
 GET      /jatos/studyManager                                                @controllers.gui.Admin.studyManager(request: Request)
@@ -104,6 +107,8 @@ GET      /jatos/:studyId/:componentId/clone                                 @con
 ### Static resources ###
 
 GET      /openapi.yaml                                                      controllers.gui.OpenApi.specs()
+GET      /jatos-api.yaml                                                    controllers.gui.OpenApi.specs()
+GET      /publix-openapi.yaml                                               controllers.gui.OpenApi.publixSpecs()
 
 # Versioned assets
 GET      /assets/*file                                                      controllers.Assets.versioned(path="/public", file: Asset)

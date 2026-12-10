@@ -3,22 +3,8 @@
 # Order is important!
 # ~~~~
 
-### Publix API ###
-
-# OpenAI proxy
-+ nocsrf
-GET     /publix/api/v1/studyResults/:studyResultUuid/openai         @controllers.publix.OpenAiProxy.proxy(request:Request, path = "" , studyResultUuid)
-+ nocsrf
-GET     /publix/api/v1/studyResults/:studyResultUuid/openai/*path   @controllers.publix.OpenAiProxy.proxy(request:Request, path, studyResultUuid)
-+ nocsrf
-POST    /publix/api/v1/studyResults/:studyResultUuid/openai         @controllers.publix.OpenAiProxy.proxy(request:Request, path = "", studyResultUuid)
-+ nocsrf
-POST    /publix/api/v1/studyResults/:studyResultUuid/openai/*path   @controllers.publix.OpenAiProxy.proxy(request:Request, path, studyResultUuid)
-+ nocsrf
-DELETE  /publix/api/v1/studyResults/:studyResultUuid/openai         @controllers.publix.OpenAiProxy.proxy(request:Request, path = "", studyResultUuid)
-+ nocsrf
-DELETE  /publix/api/v1/studyResults/:studyResultUuid/openai/*path   @controllers.publix.OpenAiProxy.proxy(request:Request, path, studyResultUuid)
-
+# Keep API routes ahead of study and asset routes.
+->  /  apiPublix.Routes
 
 ### Publix for jatos.js ###
 

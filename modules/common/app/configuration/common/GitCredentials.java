@@ -18,11 +18,14 @@ public record GitCredentials(String username,
                              String origin,
                              @JsonIgnore String encryptedSecret) {
 
+    public static final String SECRET = "secret";
+    public static final String ENCRYPTED_SECRET = "encryptedSecret";
+
     public ObjectNode asJson() {
         return Json.newObject()
                 .put("origin", origin)
                 .put("username", username)
-                .put("encryptedSecret", encryptedSecret);
+                .put(ENCRYPTED_SECRET, encryptedSecret);
     }
 
     /**
@@ -34,7 +37,7 @@ public record GitCredentials(String username,
         return new GitCredentials(
                 node.path("username").asText(),
                 node.path("origin").asText(),
-                node.path("encryptedSecret").asText());
+                node.path(ENCRYPTED_SECRET).asText());
     }
 
     /**

@@ -28,18 +28,27 @@
                     <i class="bi-gear-fill pe-1"></i>My settings
                 </button>
             </li>
-
             <li class="nav-item d-none" id="userSidebarPasswordButton" data-bs-dismiss="offcanvas" data-bs-target="#userSidebar">
                 <button class="nav-link w-100 text-start p-2" type="button" data-bs-toggle="modal" data-bs-target="#changeMyPasswordModal">
                     <i class="bi-lock-fill pe-1"></i>My password
                 </button>
             </li>
-
             <li class="nav-item" data-bs-dismiss="offcanvas" data-bs-target="#userSidebar">
                 <button class="nav-link w-100 text-start p-2" type="button" data-bs-toggle="modal" data-bs-target="#apiTokensModal">
                     <i class="bi-key-fill pe-1"></i>My API tokens
                 </button>
             </li>
+            <li class="nav-item" data-bs-dismiss="offcanvas" data-bs-target="#userSidebar">
+                <button class="nav-link w-100 text-start p-2" type="button" data-bs-toggle="modal" data-bs-target="#myGitCredentialsModal">
+                    <i class="bi-git pe-1"></i>Git credentials
+                </button>
+            </li>
+            <li class="nav-item" data-bs-dismiss="offcanvas" data-bs-target="#userSidebar">
+                <button class="nav-link w-100 text-start p-2" type="button" data-bs-toggle="modal" data-bs-target="#aiProxiesModal" data-ai-scope="user">
+                    <i class="bi-stars pe-1"></i>AI providers
+                </button>
+            </li>
+
             <li class="nav-item"><hr></li>
 
             <div class="d-none" id="userSidebarDeleteButton">
@@ -105,47 +114,6 @@
                         <label for="myUserSettingsEmail" class="col-sm-3 col-form-label" data-bs-tooltip="This email address is additional contact information, used to reach you if problems arise. It is not used to identify your account.">Email</label>
                         <div class="col-sm-9">
                             <input type="email" class="form-control" id="myUserSettingsEmail" name="email" autocomplete="email">
-                        </div>
-                    </div>
-                    <div class="card card-body mt-5 card-with-border-title" id="myGitCredentials">
-                        <div class="card-title px-2">
-                            <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from their user settings; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access in Study Connections skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
-                        </div>
-                        <div class="mb-3 alert alert-light" role="alert">
-                            <i class="bi-exclamation-triangle text-warning pe-1"></i>
-                            Other members of studies you own can use these credentials to pull from and push to Git when no study credentials are configured. They cannot view your stored password or access token.
-                        </div>
-
-                        <div class="row mb-3 d-none" id="myGitRemoveRow">
-                            <label for="myGitRemove" class="col-sm-3 col-form-label">Remove Git credentials</label>
-                            <div class="col-sm-9 pt-2"><label class="switch no-info-icon">
-                                <input id="myGitRemove" name="removeCredentials" type="checkbox" class="form-check-input">
-                                <span class="slider slider-admin round"></span>
-                            </label></div>
-                        </div>
-                        <div id="myGitFields">
-                            <div class="row mb-3">
-                                <label for="myGitOrigin" class="col-sm-3 col-form-label" data-bs-tooltip="The HTTPS base address of your Git server, without a repository path, e.g. https://github.com or https://git.example.org:8443. HTTPS is required. Credentials are only sent to this origin, including its port.">Git origin</label>
-                                <div class="col-sm-9">
-                                    <input id="myGitOrigin" name="git.credentials.origin" class="form-control" type="url" maxlength="2048" placeholder="https://github.com">
-                                </div>
-                            </div>
-                            <div class="row mb-3">
-                                <label for="myGitUsername" class="col-sm-3 col-form-label">Git username</label>
-                                <div class="col-sm-9">
-                                    <input id="myGitUsername" name="git.credentials.username" class="form-control" maxlength="255" autocomplete="off">
-                                </div>
-                            </div>
-                            <div class="row mb-3">
-                                <label for="myGitSecret" class="col-sm-3 col-form-label" data-bs-tooltip="Leave empty to keep the stored secret. Changing the username or origin requires entering a password/token again.">Password or access token</label>
-                                <div class="col-sm-9">
-                                    <div class="input-group">
-                                        <input id="myGitSecret" name="git.credentials.secret" class="form-control" type="password" maxlength="16384" autocomplete="new-password">
-                                        <button id="myGitSecretVisibility" class="btn btn-nav" type="button" aria-label="Show password or access token" aria-pressed="false" aria-controls="myGitSecret"><i class="bi-eye-slash-fill" aria-hidden="true"></i></button>
-                                    </div>
-                                    <div class="form-text">Stored passwords/tokens are never displayed.</div>
-                                </div>
-                            </div>
                         </div>
                     </div>
                 </div>
@@ -266,16 +234,11 @@
     const settingsForm = $("#myUserSettingsForm");
     const settingsSave = $("#myUserSettingsConfirm");
     const editableProfile = window.signedinUser.isDb || window.signedinUser.isLdap;
-    let gitCredentialsConfigured = false;
 
     $("#myUserSettingsModal").on('show.bs.modal', function() {
         settingsForm[0].reset();
         FormValidation.clear("#myUserSettingsForm");
-        setGitSecretVisibility(false);
-        gitCredentialsConfigured = false;
         alerts.hideAll();
-        $("#myGitRemoveRow").addClass("d-none");
-        $("#myGitFields").removeClass("d-none");
         Helpers.generateModalSubtitles("#myUserSettingsModal", {"Username": window.signedinUser.username});
         settingsForm.find("input, select, button[type='submit']").prop("disabled", true);
         $.ajax({
@@ -285,38 +248,11 @@
         });
     });
 
-    $("#myUserSettingsModal").on("hidden.bs.modal", function() {
-        $("#myGitSecret").val("");
-        setGitSecretVisibility(false);
-    });
-
-    $("#myGitRemove").on("change", toggleGitFields);
-
-    $("#myGitSecretVisibility").on("click", () => setGitSecretVisibility($("#myGitSecret").attr("type") === "password"));
-
     function fillUserSettingsForm(data) {
         $("#myUserSettingsName").val(data.name);
         $("#myUserSettingsEmail").val(data.email);
-        const credential = data.git?.credentials || {};
-        gitCredentialsConfigured = !!credential.origin;
-        $("#myGitOrigin").val(credential.origin);
-        $("#myGitUsername").val(credential.username);
-        $("#myGitRemoveRow").toggleClass("d-none", !gitCredentialsConfigured);
         settingsForm.find("input, select, button[type='submit']").prop("disabled", false);
         $("#myUserSettingsName, #myUserSettingsEmail").prop("readonly", !editableProfile);
-    }
-
-    function setGitSecretVisibility(visible) {
-        $("#myGitSecret").attr("type", visible ? "text" : "password");
-        $("#myGitSecretVisibility").attr("aria-pressed", String(visible))
-            .attr("aria-label", visible ? "Hide password or access token" : "Show password or access token")
-            .find("i").toggleClass("bi-eye-fill", visible).toggleClass("bi-eye-slash-fill", !visible);
-    }
-
-    function toggleGitFields() {
-        const remove = $("#myGitRemove").is(":checked");
-        $("#myGitFields").toggleClass("d-none", remove).find("input, button").prop("disabled", remove);
-        if (remove) $("#myGitSecret").val("");
     }
 
     function settingsError(response) {
@@ -339,15 +275,6 @@
             data.name = $("#myUserSettingsName").val();
             data.email = $("#myUserSettingsEmail").val();
         }
-        const credentials = {
-            origin: $("#myGitOrigin").val(),
-            username: $("#myGitUsername").val(),
-            secret: $("#myGitSecret").val()
-        };
-        data.git = {credentials: null};
-        if (!$("#myGitRemove").is(":checked") && (gitCredentialsConfigured || credentials.origin || credentials.username || credentials.secret)) {
-            data.git.credentials = credentials;
-        }
         $.ajax({
             type: "PATCH",
             url: window.routes.Api.updateUser(window.signedinUser.id),
@@ -364,7 +291,6 @@
             error: settingsError,
             complete: function() {
                 settingsForm.find("input, select, button").prop("disabled", false);
-                toggleGitFields();
             }
         });
     });
@@ -502,3 +428,7 @@
     });
 
 </script>
+
+@views.html.gui.page.aiProxiesModal(request)
+
+@views.html.gui.page.userGitCredentialsModal(request)

@@ -27,6 +27,8 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
+import static configuration.common.GitCredentials.ENCRYPTED_SECRET;
+import static configuration.common.GitCredentials.SECRET;
 
 /**
  * Stores and manages Git credentials. Users can manage their own credentials; study-connection credentials require the
@@ -198,7 +200,7 @@ public class GitCredentialsService {
             if (credentials.isNull()) git.remove("credentials");
             else {
                 checkPatchFields(credentials, "git.credentials", scope.equals("study")
-                        ? new String[]{"username", "secret"} : new String[]{"origin", "username", "secret"});
+                        ? new String[]{"username", SECRET} : new String[]{"origin", "username", SECRET});
                 var merged = git.withObject("/credentials");
                 credentials.fields().forEachRemaining(field -> merged.set(field.getKey(), field.getValue()));
             }
@@ -302,15 +304,15 @@ public class GitCredentialsService {
             if (username.indexOf(':') >= 0)
                 throw new FieldValidationException(fieldPath + ".username", "Git usernames cannot contain colons.");
             next.put("origin", normalized);
-            String secret = next.path("secret").asText("");
+            String secret = next.path(SECRET).asText("");
             var previous = stored.at(credentialsPointer);
             if (secret.isEmpty()) {
                 if (!normalized.equals(previous.path("origin").asText()) || !username.equals(previous.path("username").asText())
-                        || !previous.hasNonNull("encryptedSecret"))
+                        || !previous.hasNonNull(ENCRYPTED_SECRET))
                     throw new FieldValidationException(fieldPath + ".secret", "Provide a secret for new or changed credentials.");
-                next.set("encryptedSecret", previous.get("encryptedSecret"));
-            } else next.put("encryptedSecret", encryption.encrypt(secret, owner + "\0" + normalized + "\0" + username));
-            next.remove("secret");
+                next.set(ENCRYPTED_SECRET, previous.get(ENCRYPTED_SECRET));
+            } else next.put(ENCRYPTED_SECRET, encryption.encrypt(secret, owner + "\0" + normalized + "\0" + username));
+            next.remove(SECRET);
         }
         return result;
     }
@@ -374,15 +376,15 @@ public class GitCredentialsService {
             throw new FieldValidationException("username", "Use a Git username of at most 255 characters without colons or control characters.");
         }
         if (secret != null && secret.length() > 16384)
-            throw new FieldValidationException("secret", "The Git password or token is too long.");
+            throw new FieldValidationException(SECRET, "The Git password or token is too long.");
         if (secret == null || secret.isEmpty()) {
             if (credentials.encryptedSecret() == null)
-                throw new FieldValidationException("secret", "Provide a Git password or token.");
+                throw new FieldValidationException(SECRET, "Provide a Git password or token.");
             if (!Objects.equals(username, credentials.username())) {
-                throw new FieldValidationException("secret", "Provide a new Git password or token when changing the username.");
+                throw new FieldValidationException(SECRET, "Provide a new Git password or token when changing the username.");
             }
             if (!Objects.equals(normalized, credentials.origin())) {
-                throw new FieldValidationException("secret", "Provide a new Git password or token when changing the origin.");
+                throw new FieldValidationException(SECRET, "Provide a new Git password or token when changing the origin.");
             }
         }
         return normalized;

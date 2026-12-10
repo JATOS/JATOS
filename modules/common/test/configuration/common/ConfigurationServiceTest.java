@@ -4,7 +4,6 @@ import com.fasterxml.jackson.databind.JsonNode;
 import exceptions.common.FieldValidationException;
 import json.common.DefaultJson;
 import models.common.Study;
-import models.common.User;
 import org.junit.Test;
 import play.libs.Json;
 
@@ -55,19 +54,17 @@ public class ConfigurationServiceTest {
 
     @Test
     public void anonymousAccessIsStudyOnlyAndDefaultsToFalse() {
-        User owner = new User("owner", "Owner", "owner@example.org");
         Study study = new Study();
         var anonymous = Json.parse("{\"connections\":{\"git\":{\"anonymous\":true}}}");
         ConfigurationService.validate(anonymous, "study");
         assertThrows(FieldValidationException.class, () -> ConfigurationService.validate(anonymous, "user"));
         assertThrows(FieldValidationException.class, () -> ConfigurationService.validate(
                 Json.parse("{\"git\":{\"anonymous\":false}}"), "user"));
-        owner.setConfiguration(Json.parse("{\"git\":{\"anonymous\":true}}")); // Ignore unsupported user settings.
-        assertFalse(ConfigurationService.effective(null, owner).has("anonymous"));
-        assertFalse(ConfigurationService.effective(study, owner).path("anonymous").path("value").asBoolean());
+        assertFalse(ConfigurationService.effective(null).has("anonymous"));
+        assertFalse(ConfigurationService.effective(study).path("anonymous").path("value").asBoolean());
         study.setConfiguration(anonymous);
-        assertTrue(ConfigurationService.effective(study, owner).path("anonymous").path("value").asBoolean());
-        assertEquals("study", ConfigurationService.effective(study, owner).path("anonymous").path("source").asText());
+        assertTrue(ConfigurationService.effective(study).path("anonymous").path("value").asBoolean());
+        assertEquals("study", ConfigurationService.effective(study).path("anonymous").path("source").asText());
     }
 
     @Test

@@ -2,15 +2,15 @@ openapi: 3.0.3
 info:
   title: JATOS API
   description: |
-    This is the JATOS API specification using OpenAPI.
+    This is the JATOS researcher and administrator API specification using OpenAPI.
+    Participant-facing APIs are documented separately in publix-api.yaml.
 
     Each operation states its authorization requirements. Roles are additive:
     ADMIN does not automatically grant USER or SUPERUSER permissions.
     Study owners are also study members. For components, batches, groups, study codes,
     and results, membership refers to their containing study. A caller must satisfy
     both the listed role requirements and any membership or ownership requirement.
-    Except for the public participant proxy, API calls require an active authenticated
-    account. The bearer token security scheme documents authentication for API clients.
+    API calls require an active authenticated account. The bearer token security scheme documents authentication for API clients.
   license:
     name: Apache 2.0
     url: https://www.apache.org/licenses/LICENSE-2.0.html
@@ -2699,154 +2699,137 @@ paths:
         '403':
           $ref: "#/components/responses/ForbiddenError"
 
-  /publix/api/v1/studyResults/{studyResultUuid}/openai:
+  /jatos/api/v1/studies/{id}/ai/openai/properties:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
     get:
-      security: []
-      summary: Proxy GET request to OpenAI API
+      summary: Read OpenAI proxy configuration
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a GET request to the OpenAI API for a running study.
-        The OpenAI API key must be configured in `jatos.conf`.
-      tags:
-        - publix
-      parameters:
-        - $ref: '#/components/parameters/StudyResultUuidParameter'
+        Available to the study owner or enabled superuser. Configuration is selected as a whole from user,
+        then global properties. No individual properties inherit.
       responses:
         '200':
-          description: Successful proxy response from OpenAI
-        '403':
-          $ref: "#/components/responses/ForbiddenError"
-        '429':
-          $ref: "#/components/responses/TooManyRequestsError"
-
-    post:
-      summary: Proxy POST request to OpenAI API
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+    patch:
+      summary: Update OpenAI proxy configuration
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a POST request with an optional JSON body to the OpenAI API.
-        The OpenAI API key must be configured in `jatos.conf`.
-      tags:
-        - publix
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/StudyResultUuidParameter'
+        Available to the study owner or enabled superuser.
+        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
+        key already stored at this scope.
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/OpenAiProxyPropertiesRequest'
       responses:
         '200':
-          description: Successful proxy response from OpenAI
-        '403':
-          $ref: "#/components/responses/ForbiddenError"
-        '429':
-          $ref: "#/components/responses/TooManyRequestsError"
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
 
-    delete:
-      summary: Proxy DELETE request to OpenAI API
-      description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a DELETE request to the OpenAI API for a running study.
-        The OpenAI API key must be configured in `jatos.conf`.
-      tags:
-        - publix
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/StudyResultUuidParameter'
-      responses:
-        '200':
-          description: Successful proxy response from OpenAI
-        '403':
-          $ref: "#/components/responses/ForbiddenError"
-        '429':
-          $ref: "#/components/responses/TooManyRequestsError"
-
-  /publix/api/v1/studyResults/{studyResultUuid}/openai/{path}:
+  /jatos/api/v1/users/{id}/ai/openai/properties:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
     get:
-      summary: Proxy GET request to specific OpenAI endpoint
+      summary: Read OpenAI proxy configuration
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a GET request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study. The OpenAI API key must be configured in `jatos.conf`.
-      tags:
-        - publix
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/StudyResultUuidParameter'
-        - $ref: '#/components/parameters/OpenAiPathParameter'
+        Available only to the user identified by id (the signed-in user). Configuration is selected as a whole from user,
+        then global properties. No individual properties inherit.
       responses:
         '200':
-          description: Successful proxy response from OpenAI
-        '403':
-          $ref: "#/components/responses/ForbiddenError"
-        '429':
-          $ref: "#/components/responses/TooManyRequestsError"
-
-    post:
-      summary: Proxy POST request to specific OpenAI endpoint
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+    patch:
+      summary: Update OpenAI proxy configuration
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a POST request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study. The OpenAI API key must be configured in `jatos.conf`.
-      tags:
-        - publix
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/StudyResultUuidParameter'
-        - $ref: '#/components/parameters/OpenAiPathParameter'
+        Available only to the user identified by id (the signed-in user).
+        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
+        key already stored at this scope.
       requestBody:
+        required: true
         content:
           application/json:
             schema:
-              type: object
+              $ref: '#/components/schemas/OpenAiProxyPropertiesRequest'
       responses:
         '200':
-          description: Successful proxy response from OpenAI
-        '403':
-          $ref: "#/components/responses/ForbiddenError"
-        '429':
-          $ref: "#/components/responses/TooManyRequestsError"
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
 
-    delete:
-      summary: Proxy DELETE request to specific OpenAI endpoint
+  /jatos/api/v1/studies/{id}/ai/anthropic/properties:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: string}}
+    get:
+      summary: Read Anthropic proxy configuration
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a DELETE request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study. The OpenAI API key must be configured in `jatos.conf`.
-      tags:
-        - publix
-      security: []
-      parameters:
-        - $ref: '#/components/parameters/StudyResultUuidParameter'
-        - $ref: '#/components/parameters/OpenAiPathParameter'
+        Available to the study owner or enabled superuser. Configuration is selected as a whole from study,
+        owner, then global properties. No individual properties inherit.
       responses:
         '200':
-          description: Successful proxy response from OpenAI
-        '403':
-          $ref: "#/components/responses/ForbiddenError"
-        '429':
-          $ref: "#/components/responses/TooManyRequestsError"
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+    patch:
+      summary: Update Anthropic proxy configuration
+      description: >-
+        Available to the study owner or enabled superuser.
+        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
+        key already stored at this scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnthropicProxyPropertiesRequest'
+      responses:
+        '200':
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
 
-
+  /jatos/api/v1/users/{id}/ai/anthropic/properties:
+    parameters:
+      - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
+    get:
+      summary: Read Anthropic proxy configuration
+      description: >-
+        Available only to the user identified by id (the signed-in user). Configuration is selected as a whole from user,
+        then global properties. No individual properties inherit.
+      responses:
+        '200':
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
+    patch:
+      summary: Update Anthropic proxy configuration
+      description: >-
+        Available only to the user identified by id (the signed-in user).
+        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
+        key already stored at this scope.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnthropicProxyPropertiesRequest'
+      responses:
+        '200':
+          description: Configuration status; no secrets are returned.
+        '400': {$ref: '#/components/responses/BadRequestError'}
+        '401': {$ref: '#/components/responses/UnauthorizedError'}
+        '403': {$ref: '#/components/responses/ForbiddenError'}
 security:
   - BearerAuth: [ ]
 
@@ -2973,6 +2956,13 @@ components:
       required: true
       schema: { type: string }
       description: The specific OpenAI API endpoint path
+
+    AnthropicPathParameter:
+      in: path
+      name: path
+      required: true
+      schema: { type: string }
+      description: Path appended to the configured Anthropic API base path
 
   requestBodies:
     ResultIdsJsonBody:
@@ -3129,6 +3119,12 @@ components:
         application/json:
           schema: { $ref: '#/components/schemas/ApiEnvelopeError' }
 
+    UnsupportedMediaTypeError:
+      description: Non-JSON request bodies are not supported. Rejected before consuming proxy quota.
+      content:
+        application/json:
+          schema: { $ref: '#/components/schemas/ApiEnvelopeError' }
+
     TooManyRequestsError:
       description: Too many requests
       content:
@@ -3136,6 +3132,34 @@ components:
           schema: { $ref: '#/components/schemas/ApiEnvelopeError' }
 
   schemas:
+    OpenAiProxyPropertiesRequest:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [allowed, urlBasePath, callLimit, timeoutSeconds]
+      properties:
+        organizationId: {type: string, minLength: 1, maxLength: 255}
+        projectId: {type: string, minLength: 1, maxLength: 255}
+        allowed: {type: boolean}
+        secret: {type: string, maxLength: 16384, writeOnly: true}
+        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        callLimit: {type: integer, minimum: -1}
+        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
+
+    AnthropicProxyPropertiesRequest:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [allowed, urlBasePath, callLimit, timeoutSeconds, apiVersion]
+      properties:
+        apiVersion: {type: string, minLength: 10, maxLength: 10, example: "2026-10-21"}
+        workspaceId: {type: string, minLength: 1, maxLength: 255}
+        allowed: {type: boolean}
+        secret: {type: string, maxLength: 16384, writeOnly: true}
+        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        callLimit: {type: integer, minimum: -1}
+        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
+
     ApiEnvelopeSize:
       type: object
       required: [apiVersion, data]
@@ -3228,7 +3252,7 @@ components:
                 - STUDY_LOCKED
                 - TOO_LARGE
                 - CLIENT_ERROR
-                - OPENAI_ERROR
+                - AI_PROXY_ERROR
                 - UNSPECIFIED
                 - UNEXPECTED_ERROR
             message: { type: string }

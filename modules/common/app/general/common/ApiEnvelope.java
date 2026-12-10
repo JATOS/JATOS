@@ -47,7 +47,7 @@ public class ApiEnvelope {
         STUDY_LOCKED,
         TOO_LARGE,
         CLIENT_ERROR,
-        OPENAI_ERROR,
+        AI_PROXY_ERROR,
         UNSPECIFIED,
         UNEXPECTED_ERROR,
     }

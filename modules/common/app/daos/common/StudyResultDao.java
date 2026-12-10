@@ -568,22 +568,6 @@ public class StudyResultDao extends AbstractDao {
         });
     }
 
-    /**
-     * Checks if the number of OpenAI calls for the given StudyResult is lower than the threshold (callLimit). If yes,
-     * it increments the counter and returns true. If the threshold is reached, it returns false.
-     */
-    public boolean checkAndIncrementOpenAiApiCount(String uuid, int callLimit) {
-        return withTransaction(em -> {
-            int updatedRows = em.createQuery("""
-                            UPDATE StudyResult sr SET sr.openAiApiCount = sr.openAiApiCount + 1
-                            WHERE sr.uuid = :uuid AND sr.openAiApiCount < :callLimit""")
-                    .setParameter("uuid", uuid)
-                    .setParameter("callLimit", callLimit)
-                    .executeUpdate();
-            return updatedRows > 0;
-        });
-    }
-
     public String findUrlQueryParametersByUuid(String uuid) {
         return forReadOnly((EntityManager em) ->
                 em.createQuery("SELECT sr.urlQueryParameters FROM StudyResult sr WHERE sr.uuid = :uuid", String.class)

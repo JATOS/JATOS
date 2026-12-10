@@ -16,6 +16,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import static com.fasterxml.jackson.annotation.JsonProperty.Access.WRITE_ONLY;
+import static configuration.common.GitCredentials.SECRET;
 
 /**
  * Study connection properties. Uses "Present" fields to indicate if a property was present in the JSON. If it wasn't
@@ -209,7 +210,7 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
                 else {
                     var values = json.putObject("credentials");
                     if (credentials.isUsernamePresent()) values.put("username", credentials.getUsername());
-                    if (credentials.isSecretPresent()) values.put("secret", credentials.getSecret());
+                    if (credentials.isSecretPresent()) values.put(SECRET, credentials.getSecret());
                 }
             }
             return json;

@@ -1,6 +1,17 @@
 type: object
 additionalProperties: false
 properties:
+  ai:
+    type: object
+    properties:
+      openai:
+        type: object
+        properties:
+          proxy: {$ref: openai.schema.yaml}
+      anthropic:
+        type: object
+        properties:
+          proxy: {$ref: anthropic.schema.yaml}
   git:
     type: object
     additionalProperties: false

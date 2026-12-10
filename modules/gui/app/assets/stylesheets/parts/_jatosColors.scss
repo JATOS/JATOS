@@ -244,3 +244,15 @@ input:focus:checked + .slider-admin {
     --bs-btn-disabled-bg: #{shade-color($admin-color, 5%)};
     --bs-btn-disabled-border-color: #{shade-color($admin-color, 5%)};
 }
+
+// Remove toggles use the same danger color in every configuration scope.
+input.checkbox-danger:checked,
+input:checked + .slider-danger {
+    background-color: var(--bs-danger);
+    border-color: var(--bs-danger);
+}
+
+input.checkbox-danger:focus,
+input:focus + .slider-danger {
+    box-shadow: 0 0 0 .25rem rgba(var(--bs-danger-rgb), .25);
+}

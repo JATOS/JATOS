@@ -90,12 +90,12 @@ public class HttpUtils {
     }
 
     /**
-     * Checks if the given request is a JATOS API request. An API request has a URL path that starts with '/jatos/api/'
-     * after JATOS' configured base URL path.
+     * Checks for researcher or participant API routes after JATOS' configured base URL path.
      */
     public static boolean isApiRequest(Http.RequestHeader request) {
         String base = Common.getJatosUrlBasePath().replaceAll("/$", "");
-        return request.path().startsWith(base + "/jatos/api/");
+        return request.path().startsWith(base + "/jatos/api/")
+                || request.path().startsWith(base + "/publix/api/");
     }
 
     public static boolean isApiRequest() {

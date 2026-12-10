@@ -6,7 +6,6 @@ import com.fasterxml.jackson.dataformat.yaml.YAMLMapper;
 import exceptions.common.FieldValidationException;
 import general.common.Common;
 import models.common.Study;
-import models.common.User;
 import play.libs.Json;
 
 import java.io.IOException;
@@ -16,7 +15,7 @@ import java.util.Map;
 
 /**
  * Handles configuration stored as JSON in database entities such as User and Study. Bundled YAML schemas define the
- * allowed settings for each scope and are used to validate configuration. Also resolves inherited settings and prepares
+ * allowed properties for each scope and are used to validate configuration. Also resolves inherited properties and prepares
  * configuration for API responses and exports.
  *
  * The YAML schemas use a subset of the JSON Schema standard: {@code type} defines the value type, {@code properties}
@@ -30,7 +29,7 @@ import java.util.Map;
  */
 public final class ConfigurationService {
 
-    private static final List<String> SCHEMA_NAMES = List.of("study", "user", "git-credentials");
+    private static final List<String> SCHEMA_NAMES = List.of("study", "user", "git-credentials", "openai", "anthropic");
     private static final Map<String, JsonNode> SCHEMAS = loadSchemas();
     private static final List<String> SUPPORTED_SCOPES = List.of("study", "user");
     private static final String SCHEMA_DIR = "db-config-schemas";
@@ -146,7 +145,11 @@ public final class ConfigurationService {
         // User credentials and study connection credentials have different storage paths.
         for (String pointer : List.of("/git/credentials", "/connections/git/credentials")) {
             if (result.at(pointer).isObject())
-                ((ObjectNode) result.at(pointer)).remove(List.of("secret", "encryptedSecret"));
+                ((ObjectNode) result.at(pointer)).remove(List.of(GitCredentials.SECRET, GitCredentials.ENCRYPTED_SECRET));
+        }
+        for (AiProvider provider : AiProvider.values()) {
+            JsonNode properties = new AiProxyConfigurationAccessor(result, provider).get();
+            if (properties instanceof ObjectNode object) object.remove(List.of(AiProvider.SECRET, AiProvider.ENCRYPTED_SECRET));
         }
         return result;
     }
@@ -157,27 +160,27 @@ public final class ConfigurationService {
     public static ObjectNode forExport(ObjectNode stored) {
         ObjectNode result = stored.deepCopy();
         // Connection locations, credentials, and access mode belong to this installation.
-        result.remove("connections");
+        result.remove(List.of("connections", "ai"));
         return result;
     }
 
     /**
-     * Validates archive configuration, rejecting installation-local settings.
+     * Validates archive configuration, rejecting installation-local properties.
      */
     public static void validateImport(JsonNode value) {
         validate(value, "study");
-        if (value.has("connections"))
+        if (value.has("connections") || value.has("ai"))
             throw new FieldValidationException("config",
-                    "Study archives cannot contain connection locations, Git credentials or access mode.");
+                    "Study archives cannot contain connection locations, credentials, access mode or AI proxy properties.");
     }
 
     public record Value(JsonNode value, String source) {}
 
     /**
-     * Returns effective nonsecret Git settings (the values JATOS will actually use after resolving inheritance) and
+     * Returns effective nonsecret Git properties (the values JATOS will actually use after resolving inheritance) and
      * their sources for display.
      */
-    public static ObjectNode effective(Study study, User owner) {
+    public static ObjectNode effective(Study study) {
         ObjectNode result = Json.newObject();
         result.set("timeout", Json.toJson(new Value(Json.toJson(Common.getStudyConnectionsGitTimeout() == null ? 120 : Common.getStudyConnectionsGitTimeout().getSeconds()), "global")));
         result.set("name", Json.toJson(new Value(Json.toJson(Common.getStudyConnectionsGitIdentityName()), "global")));

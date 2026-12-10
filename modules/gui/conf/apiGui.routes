@@ -112,3 +112,9 @@ GET      /jatos/api/v1/users/:id                                            @con
 PATCH    /jatos/api/v1/users/:id                                            @controllers.gui.api.UserApi.updateUser(request: Request, id: Long)
 DELETE   /jatos/api/v1/users/:id                                            @controllers.gui.api.UserApi.deleteUser(id: Long)
 PATCH    /jatos/api/v1/users/:id/roles                                      @controllers.gui.api.UserApi.changeUserRole(request: Request, id: Long)
+
+# AI proxy configuration
+GET      /jatos/api/v1/studies/:id/ai/:provider/properties                  @controllers.gui.api.AiProxyApi.getOrUpdateStudyAiProxyConfiguration(request: Request, id, provider)
+PATCH    /jatos/api/v1/studies/:id/ai/:provider/properties                  @controllers.gui.api.AiProxyApi.getOrUpdateStudyAiProxyConfiguration(request: Request, id, provider)
+GET      /jatos/api/v1/users/:id/ai/:provider/properties                    @controllers.gui.api.AiProxyApi.getOrUpdateUserAiProxyConfiguration(request: Request, id: Long, provider)
+PATCH    /jatos/api/v1/users/:id/ai/:provider/properties                    @controllers.gui.api.AiProxyApi.getOrUpdateUserAiProxyConfiguration(request: Request, id: Long, provider)

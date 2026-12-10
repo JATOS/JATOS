@@ -21,6 +21,15 @@
                             </select>
                         </div>
                     </div>
+                    <div class="row mb-3" id="studyConnectionDisconnectRow">
+                        <label class="col-sm-3 col-form-label" for="studyConnectionDisconnect" data-bs-tooltip="Removes only the selected connection settings when you save. Other connections and study content are kept.">Remove connection</label>
+                        <div class="col-sm-9 pt-2">
+                            <label class="switch no-info-icon">
+                                <input id="studyConnectionDisconnect" type="checkbox" class="form-check-input checkbox-danger">
+                                <span class="slider slider-danger round"></span>
+                            </label>
+                        </div>
+                    </div>
                     <div id="studyConnectionGit" class="d-none">
                         <div class="row mb-3">
                             <label class="col-sm-3 col-form-label" for="studyConnectionGitUrl" data-bs-tooltip="HTTPS only. Do not put a username or token in the URL.">Repository URL<span class="input-required" data-bs-tooltip="required"></span></label>
@@ -36,7 +45,7 @@
                         </div>
                         <div class="card card-body mt-5 card-with-border-title">
                             <div class="card-title px-2">
-                                <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from their user settings; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
+                                <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from Git credentials in the user sidebar; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
                             </div>
                             <div class="row mb-3">
                                 <label class="col-sm-3 col-form-label" for="studyConnectionAnonymous" data-bs-tooltip="When checked, connect without credentials. When unchecked, use study, owner, or global credentials when available; otherwise connect anonymously.">Anonymous access</label>
@@ -49,16 +58,15 @@
                             </div>
                             <div class="row mb-3">
                                 <div class="col-sm-9 offset-sm-3">
-                                    <span id="studyConnectionCredentialStatus" class="text-muted" role="status" aria-live="polite"></span>
-                                    <i class="bi-info-circle no-info-icon" tabindex="0" aria-label="About credential selection" data-bs-trigger="hover focus"></i>
+                                    <span id="studyConnectionCredentialStatus" class="text-muted" role="status"></span>
                                 </div>
                             </div>
                             <div id="studyConnectionRemoveCredentialsRow" class="row mb-3 d-none">
                                 <label class="col-sm-3 col-form-label" for="studyConnectionRemoveCredentials" data-bs-tooltip="Removes only this study's Git credentials. The connection, including the repository URL and branch, is kept.">Remove study credentials</label>
                                 <div class="col-sm-9 pt-2">
                                     <label class="switch no-info-icon">
-                                        <input type="checkbox" class="form-check-input checkbox-study" id="studyConnectionRemoveCredentials" name="removeCredentials">
-                                        <span class="slider slider-study round"></span>
+                                        <input type="checkbox" class="form-check-input checkbox-danger" id="studyConnectionRemoveCredentials" name="removeCredentials">
+                                        <span class="slider slider-danger round"></span>
                                     </label>
                                 </div>
                             </div>
@@ -74,8 +82,8 @@
                                     <div class="col-sm-9">
                                         <div class="input-group">
                                             <input class="form-control" id="studyConnectionSecret" name="git.credentials.secret" type="password" maxlength="16384" autocomplete="new-password">
-                                            <button class="btn btn-nav" id="studyConnectionSecretVisibility" type="button" aria-label="Show password or access token" aria-pressed="false" aria-controls="studyConnectionSecret">
-                                                <i class="bi-eye-slash-fill" aria-hidden="true"></i>
+                                            <button class="btn btn-nav" id="studyConnectionSecretVisibility" type="button">
+                                                <i class="bi-eye-slash-fill"></i>
                                             </button>
                                         </div>
                                         <div class="form-text">Stored passwords/tokens are never displayed after they were saved.</div>
@@ -94,7 +102,6 @@
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
-                <button type="button" class="btn btn-outline-danger d-none" id="studyConnectionDisconnect" data-bs-tooltip="Removes only the selected connection's settings. Other connections and the actual Git repository or local folder are kept.">Disconnect</button>
                 <button type="submit" form="studyConnectionsForm" class="btn btn-study" id="studyConnectionSave">Save</button>
             </div>
         </div>
@@ -133,14 +140,11 @@
                 : window.study.isLocked ? "Unlock this study first."
                 : !configured && !owner ? "Only the study owner can configure connections." : "";
             $(this).prop("disabled", !!reason);
-            $(this).parent().attr("title", reason).attr("aria-label", reason ? $(this).text() + ": " + reason : null).attr("tabindex", reason ? "0" : null);
+            $(this).parent().attr("title", reason).attr("tabindex", reason ? "0" : null);
         });
     }
 
-    $("#studyConnectionDisconnect").on("click", function() {
-        disconnect = true;
-        form.trigger("submit");
-    });
+    $("#studyConnectionDisconnect").on("change", toggleFieldsByType);
 
     $("#studyConnectionsModal").on("show.bs.modal", function(event) {
         // Remember an import/export action so it can continue after its connection is configured.
@@ -149,10 +153,12 @@
         requestedType = pendingImportExport ? (operation === "PUSH" || operation === "PULL" ? "GIT" : "LOCAL_FOLDER") : null;
         disconnect = false;
         form[0].reset();
+        $("#studyConnectionSecret").attr("placeholder", "");
         FormValidation.clear("#studyConnectionsForm");
         setSecretVisibility(false);
         credentialsConfigured = false;
-        $("#studyConnectionDisconnect").addClass("d-none").prop("disabled", true);
+        $("#studyConnectionDisconnectRow").addClass("d-none");
+        $("#studyConnectionDisconnect").prop("disabled", true);
         $("#studyConnectionRemoveCredentialsRow").addClass("d-none");
         $("#studyConnectionCredentialStatus").text("");
         alerts.hideAll();
@@ -174,6 +180,7 @@
         pendingImportExport = null;
         requestedType = null;
         form[0].reset();
+        $("#studyConnectionSecret").attr("placeholder", "");
         setSecretVisibility(false);
         $("#studyConnectionUsername, #studyConnectionSecret").val("");
     });
@@ -181,6 +188,7 @@
     function fillStudyConnectionsForm(data) {
         connectionData = data;
         credentialsConfigured = !!data.git?.credentials;
+        $("#studyConnectionSecret").attr("placeholder", credentialsConfigured ? "•••••" : "");
         form.find("input, select").prop("disabled", false);
         const folderOption = $("#studyConnectionType option[value='LOCAL_FOLDER']");
         folderOption.prop("disabled", !data.localFolderAllowed && !data.localFolder?.path);
@@ -211,8 +219,6 @@
     function setSecretVisibility(visible) {
         $("#studyConnectionSecret").attr("type", visible ? "text" : "password");
         $("#studyConnectionSecretVisibility")
-            .attr("aria-label", visible ? "Hide password or access token" : "Show password or access token")
-            .attr("aria-pressed", String(visible))
             .find("i").toggleClass("bi-eye-fill", visible).toggleClass("bi-eye-slash-fill", !visible);
     }
 
@@ -225,23 +231,30 @@
         const type = $("#studyConnectionType").val();
         const git = type === "GIT";
         const folder = type === "LOCAL_FOLDER";
-        $("#studyConnectionGit").toggleClass("d-none", !git).find("input, select").prop("disabled", !git);
-        $("#studyConnectionFolder").toggleClass("d-none", !folder).find("input").prop("disabled", !folder);
-        $("#studyConnectionRemoveCredentialsRow").toggleClass("d-none", !git || !credentialsConfigured);
-        $("#studyConnectionRemoveCredentials").prop("disabled", !git || !credentialsConfigured);
-        const replace = git && !$("#studyConnectionRemoveCredentials").is(":checked");
+        const configured = !!(git ? connectionData.git?.url : connectionData.localFolder?.path);
+        if (!configured) $("#studyConnectionDisconnect").prop("checked", false);
+        disconnect = configured && $("#studyConnectionDisconnect").is(":checked");
+        $("#studyConnectionGit").toggleClass("d-none", !git || disconnect).find("input, select").prop("disabled", !git || disconnect);
+        $("#studyConnectionFolder").toggleClass("d-none", !folder || disconnect).find("input").prop("disabled", !folder || disconnect);
+        $("#studyConnectionRemoveCredentialsRow").toggleClass("d-none", !git || !credentialsConfigured || disconnect);
+        $("#studyConnectionRemoveCredentials").prop("disabled", !git || !credentialsConfigured || disconnect);
+        const replace = git && !disconnect && !$("#studyConnectionRemoveCredentials").is(":checked");
         $("#studyConnectionCredentials").toggleClass("d-none", !replace).find("input").prop("disabled", !replace);
         if (!replace) $("#studyConnectionSecret").val("");
-        save.prop("disabled", !type || (folder && !connectionData.localFolderAllowed));
-        const configured = !!(git ? connectionData.git?.url : connectionData.localFolder?.path);
-        $("#studyConnectionDisconnect").toggleClass("d-none", !configured).prop("disabled", !configured);
+        save.prop("disabled", !type || (folder && !connectionData.localFolderAllowed && !disconnect));
+        $("#studyConnectionDisconnectRow").toggleClass("d-none", !configured);
+        $("#studyConnectionDisconnect").prop("disabled", !configured);
     }
 
-    $("#studyConnectionType, #studyConnectionRemoveCredentials").on("change", toggleFieldsByType);
+    $("#studyConnectionType").on("change", function() {
+        $("#studyConnectionDisconnect").prop("checked", false);
+        toggleFieldsByType();
+    });
+    $("#studyConnectionRemoveCredentials").on("change", toggleFieldsByType);
 
     form.on("submit", function(event) {
         event.preventDefault();
-        if (save.prop("disabled") && !disconnect) return;
+        if (save.prop("disabled")) return;
         FormValidation.clear("#studyConnectionsForm");
         $("#studyConnectionsModal button").prop("disabled", true);
         form.find("input, select").prop("disabled", true);

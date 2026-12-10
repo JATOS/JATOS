@@ -81,7 +81,7 @@ class ErrorHandler @Inject() extends HttpErrorHandler {
           request,
           InternalServerError,
           "Unexpected error - check logs to get more information.",
-          ErrorCode.UNEXPECTED_ERROR
+          e.getErrorCode
         )
 
       case e: HttpException =>

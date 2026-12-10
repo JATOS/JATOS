@@ -359,6 +359,7 @@ public class StudyService {
             var oldConfig = study.getConfiguration();
             if (oldConfig.has("connections"))
                 updatedConfigForExport.set("connections", oldConfig.get("connections"));
+            if (oldConfig.has("ai")) updatedConfigForExport.set("ai", oldConfig.get("ai"));
             study.setConfiguration(updatedConfigForExport);
         }
         study.setTitle(updatedStudy.getTitle());

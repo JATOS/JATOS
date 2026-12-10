@@ -12,7 +12,16 @@ import java.nio.file.Path;
 public class OpenApi extends Controller {
 
     public Result specs() {
-        var path = Path.of(Common.getBasepath(),"jatos-api.yaml");
+        return readSpecification("jatos-api.yaml");
+    }
+
+    public Result publixSpecs() {
+        return readSpecification("publix-api.yaml");
+    }
+
+    /** Serves only filenames selected by the controller, never a request-supplied path. */
+    private Result readSpecification(String filename) {
+        var path = Path.of(Common.getBasepath(), filename);
         if (Files.exists(path)) {
             try {
                 return ok(Files.readString(path)).as("text/yaml");

@@ -1,0 +1,32 @@
+# Participant API routes (higher priority routes first).
+
+### Publix API ###
+
+# OpenAI proxy
++ nocsrf
+GET     /publix/api/v1/studyResults/:studyResultUuid/openai         @controllers.publix.api.OpenAiProxy.proxy(request:Request, path = "" , studyResultUuid)
++ nocsrf
+GET     /publix/api/v1/studyResults/:studyResultUuid/openai/*path   @controllers.publix.api.OpenAiProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+POST    /publix/api/v1/studyResults/:studyResultUuid/openai         @controllers.publix.api.OpenAiProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+POST    /publix/api/v1/studyResults/:studyResultUuid/openai/*path   @controllers.publix.api.OpenAiProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+DELETE  /publix/api/v1/studyResults/:studyResultUuid/openai         @controllers.publix.api.OpenAiProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+DELETE  /publix/api/v1/studyResults/:studyResultUuid/openai/*path   @controllers.publix.api.OpenAiProxy.proxy(request:Request, path, studyResultUuid)
+
+
+# Anthropic proxy
++ nocsrf
+GET /publix/api/v1/studyResults/:studyResultUuid/anthropic @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+GET /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+POST /publix/api/v1/studyResults/:studyResultUuid/anthropic @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+POST /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+DELETE /publix/api/v1/studyResults/:studyResultUuid/anthropic @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+DELETE /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)

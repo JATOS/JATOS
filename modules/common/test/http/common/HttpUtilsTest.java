@@ -231,6 +231,15 @@ public class HttpUtilsTest {
     }
 
     @Test
+    public void isApiRequestRecognizesParticipantApiOnlyWithinItsPrefix() {
+        String base = jatosUrlBasePath();
+        assertTrue(HttpUtils.isApiRequest(Helpers.fakeRequest("POST",
+                base + "/publix/api/v1/studyResults/run/openai").build()));
+        assertFalse(HttpUtils.isApiRequest(Helpers.fakeRequest("GET", base + "/publix/api").build()));
+        assertFalse(HttpUtils.isApiRequest(Helpers.fakeRequest("GET", base + "/publix/study").build()));
+    }
+
+    @Test
     public void isApiRequestReturnsFalseForGuiPath() {
         Http.Request request = Helpers.fakeRequest("GET", "/jatos/admin").build();
 

@@ -149,11 +149,20 @@ public class Common {
     private static Duration groupsCleaningInterval;
     private static Duration groupsCleaningMemberIdleAfter;
     private static Duration lastSeenDateUpdateThreshold;
-    private static boolean openAiAllowed;
-    private static String openAiApiKey;
-    private static String openAiUrlBasePath;
-    private static int openAiCallLimit;
-    private static Duration openAiTimeout;
+    private static boolean anthropicProxyAllowed;
+    private static String anthropicProxyApiKey;
+    private static String anthropicProxyUrlBasePath;
+    private static int anthropicProxyCallLimit;
+    private static Duration anthropicProxyTimeout;
+    private static String anthropicProxyApiVersion;
+    private static String anthropicProxyWorkspaceId;
+    private static boolean openAiProxyAllowed;
+    private static String openAiProxyApiKey;
+    private static String openAiProxyOrganizationId;
+    private static String openAiProxyProjectId;
+    private static String openAiProxyUrlBasePath;
+    private static int openAiProxyCallLimit;
+    private static Duration openAiProxyTimeout;
     private static List<String> studyConnectionsLocalFolderAllowedRoots;
     private static Duration studyConnectionsGitTimeout;
     private static String studyConnectionsGitCredentialsOrigin;
@@ -314,11 +323,20 @@ public class Common {
         groupsCleaningInterval = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.interval", ChronoUnit.SECONDS);
         groupsCleaningMemberIdleAfter = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.memberIdleAfter", ChronoUnit.SECONDS);
         lastSeenDateUpdateThreshold = getDurationWithDefaultUnit(config, "jatos.studyResult.lastSeenDate.updateThreshold", ChronoUnit.SECONDS);
-        openAiAllowed = config.getBoolean("jatos.openai.allowed");
-        openAiApiKey = config.getString("jatos.openai.apiKey");
-        openAiUrlBasePath = config.getString("jatos.openai.urlBasePath");
-        openAiCallLimit = config.getInt("jatos.openai.callLimit");
-        openAiTimeout = getDurationWithDefaultUnit(config, "jatos.openai.timeout", ChronoUnit.SECONDS);
+        anthropicProxyAllowed = config.getBoolean("jatos.ai.anthropic.proxy.allowed");
+        anthropicProxyApiKey = config.getString("jatos.ai.anthropic.proxy.apiKey");
+        anthropicProxyUrlBasePath = config.getString("jatos.ai.anthropic.proxy.urlBasePath");
+        anthropicProxyCallLimit = config.getInt("jatos.ai.anthropic.proxy.callLimit");
+        anthropicProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.anthropic.proxy.timeout", ChronoUnit.SECONDS);
+        anthropicProxyApiVersion = config.getString("jatos.ai.anthropic.proxy.apiVersion");
+        anthropicProxyWorkspaceId = config.getString("jatos.ai.anthropic.proxy.workspaceId");
+        openAiProxyOrganizationId = config.getString("jatos.ai.openai.proxy.organizationId");
+        openAiProxyProjectId = config.getString("jatos.ai.openai.proxy.projectId");
+        openAiProxyAllowed = config.getBoolean("jatos.ai.openai.proxy.allowed");
+        openAiProxyApiKey = config.getString("jatos.ai.openai.proxy.apiKey");
+        openAiProxyUrlBasePath = config.getString("jatos.ai.openai.proxy.urlBasePath");
+        openAiProxyCallLimit = config.getInt("jatos.ai.openai.proxy.callLimit");
+        openAiProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.openai.proxy.timeout", ChronoUnit.SECONDS);
         studyConnectionsLocalFolderAllowedRoots = getStringList(config, "jatos.studyConnections.localFolder.allowedRoots");
         studyConnectionsGitTimeout = getDurationWithDefaultUnit(config, "jatos.studyConnections.git.timeout", ChronoUnit.SECONDS);
         studyConnectionsGitCredentialsOrigin = config.getString("jatos.studyConnections.git.credentials.origin");
@@ -754,7 +772,9 @@ public class Common {
         return oidcUsernameFrom;
     }
 
-    /** Whether email-based login may bypass the provider's verification claim. */
+    /**
+     * Whether email-based login may bypass the provider's verification claim.
+     */
     public static boolean getOidcAllowUnverifiedEmail() {
         return oidcAllowUnverifiedEmail;
     }
@@ -830,7 +850,9 @@ public class Common {
         return orcidUsernameFrom;
     }
 
-    /** Whether email-based login may bypass the provider's verification claim. */
+    /**
+     * Whether email-based login may bypass the provider's verification claim.
+     */
     public static boolean getOrcidAllowUnverifiedEmail() {
         return orcidAllowUnverifiedEmail;
     }
@@ -909,7 +931,9 @@ public class Common {
         return sramUsernameFrom;
     }
 
-    /** Whether email-based login may bypass the provider's verification claim. */
+    /**
+     * Whether email-based login may bypass the provider's verification claim.
+     */
     public static boolean getSramAllowUnverifiedEmail() {
         return sramAllowUnverifiedEmail;
     }
@@ -990,7 +1014,9 @@ public class Common {
         return conextUsernameFrom;
     }
 
-    /** Whether email-based login may bypass the provider's verification claim. */
+    /**
+     * Whether email-based login may bypass the provider's verification claim.
+     */
     public static boolean getConextAllowUnverifiedEmail() {
         return conextAllowUnverifiedEmail;
     }
@@ -1279,36 +1305,36 @@ public class Common {
         return lastSeenDateUpdateThreshold;
     }
 
-    public static boolean isOpenAiAllowed() {
-        return openAiAllowed;
+    public static boolean isOpenAiProxyAllowed() {
+        return openAiProxyAllowed;
     }
 
     /**
      * OpenAI API key
      */
-    public static String getOpenAiApiKey() {
-        return openAiApiKey;
+    public static String getOpenAiProxyApiKey() {
+        return openAiProxyApiKey;
     }
 
     /**
      * Returns the URL base path used for accessing the OpenAI API.
      */
-    public static String getOpenAiUrlBasePath() {
-        return openAiUrlBasePath;
+    public static String getOpenAiProxyUrlBasePath() {
+        return openAiProxyUrlBasePath;
     }
 
     /**
      * Returns the maximum number of calls allowed to the OpenAI API.
      */
-    public static int getOpenAiCallLimit() {
-        return openAiCallLimit;
+    public static int getOpenAiProxyCallLimit() {
+        return openAiProxyCallLimit;
     }
 
     /**
      * Returns the maximum number of seconds to wait for OpenAI API response.
      */
-    public static Duration getOpenAiTimeout() {
-        return openAiTimeout;
+    public static Duration getOpenAiProxyTimeout() {
+        return openAiProxyTimeout;
     }
 
     /**
@@ -1365,5 +1391,41 @@ public class Common {
      */
     public static boolean isStudyConnectionsGitIdentityUseUserDetails() {
         return studyConnectionsGitIdentityUseUserDetails;
+    }
+
+    public static boolean isAnthropicProxyAllowed() {
+        return anthropicProxyAllowed;
+    }
+
+    public static String getAnthropicProxyApiKey() {
+        return anthropicProxyApiKey;
+    }
+
+    public static String getAnthropicProxyUrlBasePath() {
+        return anthropicProxyUrlBasePath;
+    }
+
+    public static int getAnthropicProxyCallLimit() {
+        return anthropicProxyCallLimit;
+    }
+
+    public static Duration getAnthropicProxyTimeout() {
+        return anthropicProxyTimeout;
+    }
+
+    public static String getAnthropicProxyApiVersion() {
+        return anthropicProxyApiVersion;
+    }
+
+    public static String getAnthropicProxyWorkspaceId() {
+        return anthropicProxyWorkspaceId;
+    }
+
+    public static String getOpenAiProxyOrganizationId() {
+        return openAiProxyOrganizationId;
+    }
+
+    public static String getOpenAiProxyProjectId() {
+        return openAiProxyProjectId;
     }
 }

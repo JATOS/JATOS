@@ -48,7 +48,7 @@
                 </button>
                 <ul class="dropdown-menu dropdown-menu-study">
                     <li><button class="dropdown-item" id="exportStudy" type="button" data-bs-tooltip="Export this study as a study archive (jzip).">
-                        <i class="bi-file-zip pe-1" aria-hidden="true"></i>Export archive (.jzip)
+                        <i class="bi-file-zip pe-1"></i>Export archive (.jzip)
                     </button></li>
                     <li><button class="dropdown-item study-import-export" type="button" data-operation="EXPORT" data-bs-tooltip="Export this study to a local folder. The current study in the local folder will be replaced. The folder's location is configured in the study connection.">
                         <i class="bi-folder pe-1"></i>Export to local folder
@@ -95,6 +95,9 @@
                     </li>
                     <li class="study-owner-action d-none no-info-icon" data-bs-tooltip="Configure a Git repository or local folder to import or export this study's properties and assets">
                         <a class="dropdown-item" data-bs-toggle="modal" href="#studyConnectionsModal"><i class="bi-folder-symlink pe-1"></i>Study Connections</a>
+                    </li>
+                    <li class="study-owner-action d-none no-info-icon" data-bs-tooltip="Configure AI providers for this study">
+                        <a class="dropdown-item" data-bs-toggle="modal" href="#aiProxiesModal" data-ai-scope="study"><i class="bi-stars pe-1"></i>AI providers</a>
                     </li>
                     <li class="study-owner-action d-none"><hr class="dropdown-divider"></li>
                     <li class="study-owner-action d-none no-info-icon" data-bs-tooltip="Delete this study including its components, assets and results">

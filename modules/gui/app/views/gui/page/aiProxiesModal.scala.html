@@ -1,0 +1,293 @@
+@import play.api.mvc.RequestHeader
+@(implicit request: RequestHeader)
+
+@* Study's/User's AI providers configuration Modal *@
+<div class="modal fade" id="aiProxiesModal" tabindex="-1" data-bs-backdrop="static">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header align-items-start">
+                <h5 class="modal-title text-truncate flex-grow-1">
+                    <span data-bs-tooltip="JATOS sends requests on your study’s behalf, keeping your API key out of participant browsers.">AI providers</span>
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="aiProxyForm">
+                    <div class="row mb-3">
+                        <label for="aiProvider" class="col-sm-3 col-form-label" data-bs-tooltip="Configure one provider at a time. Save changes before selecting another provider.">Provider</label>
+                        <div class="col-sm-9">
+                            <select id="aiProvider" class="form-select">
+                                <option value="openai">OpenAI</option>
+                                <option value="anthropic">Anthropic (Claude)</option>
+                            </select>
+                        </div>
+                    </div>
+                    <div class="row mb-3">
+                        <div class="col-sm-9 offset-sm-3">
+                            <span id="aiProxySource" class="text-muted" role="status" data-bs-tooltip="If no properties are saved here, JATOS uses inherited properties from study owner, or globally (in this order). Use Remove properties and Save to remove this scope's properties and inherit again."></span>
+                        </div>
+                    </div>
+                    <p class="small"></p>
+                    <div class="row mb-3" id="aiRemoveRow">
+                        <label class="col-sm-3 col-form-label" for="aiRemove" data-bs-tooltip="Removes configuration at this scope when you save. Inherited properties then apply.">Remove configuration</label>
+                        <div class="col-sm-9 pt-2">
+                            <label class="switch no-info-icon">
+                                <input id="aiRemove" type="checkbox" class="form-check-input checkbox-danger">
+                                <span class="slider slider-danger round"></span>
+                            </label>
+                        </div>
+                    </div>
+                    <fieldset id="aiFields">
+                        <div class="row mb-3">
+                            <label for="aiAllowed" class="col-sm-3 col-form-label">Enable OpenAI</label>
+                            <div class="col-sm-9 pt-2">
+                                <label class="switch no-info-icon">
+                                    <input type="checkbox" id="aiAllowed"  class="form-check-input checkbox-admin" name="config.ai.openai.proxy.allowed">
+                                    <span id="aiAllowedSlider" class="slider slider-admin round"></span>
+                                </label>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label for="aiSecret" class="col-sm-3 col-form-label">API key</label>
+                            <div class="col-sm-9">
+                                <div class="input-group">
+                                    <input id="aiSecret" class="form-control" name="config.ai.openai.proxy.secret" type="password" autocomplete="new-password" maxlength="16384">
+                                    <button id="aiSecretVisibility" class="btn btn-nav" type="button">
+                                        <i class="bi-eye-slash-fill"></i>
+                                    </button>
+                                </div>
+                                <p class="small mt-2 mb-0">Stored API keys are never displayed.</p>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label for="aiPath" class="col-sm-3 col-form-label" data-bs-tooltip="Base path for API requests. Use this to restrict which API endpoints are accessible, helping to prevent unauthorized usage.">API base path</label>
+                            <div class="col-sm-9">
+                                <input id="aiPath" name="config.ai.openai.proxy.urlBasePath" class="form-control" required maxlength="2048">
+                            </div>
+                        </div>
+                        <div class="row mb-3" id="aiOrganizationRow">
+                            <label for="aiOrganization" class="col-sm-3 col-form-label" data-bs-tooltip="Optional OpenAI organization header. Leave blank to omit it.">Organization ID</label>
+                            <div class="col-sm-9">
+                                <input id="aiOrganization" name="config.ai.openai.proxy.organizationId" class="form-control" maxlength="255">
+                            </div>
+                        </div>
+                        <div class="row mb-3" id="aiProjectRow">
+                            <label for="aiProject" class="col-sm-3 col-form-label" data-bs-tooltip="Optional OpenAI project header. Leave blank to omit it.">Project ID</label>
+                            <div class="col-sm-9">
+                                <input id="aiProject" name="config.ai.openai.proxy.projectId" class="form-control" maxlength="255">
+                            </div>
+                        </div>
+                        <div class="row mb-3 d-none" id="aiVersionRow">
+                            <label for="aiVersion" class="col-sm-3 col-form-label">API version</label>
+                            <div class="col-sm-9">
+                                <input id="aiVersion" name="config.ai.anthropic.proxy.apiVersion" class="form-control" maxlength="10" placeholder="YYYY-MM-DD">
+                            </div>
+                        </div>
+                        <div class="row mb-3 d-none" id="aiWorkspaceRow">
+                            <label for="aiWorkspace" class="col-sm-3 col-form-label" data-bs-tooltip="Required for organization-scoped Anthropic keys. Leave blank for workspace-scoped keys.">Workspace ID</label>
+                            <div class="col-sm-9">
+                                <input id="aiWorkspace" name="config.ai.anthropic.proxy.workspaceId" class="form-control" maxlength="255">
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label for="aiLimit" class="col-sm-3 col-form-label" data-bs-tooltip="The maximum number of API calls allowed per study run. Set to -1 for unlimited calls.">Calls per study run</label>
+                            <div class="col-sm-9">
+                                <input id="aiLimit" class="form-control" name="config.ai.openai.proxy.callLimit" type="number" min="-1" max="2147483647" required>
+                            </div>
+                        </div>
+                        <div class="row mb-3">
+                            <label for="aiTimeout" class="col-sm-3 col-form-label" data-bs-tooltip="The time (in seconds) JATOS will wait for an answer from the API.">Timeout in seconds</label>
+                            <div class="col-sm-9">
+                                <input id="aiTimeout" class="form-control" name="config.ai.openai.proxy.timeoutSeconds" type="number" min="1" max="86400" required>
+                            </div>
+                        </div>
+                    </fieldset>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" form="aiProxyForm" id="aiUserSave" class="btn btn-admin ai-save">Save</button>
+                <button type="submit" form="aiProxyForm" id="aiStudySave" class="btn btn-study ai-save d-none">Save</button></div>
+        </div>
+    </div>
+</div>
+
+<script @{helper.CSPNonce.attr} type="module">
+    import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
+    import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
+    import * as FormValidation from "@routes.Assets.versioned("lib/jatos-gui/javascripts/formValidation.js")";
+
+    const alerts = new Alerts.Named("ai-proxies");
+    const form = $("#aiProxyForm");
+    const saveButtons = $("#aiProxiesModal .ai-save");
+    let isStudyScope;
+    let loadRequest;
+
+    $("#aiProxiesModal").on("show.bs.modal", function(event) {
+        form[0].reset();
+        isStudyScope = $(event.relatedTarget).data("ai-scope") === "study";
+        Helpers.generateModalSubtitles("#aiProxiesModal", isStudyScope
+            ? {"Study": window.study.title} : {"Username": window.signedinUser.username});
+        form.toggleClass("form-study", isStudyScope).toggleClass("form-admin", !isStudyScope);
+        $("#aiAllowed").toggleClass("checkbox-study", isStudyScope).toggleClass("checkbox-admin", !isStudyScope);
+        $("#aiAllowedSlider").toggleClass("slider-study", isStudyScope).toggleClass("slider-admin", !isStudyScope);
+        $("#aiUserSave").toggleClass("d-none", isStudyScope);
+        $("#aiStudySave").toggleClass("d-none", !isStudyScope);
+        loadProvider();
+    });
+
+    $("#aiSecretVisibility").on("click", function() {
+        setSecretVisibility($("#aiSecret").attr("type") === "password");
+    });
+
+    $("#aiProxiesModal").on("hide.bs.modal", alerts.hideAll);
+
+    $("#aiProxiesModal").on("hidden.bs.modal", function() {
+        if (loadRequest) loadRequest.abort();
+        $("#aiSecret").val("");
+        setSecretVisibility(false);
+    });
+
+    $("#aiProvider").on("change", loadProvider);
+
+    function setSecretVisibility(visible) {
+        $("#aiSecret").attr("type", visible ? "text" : "password");
+        $("#aiSecretVisibility").find("i").toggleClass("bi-eye-fill", visible).toggleClass("bi-eye-slash-fill", !visible);
+    }
+
+    // Each selection loads a separate complete block. Never carry a typed key into another provider.
+    function loadProvider() {
+        if (loadRequest) loadRequest.abort();
+        const provider = $("#aiProvider").val();
+        $("#aiRemove").prop("checked", false);
+        $("#aiSecret").val("").attr("placeholder", "");
+        setSecretVisibility(false);
+        toggleRemoval();
+        FormValidation.clear("#aiProxyForm");
+        alerts.hideAll();
+        form.find("[name]").each(function() {
+            this.name = this.name.replace(/^config\.ai\.[^.]+\.proxy\./, `config.ai.${provider}.proxy.`);
+        });
+
+        const isAnthropic = provider === "anthropic";
+        $("label[for='aiAllowed']").text(isAnthropic ? "Enable Anthropic" : "Enable OpenAI");
+        $("#aiOrganizationRow, #aiProjectRow").toggleClass("d-none", isAnthropic);
+        $("#aiVersionRow, #aiWorkspaceRow").toggleClass("d-none", !isAnthropic);
+        $("#aiVersion").prop("required", isAnthropic);
+        form.find("input, select, button").prop("disabled", true);
+        saveButtons.prop("disabled", true);
+        $("#aiRemove").prop("disabled", true);
+        $("#aiProxySource").text("Loading…");
+        loadRequest = $.ajax({
+            url: providerUrl(),
+            success: response => fillForm(response, provider),
+            error: function(response, status) {
+                if (status === "abort") return;
+                $("#aiProxySource").text("");
+                $("#aiProvider").prop("disabled", false);
+                proxyError(response);
+            }
+        });
+    }
+
+    function providerUrl() {
+        const provider = $("#aiProvider").val();
+        return isStudyScope
+            ? window.routes.Api.studyAiProvider(window.study.id, provider)
+            : window.routes.Api.userAiProvider(window.signedinUser.id, provider);
+    }
+
+    function proxyError(response) {
+        const error = response.responseJSON?.error;
+        if (error?.fields) {
+            FormValidation.show("#aiProxyForm", error.fields);
+            // Errors for the whole configuration have no matching input.
+            if (Object.keys(error.fields).some(name => !form.find("[name]").toArray().some(input => input.name === name))) {
+                alerts.error(error.message || "Could not load or save AI provider configuration.", 0, true);
+            }
+        } else {
+            alerts.error(error?.message || "Could not load or save AI provider configuration.", 0, true);
+        }
+    }
+
+    function fillForm(response, provider) {
+        const isAnthropic = provider === "anthropic";
+        const data = response.data;
+        const properties = data.properties || {};
+        $("#aiSecret").attr("placeholder", data.hasSecret ? "•••••" : "");
+        $("#aiProxySource").text(data.source === "none" ? "Nowhere configured" : "Current source: " + data.source);
+        $("#aiRemove").prop("disabled", false);
+        toggleRemoval();
+        $("#aiAllowed").prop("checked", properties.allowed ?? true);
+        $("#aiPath").val(properties.urlBasePath ?? (isAnthropic ? "/v1/messages" : "/v1/responses"));
+        $("#aiVersion").val(properties.apiVersion ?? "2026-10-21");
+        $("#aiWorkspace").val(properties.workspaceId ?? "");
+        $("#aiOrganization").val(properties.organizationId ?? "");
+        $("#aiProject").val(properties.projectId ?? "");
+        $("#aiLimit").val(properties.callLimit ?? 10);
+        $("#aiTimeout").val(properties.timeoutSeconds ?? 180);
+        form.find("input, select, button").prop("disabled", false);
+        saveButtons.prop("disabled", false);
+    }
+
+    form.on("submit", function(event) {
+        event.preventDefault();
+        if (saveButtons.prop("disabled")) return;
+        FormValidation.clear("#aiProxyForm");
+        alerts.hideAll();
+        const data = $("#aiRemove").is(":checked") ? null : {
+            allowed: $("#aiAllowed").prop("checked"),
+            secret: $("#aiSecret").val(),
+            urlBasePath: $("#aiPath").val(),
+            callLimit: Number($("#aiLimit").val()),
+            timeoutSeconds: Number($("#aiTimeout").val())
+        };
+        if (data && $("#aiProvider").val() === "anthropic") {
+            data.apiVersion = $("#aiVersion").val();
+            if ($("#aiWorkspace").val()) data.workspaceId = $("#aiWorkspace").val();
+        }
+        if (data && $("#aiProvider").val() === "openai") {
+            if ($("#aiOrganization").val().trim()) data.organizationId = $("#aiOrganization").val().trim();
+            if ($("#aiProject").val().trim()) data.projectId = $("#aiProject").val().trim();
+        }
+        saveConfiguration(data);
+    });
+
+    function toggleRemoval() {
+        const remove = $("#aiRemove").is(":checked");
+        $("#aiFields").toggleClass("d-none", remove).prop("disabled", remove);
+        if (remove) {
+            $("#aiSecret").val("");
+            setSecretVisibility(false);
+        }
+    }
+
+    $("#aiRemove").on("change", toggleRemoval);
+
+    // Removing the whole block restores inheritance without retaining this scope's limits or credentials.
+    function saveConfiguration(data) {
+        FormValidation.clear("#aiProxyForm");
+        alerts.hideAll();
+        form.find("input, select, button").prop("disabled", true);
+        saveButtons.prop("disabled", true);
+        $("#aiRemove").prop("disabled", true);
+        $.ajax({
+            url: providerUrl(),
+            type: "PATCH",
+            contentType: "application/json",
+            headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
+            data: JSON.stringify(data),
+            success: function() {
+                $("#aiProxiesModal").modal("hide");
+                Alerts.success(data === null ? "AI provider configuration removed. Inherited properties now apply." : "Your AI provider configuration was saved.", 5000, true);
+            },
+            error: proxyError,
+            complete: function() {
+                form.find("input, select, button").prop("disabled", false);
+                saveButtons.prop("disabled", false);
+                $("#aiRemove").prop("disabled", false);
+                toggleRemoval();
+            }
+        });
+    }
+</script>

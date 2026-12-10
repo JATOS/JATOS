@@ -85,6 +85,9 @@
     window.routes.Api.updateUser = (id) => `${basePath}jatos/api/v1/users/${id}`;
     window.routes.Api.changeUserRole = (id) => `${basePath}jatos/api/v1/users/${id}/roles`;
 
+    // AI proxy configuration
+    window.routes.Api.studyAiProvider = (id, provider) => `${basePath}jatos/api/v1/studies/${id}/ai/${provider}/properties`;
+    window.routes.Api.userAiProvider = (id, provider) => `${basePath}jatos/api/v1/users/${id}/ai/${provider}/properties`;
 
     // ### GUI routes
 

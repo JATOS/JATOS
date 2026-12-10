@@ -24,6 +24,7 @@ import utils.common.GitCredentialsEncryption;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 
+import static configuration.common.GitCredentials.SECRET;
 import static general.common.ApiEnvelope.ErrorCode.CONFIG_ERROR;
 
 /**
@@ -55,24 +56,32 @@ public class GitCredentialsResolver {
         String origin = HttpUtils.getGitOriginFromRepositoryUrl(git.path("url").asText());
         var credentials = git.path("credentials");
         if (credentials.isObject()) {
-            if (credentials.path("secret").asText().isEmpty())
+            if (credentials.path(SECRET).asText().isEmpty())
                 throw new FieldValidationException("git.credentials.secret", "Provide a secret for new credentials.");
             if (credentials.path("username").asText().contains(":"))
                 throw new FieldValidationException("git.credentials.username", "Git usernames cannot contain colons.");
         }
-        if (new StudyConnectionsAccessor(overrides.getConfiguration()).isAnonymous())
-            return resolveAnonymousCredentials(origin).withConfiguration(overrides, owner);
-        if (credentials.isObject())
-            return new ResolvedCredentials(origin, "study", credentials.path("username").asText(), credentials.path("secret").asText())
-                    .withConfiguration(overrides, owner);
-        return resolveOwnerOrGlobalCredentials(origin, owner).withConfiguration(overrides, owner);
+        ObjectNode configuration = ConfigurationService.effective(overrides);
+        ResolvedCredentials resolved;
+        if (new StudyConnectionsAccessor(overrides.getConfiguration()).isAnonymous()) {
+            resolved = resolveAnonymousCredentials(origin);
+        } else if (credentials.isObject()) {
+            resolved = new ResolvedCredentials(origin, "study", credentials.path("username").asText(), credentials.path(SECRET).asText());
+        } else {
+            resolved = resolveOwnerOrGlobalCredentials(origin, owner);
+        }
+        resolved.configuration = configuration;
+        return resolved;
     }
 
     /**
      * Selects credentials for an existing study, honoring its anonymous override and stored credentials.
      */
     public ResolvedCredentials forExistingStudy(Study study) {
-        return selectForStudy(study).withConfiguration(study, study.getOwner());
+        ObjectNode configuration = ConfigurationService.effective(study);
+        ResolvedCredentials resolved = selectForStudy(study);
+        resolved.configuration = configuration;
+        return resolved;
     }
 
     private ResolvedCredentials selectForStudy(Study study) {
@@ -175,11 +184,6 @@ public class GitCredentialsResolver {
     public static final class ResolvedCredentials extends CredentialsProvider implements AutoCloseable {
 
         private ObjectNode configuration;
-
-        private ResolvedCredentials withConfiguration(Study study, User owner) {
-            configuration = ConfigurationService.effective(study, owner);
-            return this;
-        }
 
         public int timeout() { return configuration.path("timeout").path("value").asInt(); }
         public String identityName() { return configuration.path("name").path("value").asText(); }
