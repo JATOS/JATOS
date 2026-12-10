@@ -12,9 +12,10 @@ public class AiProxyRoutesTest extends JatosTest {
 
     @Test
     public void extractedRoutesStillReachBothProxies() {
-        for (String provider : new String[]{"openai", "anthropic"}) {
+        for (String provider : new String[]{"openai", "anthropic", "gemini", "mistral"}) {
             for (String method : new String[]{"GET", "POST", "DELETE"}) {
-                for (String suffix : new String[]{"", "/messages"}) {
+                String endpoint = provider.equals("gemini") ? "/models/gemini-2.5-flash:generateContent" : "/messages";
+                for (String suffix : new String[]{"", endpoint}) {
                     String url = "/publix/api/v1/studyResults/missing-run/" + provider + suffix;
                     var result = route(application, new Http.RequestBuilder().method(method).uri(url));
                     assertNotNull(method + " " + url, result);

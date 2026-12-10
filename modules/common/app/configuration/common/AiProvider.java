@@ -1,13 +1,6 @@
 package configuration.common;
 
-import com.fasterxml.jackson.databind.JsonNode;
 import exceptions.common.BadRequestException;
-import exceptions.common.FieldValidationException;
-import models.common.Study;
-import models.common.User;
-
-import java.time.LocalDate;
-import java.time.format.DateTimeParseException;
 
 /**
  * Explicitly supported providers and their provider-specific properties.
@@ -15,7 +8,9 @@ import java.time.format.DateTimeParseException;
 public enum AiProvider {
 
     OPENAI("openai", "OpenAI"),
-    ANTHROPIC("anthropic", "Anthropic");
+    ANTHROPIC("anthropic", "Anthropic"),
+    GEMINI("gemini", "Gemini"),
+    MISTRAL("mistral", "Mistral");
 
     public static final String SECRET = "secret";
     public static final String ENCRYPTED_SECRET = "encryptedSecret";
@@ -44,34 +39,21 @@ public enum AiProvider {
     }
 
     /**
-     * Context means a string identifying which provider and which study or user a credential belongs to. It is used
-     * during encryption and decryption to bind the encrypted API key to that owner and provider. Decryption succeeds
-     * only when the same context is supplied. Keep the context stable: existing encrypted credentials must remain
-     * readable.
+     * Used both when saving provider configuration and when validating incoming proxy requests. Gemini model names can
+     * contain dots and end with an action such as :generateContent. Reject traversal segments, encoded characters and
+     * URL delimiters for every provider.
      */
-    public String encryptionContext(Study study, User user) {
-        return key + ":" + (study != null ? "study:" + study.getId() : "user:" + user.getUsername());
-    }
-
-    /**
-     * Additional checks that cannot be expressed by the bundled configuration schema.
-     */
-    public void validate(JsonNode input) {
-        String path = input.path("urlBasePath").asText();
-        if (!path.matches("/[A-Za-z0-9_/-]*") || path.contains("//"))
-            throw new FieldValidationException("config.ai." + key + ".proxy.urlBasePath",
-                    "Use an absolute API path without query parameters or traversal.");
-        if (this == ANTHROPIC) {
-            try {
-                LocalDate.parse(input.path("apiVersion").asText());
-            } catch (DateTimeParseException e) {
-                throw new FieldValidationException("config.ai.anthropic.proxy.apiVersion", "Use an API version in YYYY-MM-DD format.");
-            }
+    public boolean isValidEndpointPath(String path) {
+        String pattern = this == GEMINI ? "[A-Za-z0-9_./:-]*" : "[A-Za-z0-9_/-]*";
+        if (!path.matches(pattern) || path.contains("//")) return false;
+        for (String segment : path.split("/")) {
+            if (segment.equals(".") || segment.equals("..")) return false;
         }
+        return true;
     }
 
     /**
-     * Route parameters must name an explicitly supported provider.
+     * Resolves an explicitly supported provider name.
      */
     public static AiProvider fromKey(String key) {
         for (AiProvider provider : values()) if (provider.key.equals(key)) return provider;

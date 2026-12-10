@@ -29,7 +29,7 @@ import java.util.Map;
  */
 public final class ConfigurationService {
 
-    private static final List<String> SCHEMA_NAMES = List.of("study", "user", "git-credentials", "openai", "anthropic");
+    private static final List<String> SCHEMA_NAMES = List.of("study", "user", "git-credentials", "openai", "anthropic", "gemini", "mistral");
     private static final Map<String, JsonNode> SCHEMAS = loadSchemas();
     private static final List<String> SUPPORTED_SCOPES = List.of("study", "user");
     private static final String SCHEMA_DIR = "db-config-schemas";
@@ -148,7 +148,7 @@ public final class ConfigurationService {
                 ((ObjectNode) result.at(pointer)).remove(List.of(GitCredentials.SECRET, GitCredentials.ENCRYPTED_SECRET));
         }
         for (AiProvider provider : AiProvider.values()) {
-            JsonNode properties = new AiProxyConfigurationAccessor(result, provider).get();
+            JsonNode properties = AiProxyConfigurationAccessor.of(result, provider).get();
             if (properties instanceof ObjectNode object) object.remove(List.of(AiProvider.SECRET, AiProvider.ENCRYPTED_SECRET));
         }
         return result;

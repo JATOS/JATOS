@@ -19,6 +19,8 @@
                             <select id="aiProvider" class="form-select">
                                 <option value="openai">OpenAI</option>
                                 <option value="anthropic">Anthropic (Claude)</option>
+                                <option value="gemini">Google (Gemini)</option>
+                                <option value="mistral">Mistral</option>
                             </select>
                         </div>
                     </div>
@@ -123,6 +125,13 @@
     let isStudyScope;
     let loadRequest;
 
+    const providerDefaults = {
+        openai: {name: "OpenAI", path: "/v1/"},
+        anthropic: {name: "Anthropic", path: "/v1/"},
+        gemini: {name: "Gemini", path: "/v1/"},
+        mistral: {name: "Mistral", path: "/v1/"}
+    };
+
     $("#aiProxiesModal").on("show.bs.modal", function(event) {
         form[0].reset();
         isStudyScope = $(event.relatedTarget).data("ai-scope") === "study";
@@ -170,8 +179,8 @@
         });
 
         const isAnthropic = provider === "anthropic";
-        $("label[for='aiAllowed']").text(isAnthropic ? "Enable Anthropic" : "Enable OpenAI");
-        $("#aiOrganizationRow, #aiProjectRow").toggleClass("d-none", isAnthropic);
+        $("label[for='aiAllowed']").text("Enable " + providerDefaults[provider].name);
+        $("#aiOrganizationRow, #aiProjectRow").toggleClass("d-none", provider !== "openai");
         $("#aiVersionRow, #aiWorkspaceRow").toggleClass("d-none", !isAnthropic);
         $("#aiVersion").prop("required", isAnthropic);
         form.find("input, select, button").prop("disabled", true);
@@ -179,7 +188,7 @@
         $("#aiRemove").prop("disabled", true);
         $("#aiProxySource").text("Loading…");
         loadRequest = $.ajax({
-            url: providerUrl(),
+            url: configurationUrl(),
             success: response => fillForm(response, provider),
             error: function(response, status) {
                 if (status === "abort") return;
@@ -190,11 +199,10 @@
         });
     }
 
-    function providerUrl() {
-        const provider = $("#aiProvider").val();
+    function configurationUrl() {
         return isStudyScope
-            ? window.routes.Api.studyAiProvider(window.study.id, provider)
-            : window.routes.Api.userAiProvider(window.signedinUser.id, provider);
+            ? window.routes.Api.studyAiProviders(window.study.id)
+            : window.routes.Api.userAiProviders(window.signedinUser.id);
     }
 
     function proxyError(response) {
@@ -211,15 +219,14 @@
     }
 
     function fillForm(response, provider) {
-        const isAnthropic = provider === "anthropic";
-        const data = response.data;
+        const data = response.data[provider];
         const properties = data.properties || {};
         $("#aiSecret").attr("placeholder", data.hasSecret ? "•••••" : "");
         $("#aiProxySource").text(data.source === "none" ? "Nowhere configured" : "Current source: " + data.source);
         $("#aiRemove").prop("disabled", false);
         toggleRemoval();
         $("#aiAllowed").prop("checked", properties.allowed ?? true);
-        $("#aiPath").val(properties.urlBasePath ?? (isAnthropic ? "/v1/messages" : "/v1/responses"));
+        $("#aiPath").val(properties.urlBasePath ?? providerDefaults[provider].path);
         $("#aiVersion").val(properties.apiVersion ?? "2026-10-21");
         $("#aiWorkspace").val(properties.workspaceId ?? "");
         $("#aiOrganization").val(properties.organizationId ?? "");
@@ -272,11 +279,11 @@
         saveButtons.prop("disabled", true);
         $("#aiRemove").prop("disabled", true);
         $.ajax({
-            url: providerUrl(),
+            url: configurationUrl(),
             type: "PATCH",
             contentType: "application/json",
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
-            data: JSON.stringify(data),
+            data: JSON.stringify({[$("#aiProvider").val()]: data}),
             success: function() {
                 $("#aiProxiesModal").modal("hide");
                 Alerts.success(data === null ? "AI provider configuration removed. Inherited properties now apply." : "Your AI provider configuration was saved.", 5000, true);

@@ -2699,137 +2699,100 @@ paths:
         '403':
           $ref: "#/components/responses/ForbiddenError"
 
-  /jatos/api/v1/studies/{id}/ai/openai/properties:
+  /jatos/api/v1/studies/{id}/ai/properties:
     parameters:
       - {name: id, in: path, required: true, schema: {type: string}}
     get:
-      summary: Read OpenAI proxy configuration
+      summary: Read AI provider configurations
+      tags: [ study ]
       description: >-
-        Available to the study owner or enabled superuser. Configuration is selected as a whole from user,
-        then global properties. No individual properties inherit.
+        Available to the study owner or enabled superuser.
+        Returns all supported providers, including local properties, key presence and configuration source.
+        Each provider inherits as a whole from the study, owner/user or global scope; secrets are never returned.
       responses:
         '200':
-          description: Configuration status; no secrets are returned.
+          description: Status of all supported providers; no secrets are returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAiProviders'
         '400': {$ref: '#/components/responses/BadRequestError'}
         '401': {$ref: '#/components/responses/UnauthorizedError'}
         '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
     patch:
-      summary: Update OpenAI proxy configuration
+      summary: Update AI provider configurations
+      tags: [ study ]
       description: >-
         Available to the study owner or enabled superuser.
-        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
-        key already stored at this scope.
+        Supply exactly one provider name as the key. Other providers remain unchanged; null removes the selected override.
+        The supplied object contains complete provider properties. An omitted or empty secret retains only
+        that provider's key already stored at this scope.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OpenAiProxyPropertiesRequest'
+              $ref: '#/components/schemas/AiProvidersPropertiesRequest'
       responses:
         '200':
-          description: Configuration status; no secrets are returned.
+          description: Status of all supported providers; no secrets are returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAiProviders'
         '400': {$ref: '#/components/responses/BadRequestError'}
         '401': {$ref: '#/components/responses/UnauthorizedError'}
         '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
 
-  /jatos/api/v1/users/{id}/ai/openai/properties:
+  /jatos/api/v1/users/{id}/ai/properties:
     parameters:
       - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
     get:
-      summary: Read OpenAI proxy configuration
+      summary: Read AI provider configurations
+      tags: [ user ]
       description: >-
-        Available only to the user identified by id (the signed-in user). Configuration is selected as a whole from user,
-        then global properties. No individual properties inherit.
+        Available only to the signed-in user for their own configuration.
+        Returns all supported providers, including local properties, key presence and configuration source.
+        Each provider inherits as a whole from the study, owner/user or global scope; secrets are never returned.
       responses:
         '200':
-          description: Configuration status; no secrets are returned.
+          description: Status of all supported providers; no secrets are returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAiProviders'
         '400': {$ref: '#/components/responses/BadRequestError'}
         '401': {$ref: '#/components/responses/UnauthorizedError'}
         '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
     patch:
-      summary: Update OpenAI proxy configuration
+      summary: Update AI provider configurations
+      tags: [ user ]
       description: >-
-        Available only to the user identified by id (the signed-in user).
-        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
-        key already stored at this scope.
+        Available only to the signed-in user for their own configuration.
+        Supply exactly one provider name as the key. Other providers remain unchanged; null removes the selected override.
+        The supplied object contains complete provider properties. An omitted or empty secret retains only
+        that provider's key already stored at this scope.
       requestBody:
         required: true
         content:
           application/json:
             schema:
-              $ref: '#/components/schemas/OpenAiProxyPropertiesRequest'
+              $ref: '#/components/schemas/AiProvidersPropertiesRequest'
       responses:
         '200':
-          description: Configuration status; no secrets are returned.
+          description: Status of all supported providers; no secrets are returned.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ApiEnvelopeAiProviders'
         '400': {$ref: '#/components/responses/BadRequestError'}
         '401': {$ref: '#/components/responses/UnauthorizedError'}
         '403': {$ref: '#/components/responses/ForbiddenError'}
+        '404': {$ref: '#/components/responses/NotFoundError'}
 
-  /jatos/api/v1/studies/{id}/ai/anthropic/properties:
-    parameters:
-      - {name: id, in: path, required: true, schema: {type: string}}
-    get:
-      summary: Read Anthropic proxy configuration
-      description: >-
-        Available to the study owner or enabled superuser. Configuration is selected as a whole from study,
-        owner, then global properties. No individual properties inherit.
-      responses:
-        '200':
-          description: Configuration status; no secrets are returned.
-        '400': {$ref: '#/components/responses/BadRequestError'}
-        '401': {$ref: '#/components/responses/UnauthorizedError'}
-        '403': {$ref: '#/components/responses/ForbiddenError'}
-    patch:
-      summary: Update Anthropic proxy configuration
-      description: >-
-        Available to the study owner or enabled superuser.
-        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
-        key already stored at this scope.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AnthropicProxyPropertiesRequest'
-      responses:
-        '200':
-          description: Configuration status; no secrets are returned.
-        '400': {$ref: '#/components/responses/BadRequestError'}
-        '401': {$ref: '#/components/responses/UnauthorizedError'}
-        '403': {$ref: '#/components/responses/ForbiddenError'}
-
-  /jatos/api/v1/users/{id}/ai/anthropic/properties:
-    parameters:
-      - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
-    get:
-      summary: Read Anthropic proxy configuration
-      description: >-
-        Available only to the user identified by id (the signed-in user). Configuration is selected as a whole from user,
-        then global properties. No individual properties inherit.
-      responses:
-        '200':
-          description: Configuration status; no secrets are returned.
-        '400': {$ref: '#/components/responses/BadRequestError'}
-        '401': {$ref: '#/components/responses/UnauthorizedError'}
-        '403': {$ref: '#/components/responses/ForbiddenError'}
-    patch:
-      summary: Update Anthropic proxy configuration
-      description: >-
-        Available only to the user identified by id (the signed-in user).
-        Send the complete provider properties, or null to remove the override. Blank or omitted secret retains only the
-        key already stored at this scope.
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              $ref: '#/components/schemas/AnthropicProxyPropertiesRequest'
-      responses:
-        '200':
-          description: Configuration status; no secrets are returned.
-        '400': {$ref: '#/components/responses/BadRequestError'}
-        '401': {$ref: '#/components/responses/UnauthorizedError'}
-        '403': {$ref: '#/components/responses/ForbiddenError'}
 security:
   - BearerAuth: [ ]
 
@@ -3132,57 +3095,6 @@ components:
           schema: { $ref: '#/components/schemas/ApiEnvelopeError' }
 
   schemas:
-    OpenAiProxyPropertiesRequest:
-      type: object
-      nullable: true
-      additionalProperties: false
-      required: [allowed, urlBasePath, callLimit, timeoutSeconds]
-      properties:
-        organizationId: {type: string, minLength: 1, maxLength: 255}
-        projectId: {type: string, minLength: 1, maxLength: 255}
-        allowed: {type: boolean}
-        secret: {type: string, maxLength: 16384, writeOnly: true}
-        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
-        callLimit: {type: integer, minimum: -1}
-        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
-
-    AnthropicProxyPropertiesRequest:
-      type: object
-      nullable: true
-      additionalProperties: false
-      required: [allowed, urlBasePath, callLimit, timeoutSeconds, apiVersion]
-      properties:
-        apiVersion: {type: string, minLength: 10, maxLength: 10, example: "2026-10-21"}
-        workspaceId: {type: string, minLength: 1, maxLength: 255}
-        allowed: {type: boolean}
-        secret: {type: string, maxLength: 16384, writeOnly: true}
-        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
-        callLimit: {type: integer, minimum: -1}
-        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
-
-    ApiEnvelopeSize:
-      type: object
-      required: [apiVersion, data]
-      properties:
-        apiVersion: {type: string}
-        data:
-          type: object
-          required: [size]
-          properties:
-            size: {type: integer, format: int64, description: Total size in bytes.}
-
-    ApiEnvelopeResultSize:
-      type: object
-      required: [apiVersion, data]
-      properties:
-        apiVersion: {type: string}
-        data:
-          type: object
-          required: [size, averagePerResult]
-          properties:
-            size: {type: integer, format: int64, description: Total size in bytes.}
-            averagePerResult: {type: integer, format: int64, description: Average bytes per study result rounded down. Zero when no results exist.}
-
     StudyCodeRequest:
       type: object
       properties:
@@ -3209,68 +3121,6 @@ components:
         id: {type: integer, format: int64}
         groupState: {type: string, enum: [STARTED, FIXED, FINISHED]}
       required: [ id, groupState ]
-
-    ApiEnvelopeGroupFixed:
-      allOf:
-        - $ref: '#/components/schemas/ApiEnvelopeSuccess'
-        - type: object
-          properties:
-            data: { $ref: '#/components/schemas/GroupFixed' }
-          required: [ data ]
-
-    ApiEnvelopeSuccess:
-      type: object
-      properties:
-        apiVersion: { type: string }
-        message: { type: string }
-      required: [ apiVersion ]
-
-    ApiEnvelopeError:
-      type: object
-      properties:
-        apiVersion: { type: string }
-        error:
-          type: object
-          properties:
-            code:
-              type: string
-              enum:
-                - VALIDATION_ERROR
-                - INVALID_REQUEST
-                - INVALID_JSON
-                - INVALID_AUTH_METHOD
-                - NOT_FOUND
-                - IMPORT_EXPORT_ERROR
-                - AUTH_ERROR
-                - NO_ACCESS
-                - LDAP_ERROR
-                - FORBIDDEN
-                - CONFIG_ERROR
-                - WRONG_CONTENT_TYPE
-                - MISSING_FILE
-                - IO_ERROR
-                - STUDY_LOCKED
-                - TOO_LARGE
-                - CLIENT_ERROR
-                - AI_PROXY_ERROR
-                - UNSPECIFIED
-                - UNEXPECTED_ERROR
-            message: { type: string }
-            fields:
-              type: object
-              description: >-
-                Optional field validation errors. Keys are field names.
-                Values are arrays of messages.
-              additionalProperties:
-                type: array
-                items: { type: string }
-              example:
-                name: [ Provide a name. ]
-                git.credentials.secret: [ Provide a Git password or token. ]
-          required: [ code ]
-          additionalProperties: false
-      required: [ apiVersion, error ]
-      additionalProperties: false
 
     ComponentRef:
       type: object
@@ -4016,6 +3866,128 @@ components:
       required: [ id, uuid, studyCode, studyState, workerId, workerType, batchId, batchUuid, isQuotaReached, componentResults ]
       additionalProperties: false
 
+    AiProvidersPropertiesRequest:
+      type: object
+      additionalProperties: false
+      minProperties: 1
+      maxProperties: 1
+      description: Exactly one provider override to change; null removes that override.
+      properties:
+        openai: {$ref: '#/components/schemas/OpenAiProxyPropertiesRequest'}
+        anthropic: {$ref: '#/components/schemas/AnthropicProxyPropertiesRequest'}
+        gemini: {$ref: '#/components/schemas/AiProxyPropertiesRequest'}
+        mistral: {$ref: '#/components/schemas/AiProxyPropertiesRequest'}
+
+    AiProviderConfigurationStatus:
+      type: object
+      required: [configured, hasSecret, properties, source]
+      properties:
+        configured: {type: boolean, description: Whether this scope has its own override.}
+        hasSecret: {type: boolean, description: Whether this scope has a stored API key.}
+        properties:
+          type: object
+          nullable: true
+          description: Local provider properties without secret or encryptedSecret; null if no override exists.
+        source: {type: string, enum: [study, owner, user, global, none]}
+
+    AiProxyPropertiesRequest:
+      description: >-
+        Complete Gemini or Mistral proxy properties. Null removes this scope's override.
+        An omitted or empty secret retains only the key already stored at this scope.
+        An enabled override requires its own key.
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [allowed, urlBasePath, callLimit, timeoutSeconds]
+      properties:
+        allowed: {type: boolean}
+        secret: {type: string, maxLength: 16384, writeOnly: true}
+        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        callLimit: {type: integer, minimum: -1, maximum: 2147483647}
+        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
+
+    OpenAiProxyPropertiesRequest:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [allowed, urlBasePath, callLimit, timeoutSeconds]
+      properties:
+        organizationId: {type: string, minLength: 1, maxLength: 255}
+        projectId: {type: string, minLength: 1, maxLength: 255}
+        allowed: {type: boolean}
+        secret: {type: string, maxLength: 16384, writeOnly: true}
+        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        callLimit: {type: integer, minimum: -1}
+        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
+
+    AnthropicProxyPropertiesRequest:
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [allowed, urlBasePath, callLimit, timeoutSeconds, apiVersion]
+      properties:
+        apiVersion: {type: string, minLength: 10, maxLength: 10, example: "2026-10-21"}
+        workspaceId: {type: string, minLength: 1, maxLength: 255}
+        allowed: {type: boolean}
+        secret: {type: string, maxLength: 16384, writeOnly: true}
+        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        callLimit: {type: integer, minimum: -1}
+        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
+
+    ApiEnvelopeSuccess:
+      type: object
+      properties:
+        apiVersion: { type: string }
+        message: { type: string }
+      required: [ apiVersion ]
+
+    ApiEnvelopeError:
+      type: object
+      properties:
+        apiVersion: { type: string }
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+              enum:
+                - VALIDATION_ERROR
+                - INVALID_REQUEST
+                - INVALID_JSON
+                - INVALID_AUTH_METHOD
+                - NOT_FOUND
+                - IMPORT_EXPORT_ERROR
+                - AUTH_ERROR
+                - NO_ACCESS
+                - LDAP_ERROR
+                - FORBIDDEN
+                - CONFIG_ERROR
+                - WRONG_CONTENT_TYPE
+                - MISSING_FILE
+                - IO_ERROR
+                - STUDY_LOCKED
+                - TOO_LARGE
+                - CLIENT_ERROR
+                - AI_PROXY_ERROR
+                - UNSPECIFIED
+                - UNEXPECTED_ERROR
+            message: { type: string }
+            fields:
+              type: object
+              description: >-
+                Optional field validation errors. Keys are field names.
+                Values are arrays of messages.
+              additionalProperties:
+                type: array
+                items: { type: string }
+              example:
+                name: [ Provide a name. ]
+                git.credentials.secret: [ Provide a Git password or token. ]
+          required: [ code ]
+          additionalProperties: false
+      required: [ apiVersion, error ]
+      additionalProperties: false
+
     ApiEnvelopeSuccessWithMessage:
       allOf:
         - $ref: "#/components/schemas/ApiEnvelopeSuccess"
@@ -4324,3 +4296,49 @@ components:
           properties:
             data: { $ref: '#/components/schemas/StudyConnections' }
           required: [ data ]
+
+    ApiEnvelopeGroupFixed:
+      allOf:
+        - $ref: '#/components/schemas/ApiEnvelopeSuccess'
+        - type: object
+          properties:
+            data: { $ref: '#/components/schemas/GroupFixed' }
+          required: [ data ]
+
+    ApiEnvelopeSize:
+      type: object
+      required: [apiVersion, data]
+      properties:
+        apiVersion: {type: string}
+        data:
+          type: object
+          required: [size]
+          properties:
+            size: {type: integer, format: int64, description: Total size in bytes.}
+
+    ApiEnvelopeResultSize:
+      type: object
+      required: [apiVersion, data]
+      properties:
+        apiVersion: {type: string}
+        data:
+          type: object
+          required: [size, averagePerResult]
+          properties:
+            size: {type: integer, format: int64, description: Total size in bytes.}
+            averagePerResult: {type: integer, format: int64, description: Average bytes per study result rounded down. Zero when no results exist.}
+
+    ApiEnvelopeAiProviders:
+      type: object
+      required: [ apiVersion, data ]
+      properties:
+        apiVersion: { type: string }
+        data:
+          type: object
+          required: [ openai, anthropic, gemini, mistral ]
+          additionalProperties: false
+          properties:
+            openai: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }
+            anthropic: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }
+            gemini: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }
+            mistral: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }

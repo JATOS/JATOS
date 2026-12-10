@@ -30,9 +30,9 @@ public class AnthropicConfigurationTest {
             assertEquals(1, resolver.resolve(study, AiProvider.OPENAI).callLimit());
             var service = new AiProxyConfigurationService(crypto);
             var input = Json.parse("{\"allowed\":false,\"urlBasePath\":\"/v1/messages\",\"timeoutSeconds\":30,\"callLimit\":2,\"apiVersion\":\"2026-10-21\"}");
-            study.setConfiguration(service.update(study.getConfiguration(), input, "study", "anthropic:study:1", AiProvider.ANTHROPIC));
+            study.setConfiguration(service.update(study.getConfiguration(), Json.newObject().set(AiProvider.ANTHROPIC.key(), input), study, owner));
             assertFalse(resolver.resolve(study, AiProvider.ANTHROPIC).allowed());
-            study.setConfiguration(service.update(study.getConfiguration(), null, "study", "anthropic:study:1", AiProvider.ANTHROPIC));
+            study.setConfiguration(service.update(study.getConfiguration(), Json.newObject().set(AiProvider.ANTHROPIC.key(), null), study, owner));
             assertEquals("owner-key", resolver.resolve(study, AiProvider.ANTHROPIC).secret());
             assertEquals(1, resolver.resolve(study, AiProvider.OPENAI).callLimit());
             assertFalse(ConfigurationService.publicView(owner.getConfiguration()).at("/ai/anthropic/proxy").has("encryptedSecret"));
@@ -42,13 +42,14 @@ public class AnthropicConfigurationTest {
     @Test
     public void rejectsPartialBlocksAndUnsupportedProviders() {
         assertThrows(RuntimeException.class, () -> AiProvider.fromKey("unknown"));
+        var owner = new User("owner", "Owner", "owner@example.org");
         var service = new AiProxyConfigurationService(null);
-        assertThrows(RuntimeException.class, () -> service.update(Json.newObject(), Json.parse("{\"allowed\":true}"), "user", "context", AiProvider.ANTHROPIC));
+        assertThrows(RuntimeException.class, () -> service.update(Json.newObject(), Json.newObject().set(AiProvider.ANTHROPIC.key(), Json.parse("{\"allowed\":true}")), null, owner));
         var input = Json.parse("{\"allowed\":true,\"urlBasePath\":\"/v1/messages\",\"timeoutSeconds\":30,\"callLimit\":2,\"apiVersion\":\"2026-10-21\"}");
         var config = Json.newObject();
         config.withObject("/ai/openai/proxy").put("encryptedSecret", "other-provider-key");
-        assertThrows(RuntimeException.class, () -> service.update(config, input, "user", "context", AiProvider.ANTHROPIC));
+        assertThrows(RuntimeException.class, () -> service.update(config, Json.newObject().set(AiProvider.ANTHROPIC.key(), input), null, owner));
         ((com.fasterxml.jackson.databind.node.ObjectNode) input).put("apiVersion", "not-a-date");
-        assertThrows(RuntimeException.class, () -> AiProvider.ANTHROPIC.validate(input));
+        assertThrows(RuntimeException.class, () -> AiProxyConfigurationService.validate(input, AiProvider.ANTHROPIC));
     }
 }

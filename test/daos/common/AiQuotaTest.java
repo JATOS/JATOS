@@ -52,6 +52,12 @@ public class AiQuotaTest extends JatosTest {
         assertFalse(usage.checkAndIncrement(uuid, "ai.anthropic.proxy.calls", 1, 2));
         assertEquals(1, usage(result, "ai.openai.proxy.calls"));
         assertEquals(2, usage(result, "ai.anthropic.proxy.calls"));
+        for (String provider : new String[]{"gemini", "mistral"}) {
+            String metric = "ai." + provider + ".proxy.calls";
+            assertTrue(usage.checkAndIncrement(uuid, metric, 1, 1));
+            assertFalse(usage.checkAndIncrement(uuid, metric, 1, 1));
+            assertEquals(1, usage(result, metric));
+        }
     }
 
     @Test

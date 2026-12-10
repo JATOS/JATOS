@@ -19,14 +19,42 @@ DELETE  /publix/api/v1/studyResults/:studyResultUuid/openai/*path   @controllers
 
 # Anthropic proxy
 + nocsrf
-GET /publix/api/v1/studyResults/:studyResultUuid/anthropic @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
+GET /publix/api/v1/studyResults/:studyResultUuid/anthropic          @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
 + nocsrf
-GET /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)
+GET /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path    @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)
 + nocsrf
-POST /publix/api/v1/studyResults/:studyResultUuid/anthropic @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
+POST /publix/api/v1/studyResults/:studyResultUuid/anthropic         @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
 + nocsrf
-POST /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)
+POST /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path   @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)
 + nocsrf
-DELETE /publix/api/v1/studyResults/:studyResultUuid/anthropic @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
+DELETE /publix/api/v1/studyResults/:studyResultUuid/anthropic       @controllers.publix.api.AnthropicProxy.proxy(request:Request, path = "", studyResultUuid)
 + nocsrf
 DELETE /publix/api/v1/studyResults/:studyResultUuid/anthropic/*path @controllers.publix.api.AnthropicProxy.proxy(request:Request, path, studyResultUuid)
+
+# Gemini proxy
++ nocsrf
+GET /publix/api/v1/studyResults/:studyResultUuid/gemini             @controllers.publix.api.GeminiProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+GET /publix/api/v1/studyResults/:studyResultUuid/gemini/*path       @controllers.publix.api.GeminiProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+POST /publix/api/v1/studyResults/:studyResultUuid/gemini            @controllers.publix.api.GeminiProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+POST /publix/api/v1/studyResults/:studyResultUuid/gemini/*path      @controllers.publix.api.GeminiProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+DELETE /publix/api/v1/studyResults/:studyResultUuid/gemini          @controllers.publix.api.GeminiProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+DELETE /publix/api/v1/studyResults/:studyResultUuid/gemini/*path    @controllers.publix.api.GeminiProxy.proxy(request:Request, path, studyResultUuid)
+
+# Mistral proxy
++ nocsrf
+GET /publix/api/v1/studyResults/:studyResultUuid/mistral            @controllers.publix.api.MistralProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+GET /publix/api/v1/studyResults/:studyResultUuid/mistral/*path      @controllers.publix.api.MistralProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+POST /publix/api/v1/studyResults/:studyResultUuid/mistral           @controllers.publix.api.MistralProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+POST /publix/api/v1/studyResults/:studyResultUuid/mistral/*path     @controllers.publix.api.MistralProxy.proxy(request:Request, path, studyResultUuid)
++ nocsrf
+DELETE /publix/api/v1/studyResults/:studyResultUuid/mistral         @controllers.publix.api.MistralProxy.proxy(request:Request, path = "", studyResultUuid)
++ nocsrf
+DELETE /publix/api/v1/studyResults/:studyResultUuid/mistral/*path   @controllers.publix.api.MistralProxy.proxy(request:Request, path, studyResultUuid)

@@ -51,7 +51,7 @@ public class AiProxyService {
      */
     public CompletionStage<Result> proxy(Http.Request request, String path, String studyResultUuid,
                                          AiProvider provider, Function<Configuration, WSRequest> createRequest) {
-        if (!isValidEndpointPath(path))
+        if (!provider.isValidEndpointPath(path))
             return completedFuture(
                     badRequest(ApiEnvelope.wrap("Invalid " + provider.displayName() + " endpoint path", AI_PROXY_ERROR).asJsonNode()));
         if (!studyResultDao.isStudyRunning(studyResultUuid)) {
@@ -85,10 +85,11 @@ public class AiProxyService {
     }
 
     /**
-     * Rejects traversal and URL delimiters in participant-supplied endpoint paths.
+     * Joins the configured base path and participant suffix with one slash.
      */
-    public static boolean isValidEndpointPath(String path) {
-        return path.matches("[A-Za-z0-9_/-]*") && !path.contains("//");
+    public static String endpointPath(String basePath, String path) {
+        String suffix = path.startsWith("/") ? path.substring(1) : path;
+        return basePath + (suffix.isEmpty() || basePath.endsWith("/") ? "" : "/") + suffix;
     }
 
     /**

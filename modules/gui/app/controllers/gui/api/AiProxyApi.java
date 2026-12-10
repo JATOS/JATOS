@@ -4,7 +4,6 @@ import actions.common.AsyncAction.Async;
 import actions.common.AsyncAction.Executor;
 import actions.common.TransactionalAction.Transactional;
 import auth.gui.AuthAction.Auth;
-import configuration.common.AiProvider;
 import configuration.common.AiProxyConfigurationService;
 import daos.common.StudyDao;
 import daos.common.UserDao;
@@ -60,8 +59,7 @@ public class AiProxyApi extends Controller {
     @Transactional
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result getOrUpdateStudyAiProxyConfiguration(Http.Request request, String id, String provider) {
-        AiProvider aiProvider = AiProvider.fromKey(provider);
+    public Result getOrUpdateStudyAiProxyConfiguration(Http.Request request, String id) {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User user = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.checkStudyOwner(study, user, false);
@@ -69,16 +67,12 @@ public class AiProxyApi extends Controller {
         if (request.method().equals("PATCH")) {
             study = studyDao.findByIdAndLock(study.getId());
             authorizationService.checkStudyOwner(study, user, false);
-            var configuration = aiProxyConfigurationService.update(
-                    study.getConfiguration(),
-                    apiService.getJsonFromBody(request),
-                    "study",
-                    aiProvider.encryptionContext(study, user),
-                    aiProvider);
+            var input = apiService.getJsonFromBody(request);
+            var configuration = aiProxyConfigurationService.update(study.getConfiguration(), input, study, user);
             study.setConfiguration(configuration);
         }
 
-        var status = aiProxyConfigurationService.status(study, study.getOwner(), aiProvider);
+        var status = aiProxyConfigurationService.status(study, study.getOwner());
         return ok(ApiEnvelope.wrap(status).asJsonNode());
     }
 
@@ -86,24 +80,20 @@ public class AiProxyApi extends Controller {
     @Transactional
     @Auth(roles = {VIEWER, USER, ADMIN, SUPERUSER}, types = {TOKEN, SESSION})
     @BodyParser.Of(ApiJsonBodyParser.class)
-    public Result getOrUpdateUserAiProxyConfiguration(Http.Request request, Long id, String provider) {
-        AiProvider aiProvider = AiProvider.fromKey(provider);
+    public Result getOrUpdateUserAiProxyConfiguration(Http.Request request, Long id) {
         User signedin = Context.current().args().get(SIGNEDIN_USER);
         User user = userDao.findById(id);
         if (user == null) throw new NotFoundException("User doesn't exist.");
-        if (!user.equals(signedin)) throw new ForbiddenException("You can only access your own AI proxy configuration.");
+        if (!user.equals(signedin))
+            throw new ForbiddenException("You can only access your own AI proxy configuration.");
         if (request.method().equals("PATCH")) {
             user = userDao.findByUsernameAndLock(user.getUsername());
             if (user == null) throw new NotFoundException("User doesn't exist.");
-            var configuration = aiProxyConfigurationService.update(
-                    user.getConfiguration(),
-                    apiService.getJsonFromBody(request),
-                    "user",
-                    aiProvider.encryptionContext(null, user),
-                    aiProvider);
+            var input = apiService.getJsonFromBody(request);
+            var configuration = aiProxyConfigurationService.update(user.getConfiguration(), input, null, user);
             user.setConfiguration(configuration);
         }
-        var status = aiProxyConfigurationService.status(null, user, aiProvider);
+        var status = aiProxyConfigurationService.status(null, user);
         return ok(ApiEnvelope.wrap(status).asJsonNode());
     }
 }

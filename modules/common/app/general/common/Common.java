@@ -149,6 +149,16 @@ public class Common {
     private static Duration groupsCleaningInterval;
     private static Duration groupsCleaningMemberIdleAfter;
     private static Duration lastSeenDateUpdateThreshold;
+    private static boolean geminiProxyAllowed;
+    private static String geminiProxyApiKey;
+    private static String geminiProxyUrlBasePath;
+    private static int geminiProxyCallLimit;
+    private static Duration geminiProxyTimeout;
+    private static boolean mistralProxyAllowed;
+    private static String mistralProxyApiKey;
+    private static String mistralProxyUrlBasePath;
+    private static int mistralProxyCallLimit;
+    private static Duration mistralProxyTimeout;
     private static boolean anthropicProxyAllowed;
     private static String anthropicProxyApiKey;
     private static String anthropicProxyUrlBasePath;
@@ -323,6 +333,16 @@ public class Common {
         groupsCleaningInterval = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.interval", ChronoUnit.SECONDS);
         groupsCleaningMemberIdleAfter = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.memberIdleAfter", ChronoUnit.SECONDS);
         lastSeenDateUpdateThreshold = getDurationWithDefaultUnit(config, "jatos.studyResult.lastSeenDate.updateThreshold", ChronoUnit.SECONDS);
+        geminiProxyAllowed = config.getBoolean("jatos.ai.gemini.proxy.allowed");
+        geminiProxyApiKey = config.getString("jatos.ai.gemini.proxy.apiKey");
+        geminiProxyUrlBasePath = config.getString("jatos.ai.gemini.proxy.urlBasePath");
+        geminiProxyCallLimit = config.getInt("jatos.ai.gemini.proxy.callLimit");
+        geminiProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.gemini.proxy.timeout", ChronoUnit.SECONDS);
+        mistralProxyAllowed = config.getBoolean("jatos.ai.mistral.proxy.allowed");
+        mistralProxyApiKey = config.getString("jatos.ai.mistral.proxy.apiKey");
+        mistralProxyUrlBasePath = config.getString("jatos.ai.mistral.proxy.urlBasePath");
+        mistralProxyCallLimit = config.getInt("jatos.ai.mistral.proxy.callLimit");
+        mistralProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.mistral.proxy.timeout", ChronoUnit.SECONDS);
         anthropicProxyAllowed = config.getBoolean("jatos.ai.anthropic.proxy.allowed");
         anthropicProxyApiKey = config.getString("jatos.ai.anthropic.proxy.apiKey");
         anthropicProxyUrlBasePath = config.getString("jatos.ai.anthropic.proxy.urlBasePath");
@@ -1391,6 +1411,46 @@ public class Common {
      */
     public static boolean isStudyConnectionsGitIdentityUseUserDetails() {
         return studyConnectionsGitIdentityUseUserDetails;
+    }
+
+    public static boolean isGeminiProxyAllowed() {
+        return geminiProxyAllowed;
+    }
+
+    public static String getGeminiProxyApiKey() {
+        return geminiProxyApiKey;
+    }
+
+    public static String getGeminiProxyUrlBasePath() {
+        return geminiProxyUrlBasePath;
+    }
+
+    public static int getGeminiProxyCallLimit() {
+        return geminiProxyCallLimit;
+    }
+
+    public static Duration getGeminiProxyTimeout() {
+        return geminiProxyTimeout;
+    }
+
+    public static boolean isMistralProxyAllowed() {
+        return mistralProxyAllowed;
+    }
+
+    public static String getMistralProxyApiKey() {
+        return mistralProxyApiKey;
+    }
+
+    public static String getMistralProxyUrlBasePath() {
+        return mistralProxyUrlBasePath;
+    }
+
+    public static int getMistralProxyCallLimit() {
+        return mistralProxyCallLimit;
+    }
+
+    public static Duration getMistralProxyTimeout() {
+        return mistralProxyTimeout;
     }
 
     public static boolean isAnthropicProxyAllowed() {

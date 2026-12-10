@@ -4,6 +4,14 @@ properties:
   ai:
     type: object
     properties:
+      gemini:
+        type: object
+        properties:
+          proxy: {$ref: gemini.schema.yaml}
+      mistral:
+        type: object
+        properties:
+          proxy: {$ref: mistral.schema.yaml}
       openai:
         type: object
         properties:

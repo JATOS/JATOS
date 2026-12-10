@@ -36,11 +36,7 @@ public class AnthropicProxy extends Controller {
      * Builds the Anthropic endpoint and server-controlled headers.
      */
     private WSRequest createRequest(Http.Request request, String path, Configuration config) {
-        // Ensure we have a path without leading /
-        String formattedPath = path.startsWith("/") ? path.substring(1) : path;
-
-        String basePath = config.urlBasePath();
-        String endpoint = basePath + (formattedPath.isEmpty() || basePath.endsWith("/") ? "" : "/") + formattedPath;
+        String endpoint = AiProxyService.endpointPath(config.urlBasePath(), path);
         WSRequest wsRequest = ws.url("https://api.anthropic.com" + endpoint)
                 .setFollowRedirects(false)
                 .addHeader("x-api-key", config.secret())

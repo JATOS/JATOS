@@ -26,9 +26,9 @@ public class AiProxyConfigurationResolver {
      * Select the first existing provider configuration: study, then owner.
      */
     public static JsonNode select(Study study, User user, AiProvider provider) {
-        JsonNode node = study == null ? null : new AiProxyConfigurationAccessor(study.getConfiguration(), provider).get();
+        JsonNode node = study == null ? null : AiProxyConfigurationAccessor.of(study.getConfiguration(), provider).get();
         if (node != null && !node.isMissingNode()) return node;
-        return new AiProxyConfigurationAccessor(user.getConfiguration(), provider).get();
+        return AiProxyConfigurationAccessor.of(user.getConfiguration(), provider).get();
     }
 
     /**
@@ -38,12 +38,12 @@ public class AiProxyConfigurationResolver {
         User owner = study.getOwner();
         JsonNode node = select(study, owner, provider);
         if (node.isMissingNode()) return globalConfiguration(provider);
-        boolean studyScoped = !new AiProxyConfigurationAccessor(study.getConfiguration(), provider).get().isMissingNode();
+        boolean studyScoped = !AiProxyConfigurationAccessor.of(study.getConfiguration(), provider).get().isMissingNode();
         boolean allowed = node.path("allowed").asBoolean();
         String key = "";
         if (allowed && node.has(AiProvider.ENCRYPTED_SECRET)) {
             String encryptedKey = node.path(AiProvider.ENCRYPTED_SECRET).asText();
-            String context = provider.encryptionContext(studyScoped ? study : null, owner);
+            String context = AiProxyConfigurationService.encryptionContext(studyScoped ? study : null, owner, provider);
             key = encryption.decrypt(encryptedKey, context);
         }
         return new Configuration(
@@ -63,6 +63,18 @@ public class AiProxyConfigurationResolver {
      */
     public static Configuration globalConfiguration(AiProvider provider) {
         return switch (provider) {
+            case GEMINI -> new Configuration(
+                    Common.isGeminiProxyAllowed(),
+                    Common.getGeminiProxyApiKey(),
+                    Common.getGeminiProxyUrlBasePath(),
+                    Common.getGeminiProxyCallLimit(),
+                    Common.getGeminiProxyTimeout());
+            case MISTRAL -> new Configuration(
+                    Common.isMistralProxyAllowed(),
+                    Common.getMistralProxyApiKey(),
+                    Common.getMistralProxyUrlBasePath(),
+                    Common.getMistralProxyCallLimit(),
+                    Common.getMistralProxyTimeout());
             case ANTHROPIC -> new Configuration(
                     Common.isAnthropicProxyAllowed(),
                     Common.getAnthropicProxyApiKey(),

@@ -24,11 +24,8 @@ paths:
       security: []
       summary: Proxy GET request to OpenAI API
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a GET request to the OpenAI API for a running study.
+        Proxies a GET request to the OpenAI API for a running study. Requires a currently running study result and an
+        enabled OpenAI proxy. No account or API token is required. The configured call limit applies.
       tags:
         - publix
       parameters:
@@ -46,11 +43,8 @@ paths:
     post:
       summary: Proxy POST request to OpenAI API
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a POST request with an optional JSON body to the OpenAI API.
+        Proxies a POST request with an optional JSON body to the OpenAI API. Requires a currently running study result
+        and an enabled OpenAI proxy. No account or API token is required. The configured call limit applies.
       tags:
         - publix
       security: []
@@ -74,11 +68,8 @@ paths:
     delete:
       summary: Proxy DELETE request to OpenAI API
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a DELETE request to the OpenAI API for a running study.
+        Proxies a DELETE request to the OpenAI API. Requires a currently running study result and an enabled OpenAI
+        proxy. No account or API token is required. The configured call limit applies.
       tags:
         - publix
       security: []
@@ -98,12 +89,9 @@ paths:
     get:
       summary: Proxy GET request to specific OpenAI endpoint
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a GET request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study.
+        Proxies a GET request to a specific OpenAI API endpoint specified in the path parameter for a running study.
+        Requires a currently running study result and an enabled OpenAI proxy. No account or API token is required.
+        The configured call limit applies.
       tags:
         - publix
       security: []
@@ -123,12 +111,9 @@ paths:
     post:
       summary: Proxy POST request to specific OpenAI endpoint
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a POST request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study.
+        Proxies a POST request with an optional JSON body to a specific OpenAI API endpoint specified in the path
+        parameter for a running study. Requires a currently running study result and an enabled OpenAI proxy. No account or API token is required.
+        The configured call limit applies.
       tags:
         - publix
       security: []
@@ -153,12 +138,9 @@ paths:
     delete:
       summary: Proxy DELETE request to specific OpenAI endpoint
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the OpenAI proxy is enabled; the configured call
-        limit applies.
-
         Proxies a DELETE request to a specific OpenAI API endpoint specified in the path parameter for a running
-        study.
+        study. Requires a currently running study result and an enabled OpenAI proxy. No account or API token is
+        required. The configured call limit applies.
       tags:
         - publix
       security: []
@@ -181,11 +163,9 @@ paths:
       security: []
       summary: Proxy GET request to Anthropic API
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a GET request to the Anthropic API for a running study.
+        Proxies a GET request to the Anthropic API for a running study. Requires a currently running study
+        result and an enabled Anthropic proxy. No account or API token is required. The configured call limit
+        applies.
       tags:
         - publix
       parameters:
@@ -203,11 +183,9 @@ paths:
     post:
       summary: Proxy POST request to Anthropic API
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
+        Proxies a POST request with an optional JSON body to the Anthropic API. Requires a currently running
+        study result and an enabled Anthropic proxy. No account or API token is required. The configured call
         limit applies.
-
-        Proxies a POST request with an optional JSON body to the Anthropic API.
       tags:
         - publix
       security: []
@@ -231,11 +209,8 @@ paths:
     delete:
       summary: Proxy DELETE request to Anthropic API
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a DELETE request to the Anthropic API for a running study.
+        Proxies a DELETE request to the Anthropic API. Requires a currently running study result and an enabled
+        Anthropic proxy. No account or API token is required. The configured call limit applies.
       tags:
         - publix
       security: []
@@ -255,12 +230,9 @@ paths:
     get:
       summary: Proxy GET request to specific Anthropic endpoint
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
-        limit applies.
-
         Proxies a GET request to a specific Anthropic API endpoint specified in the path parameter for a running
-        study.
+        study. Requires a currently running study result and an enabled Anthropic proxy. No account or API token
+        is required. The configured call limit applies.
       tags:
         - publix
       security: []
@@ -280,12 +252,9 @@ paths:
     post:
       summary: Proxy POST request to specific Anthropic endpoint
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a POST request to a specific Anthropic API endpoint specified in the path parameter for a running
-        study.
+        Proxies a POST request with an optional JSON body to a specific Anthropic API endpoint specified in the
+        path parameter for a running study. Requires a currently running study result and an enabled Anthropic
+        proxy. No account or API token is required. The configured call limit applies.
       tags:
         - publix
       security: []
@@ -310,12 +279,9 @@ paths:
     delete:
       summary: Proxy DELETE request to specific Anthropic endpoint
       description: >-
-        Authorization: No JATOS account role or API token is required. Anyone with the UUID of a currently
-        running study result can call this endpoint when the Anthropic proxy is enabled; the configured call
-        limit applies.
-
-        Proxies a DELETE request to a specific Anthropic API endpoint specified in the path parameter for a running
-        study.
+        Proxies a DELETE request to a specific Anthropic API endpoint specified in the path parameter for a
+        running study. Requires a currently running study result and an enabled Anthropic proxy. No account or
+        API token is required. The configured call limit applies.
       tags:
         - publix
       security: []
@@ -331,3 +297,311 @@ paths:
           $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
         '429':
           $ref: "./jatos-api.yaml#/components/responses/TooManyRequestsError"
+
+  /publix/api/v1/studyResults/{studyResultUuid}/gemini:
+    get:
+      summary: Proxy GET request to Gemini API
+      description: >-
+        Proxies a GET request to the Gemini API for a running study. Requires a currently running study result
+        and an enabled Gemini proxy. No account or API token is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Native response from Gemini.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    post:
+      summary: Proxy POST request to Gemini API
+      description: >-
+        Proxies a POST request with an optional JSON body to the Gemini API. Requires a currently running study
+        result and an enabled Gemini proxy. No account or API token is required. The configured call limit
+        applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+            example:
+              contents:
+                - parts:
+                    - text: Write a short greeting.
+      responses:
+        '200':
+          description: Native response from Gemini.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    delete:
+      summary: Proxy DELETE request to Gemini API
+      description: >-
+        Proxies a DELETE request to the Gemini API. Requires a currently running study result and an enabled
+        Gemini proxy. No account or API token is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Native response from Gemini.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+
+  /publix/api/v1/studyResults/{studyResultUuid}/gemini/{path}:
+    get:
+      summary: Proxy GET request to Gemini API
+      description: >-
+        Proxies a GET request to a specific Gemini API endpoint specified in the path parameter for a running
+        study. Requires a currently running study result and an enabled Gemini proxy. No account or API token is
+        required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - name: path
+          in: path
+          required: true
+          description: "Endpoint suffix appended to the configured base path, for example models/{model}:generateContent."
+          schema: {type: string}
+      responses:
+        '200':
+          description: Native response from Gemini.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    post:
+      summary: Proxy POST request to Gemini API
+      description: >-
+        Proxies a POST request with an optional JSON body to a specific Gemini API endpoint specified in the
+        path parameter for a running study. Requires a currently running study result and an enabled Gemini
+        proxy. No account or API token is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - name: path
+          in: path
+          required: true
+          description: "Endpoint suffix appended to the configured base path, for example models/{model}:generateContent."
+          schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+            example:
+              contents:
+                - parts:
+                    - text: Write a short greeting.
+      responses:
+        '200':
+          description: Native response from Gemini.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    delete:
+      summary: Proxy DELETE request to Gemini API
+      description: >-
+        Proxies a DELETE request to a specific Gemini API endpoint specified in the path parameter for a running
+        study. Requires a currently running study result and an enabled Gemini proxy. No account or API token is
+        required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - name: path
+          in: path
+          required: true
+          description: "Endpoint suffix appended to the configured base path, for example models/{model}:generateContent."
+          schema: {type: string}
+      responses:
+        '200':
+          description: Native response from Gemini.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+
+  /publix/api/v1/studyResults/{studyResultUuid}/mistral:
+    get:
+      summary: Proxy GET request to Mistral API
+      description: >-
+        Proxies a GET request to the Mistral API for a running study. Requires a currently running study result
+        and an enabled Mistral proxy. No account or API token is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Native response from Mistral.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    post:
+      summary: Proxy POST request to Mistral API
+      description: >-
+        Proxies a POST request with an optional JSON body to the Mistral API. Requires a currently running study
+        result and an enabled Mistral proxy. No account or API token is required. The configured call limit
+        applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+            example:
+              model: mistral-small-latest
+              messages:
+                - role: user
+                  content: Write a short greeting.
+      responses:
+        '200':
+          description: Native response from Mistral.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    delete:
+      summary: Proxy DELETE request to Mistral API
+      description: >-
+        Proxies a DELETE request to the Mistral API. Requires a currently running study result and an enabled
+        Mistral proxy. No account or API token is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+      responses:
+        '200':
+          description: Native response from Mistral.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+
+  /publix/api/v1/studyResults/{studyResultUuid}/mistral/{path}:
+    get:
+      summary: Proxy GET request to Mistral API
+      description: >-
+        Proxies a GET request to a specific Mistral API endpoint specified in the path parameter for a running
+        study. Requires a currently running study result and an enabled Mistral proxy. No account or API token
+        is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - name: path
+          in: path
+          required: true
+          description: "Endpoint suffix appended to the configured base path, for example chat/completions."
+          schema: {type: string}
+      responses:
+        '200':
+          description: Native response from Mistral.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    post:
+      summary: Proxy POST request to Mistral API
+      description: >-
+        Proxies a POST request with an optional JSON body to a specific Mistral API endpoint specified in the
+        path parameter for a running study. Requires a currently running study result and an enabled Mistral
+        proxy. No account or API token is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - name: path
+          in: path
+          required: true
+          description: "Endpoint suffix appended to the configured base path, for example chat/completions."
+          schema: {type: string}
+      requestBody:
+        content:
+          application/json:
+            schema: {type: object}
+            example:
+              model: mistral-small-latest
+              messages:
+                - role: user
+                  content: Write a short greeting.
+      responses:
+        '200':
+          description: Native response from Mistral.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'
+    delete:
+      summary: Proxy DELETE request to Mistral API
+      description: >-
+        Proxies a DELETE request to a specific Mistral API endpoint specified in the path parameter for a
+        running study. Requires a currently running study result and an enabled Mistral proxy. No account or API
+        token is required. The configured call limit applies.
+      tags: [publix]
+      parameters:
+        - $ref: './jatos-api.yaml#/components/parameters/StudyResultUuidParameter'
+        - name: path
+          in: path
+          required: true
+          description: "Endpoint suffix appended to the configured base path, for example chat/completions."
+          schema: {type: string}
+      responses:
+        '200':
+          description: Native response from Mistral.
+        '400':
+          $ref: './jatos-api.yaml#/components/responses/BadRequestError'
+        '403':
+          $ref: './jatos-api.yaml#/components/responses/ForbiddenError'
+        '415':
+          $ref: './jatos-api.yaml#/components/responses/UnsupportedMediaTypeError'
+        '429':
+          $ref: './jatos-api.yaml#/components/responses/TooManyRequestsError'

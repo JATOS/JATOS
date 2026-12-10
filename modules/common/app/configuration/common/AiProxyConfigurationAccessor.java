@@ -15,9 +15,16 @@ public class AiProxyConfigurationAccessor {
     private final ObjectNode configuration;
     private final AiProvider provider;
 
-    public AiProxyConfigurationAccessor(ObjectNode configuration, AiProvider provider) {
+    private AiProxyConfigurationAccessor(ObjectNode configuration, AiProvider provider) {
         this.configuration = Objects.requireNonNull(configuration);
         this.provider = Objects.requireNonNull(provider);
+    }
+
+    /**
+     * Returns an accessor backed by the supplied configuration object.
+     */
+    public static AiProxyConfigurationAccessor of(ObjectNode configuration, AiProvider provider) {
+        return new AiProxyConfigurationAccessor(configuration, provider);
     }
 
     public JsonNode get() {
