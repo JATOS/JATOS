@@ -36,7 +36,7 @@
                             <div class="col-sm-9">
                                 <div class="input-group">
                                     <input id="gitStudySecret" name="git.credentials.secret" type="password" class="form-control" maxlength="16384" autocomplete="new-password">
-                                    <button id="gitStudySecretVisibility" class="btn btn-nav" type="button" aria-label="Show password or access token" aria-pressed="false" aria-controls="gitStudySecret"><i class="bi-eye-slash-fill" aria-hidden="true"></i></button>
+                                    <button id="gitStudySecretVisibility" class="btn btn-nav" type="button"><i class="bi-eye-slash-fill"></i></button>
                                 </div>
                             </div>
                         </div>
@@ -78,8 +78,7 @@
 
     function setSecretVisibility(visible) {
         $("#gitStudySecret").attr("type", visible ? "text" : "password");
-        $("#gitStudySecretVisibility").attr("aria-pressed", String(visible))
-            .attr("aria-label", visible ? "Hide password or access token" : "Show password or access token")
+        $("#gitStudySecretVisibility")
             .find("i").toggleClass("bi-eye-fill", visible).toggleClass("bi-eye-slash-fill", !visible);
     }
 

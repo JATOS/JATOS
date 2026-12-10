@@ -45,7 +45,7 @@ function renderItem(item) {
         ? `<a class="${classes}" href="${escape(item.href)}" target="_blank" rel="noopener noreferrer" ${valueTooltip}>${escape(text)}</a>`
         : `<span class="${classes}" ${valueTooltip}>${escape(text)}</span>`;
     const icon = item.icon ? `<i class="${escape(item.icon)}"></i>` : "";
-    const labelIcon = item.labelIcon ? `<i class="${escape(item.labelIcon)} pe-1" aria-hidden="true"></i>` : "";
+    const labelIcon = item.labelIcon ? `<i class="${escape(item.labelIcon)} pe-1"></i>` : "";
     const copy = item.addCopyBtn
         ? `<button type="button" class="btn btn-sm p-0 btn-clipboard info-card-copy no-info-icon" data-clipboard-text="${escape(value)}" data-bs-tooltip="Copy to clipboard"></button>`
         : "";
