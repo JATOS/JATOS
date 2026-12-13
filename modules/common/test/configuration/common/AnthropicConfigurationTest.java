@@ -12,6 +12,7 @@ import static org.mockito.Mockito.*;
 
 public class AnthropicConfigurationTest {
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void providersInheritIndependentlyAndClearingPreservesOtherProvider() {
         try (var common = mockStatic(Common.class)) {
@@ -29,7 +30,7 @@ public class AnthropicConfigurationTest {
             assertEquals(7, resolver.resolve(study, AiProvider.ANTHROPIC).callLimit());
             assertEquals(1, resolver.resolve(study, AiProvider.OPENAI).callLimit());
             var service = new AiProxyConfigurationService(crypto);
-            var input = Json.parse("{\"allowed\":false,\"urlBasePath\":\"/v1/messages\",\"timeoutSeconds\":30,\"callLimit\":2,\"apiVersion\":\"2026-10-21\"}");
+            var input = Json.parse("{\"allowed\":false,\"allowedPaths\":[\"/v1/messages\"],\"timeoutSeconds\":30,\"callLimit\":2,\"apiVersion\":\"2026-10-21\"}");
             study.setConfiguration(service.update(study.getConfiguration(), Json.newObject().set(AiProvider.ANTHROPIC.key(), input), study, owner));
             assertFalse(resolver.resolve(study, AiProvider.ANTHROPIC).allowed());
             study.setConfiguration(service.update(study.getConfiguration(), Json.newObject().set(AiProvider.ANTHROPIC.key(), null), study, owner));
@@ -45,7 +46,7 @@ public class AnthropicConfigurationTest {
         var owner = new User("owner", "Owner", "owner@example.org");
         var service = new AiProxyConfigurationService(null);
         assertThrows(RuntimeException.class, () -> service.update(Json.newObject(), Json.newObject().set(AiProvider.ANTHROPIC.key(), Json.parse("{\"allowed\":true}")), null, owner));
-        var input = Json.parse("{\"allowed\":true,\"urlBasePath\":\"/v1/messages\",\"timeoutSeconds\":30,\"callLimit\":2,\"apiVersion\":\"2026-10-21\"}");
+        var input = Json.parse("{\"allowed\":true,\"allowedPaths\":[\"/v1/messages\"],\"timeoutSeconds\":30,\"callLimit\":2,\"apiVersion\":\"2026-10-21\"}");
         var config = Json.newObject();
         config.withObject("/ai/openai/proxy").put("encryptedSecret", "other-provider-key");
         assertThrows(RuntimeException.class, () -> service.update(config, Json.newObject().set(AiProvider.ANTHROPIC.key(), input), null, owner));

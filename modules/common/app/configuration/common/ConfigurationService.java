@@ -15,12 +15,13 @@ import java.util.Map;
 
 /**
  * Handles configuration stored as JSON in database entities such as User and Study. Bundled YAML schemas define the
- * allowed properties for each scope and are used to validate configuration. Also resolves inherited properties and prepares
- * configuration for API responses and exports.
+ * allowed properties for each scope and are used to validate configuration. Also resolves inherited properties and
+ * prepares configuration for API responses and exports.
  *
  * The YAML schemas use a subset of the JSON Schema standard: {@code type} defines the value type, {@code properties}
  * defines object fields, {@code required} lists mandatory fields, {@code minLength}/{@code maxLength} constrain string
  * lengths, and {@code $ref} references another bundled schema. Numeric bounds use {@code minimum}/{@code maximum}.
+ * Arrays use {@code items} and {@code minItems}.
  *
  * Custom behavior: unknown fields are always rejected, regardless of {@code additionalProperties}; strings other than
  * secrets must be nonblank and contain no control characters; integers must fit in a Java {@code int}; string lengths
@@ -29,7 +30,8 @@ import java.util.Map;
  */
 public final class ConfigurationService {
 
-    private static final List<String> SCHEMA_NAMES = List.of("study", "user", "git-credentials", "openai", "anthropic", "gemini", "mistral");
+    private static final List<String> SCHEMA_NAMES = List.of("study", "user", "git-credentials", "openai", "anthropic",
+            "gemini", "mistral", "openaiCompatible");
     private static final Map<String, JsonNode> SCHEMAS = loadSchemas();
     private static final List<String> SUPPORTED_SCOPES = List.of("study", "user");
     private static final String SCHEMA_DIR = "db-config-schemas";
@@ -42,7 +44,8 @@ public final class ConfigurationService {
     }
 
     /**
-     * Loads the scope schemas and their shared Git credentials schema from the classpath once during class initialization.
+     * Loads the scope schemas and their shared Git credentials schema from the classpath once during class
+     * initialization.
      */
     private static Map<String, JsonNode> loadSchemas() {
         var mapper = new YAMLMapper();
@@ -79,6 +82,10 @@ public final class ConfigurationService {
         if (!SUPPORTED_SCOPES.contains(scope))
             throw new IllegalArgumentException("Unknown configuration scope");
         validateNode(config, SCHEMAS.get(scope), "config");
+        for (AiProvider provider : AiProvider.values()) {
+            JsonNode properties = config.path("ai").path(provider.key()).path("proxy");
+            if (!properties.isMissingNode()) AiProxyConfigurationService.validate(properties, provider);
+        }
     }
 
     /**
@@ -100,6 +107,7 @@ public final class ConfigurationService {
         String type = schema.path("type").asText();
         boolean valid = value != null && switch (type) {
             case "object" -> value.isObject();
+            case "array" -> value.isArray();
             case "string" -> value.isTextual();
             case "integer" -> value.isIntegralNumber() && value.canConvertToInt();
             case "boolean" -> value.isBoolean();
@@ -115,6 +123,12 @@ public final class ConfigurationService {
             });
             for (JsonNode required : schema.path("required"))
                 if (!value.has(required.asText())) fail(path + "." + required.asText(), "Required setting.");
+        }
+
+        if (value.isArray()) {
+            if (value.size() < schema.path("minItems").asInt(0)) fail(path, "Specify at least one path.");
+            // Report item errors on the list field so the modal can display them below its input.
+            for (JsonNode item : value) validateNode(item, schema.path("items"), path);
         }
 
         if (value.isTextual()) {
@@ -149,7 +163,8 @@ public final class ConfigurationService {
         }
         for (AiProvider provider : AiProvider.values()) {
             JsonNode properties = AiProxyConfigurationAccessor.of(result, provider).get();
-            if (properties instanceof ObjectNode object) object.remove(List.of(AiProvider.SECRET, AiProvider.ENCRYPTED_SECRET));
+            if (properties instanceof ObjectNode object)
+                object.remove(List.of(AiProvider.SECRET, AiProvider.ENCRYPTED_SECRET));
         }
         return result;
     }

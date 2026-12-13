@@ -159,6 +159,24 @@ public class HttpUtils {
     }
 
     /**
+     * Validates an HTTP(S) server origin and removes surrounding whitespace and a trailing slash. Rejects credentials,
+     * API paths, queries and fragments without exposing the supplied value in errors.
+     */
+    public static String normalizeHttpOrigin(String value) {
+        try {
+            URI uri = parseHttpUrl(value);
+            if (!(uri.getRawPath().isEmpty() || uri.getRawPath().equals("/"))) {
+                throw new IllegalArgumentException();
+            }
+            String origin = uri.toString();
+            return origin.endsWith("/") ? origin.substring(0, origin.length() - 1) : origin;
+        } catch (IllegalArgumentException e) {
+            throw new IllegalArgumentException("Expected an HTTP(S) server address with an optional port, "
+                    + "without credentials, API path, query or fragment.");
+        }
+    }
+
+    /**
      * Validates and normalizes an HTTPS Git credential origin without network access. Applies Git-specific
      * restrictions, including rejecting paths other than a trailing slash.
      */
@@ -176,15 +194,11 @@ public class HttpUtils {
 
     private static String parseGitOrigin(String value, boolean repository) {
         try {
-            if (value == null || value.isBlank()) throw new IllegalArgumentException();
-            URI uri = new URI(value.trim());
+            URI uri = parseHttpUrl(value);
             String host = uri.getHost();
             int port = uri.getPort();
             String path = uri.getRawPath();
-            if (!"https".equalsIgnoreCase(uri.getScheme()) || host == null || host.isEmpty()
-                    || uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null
-                    || port == 0 || port > 65535 || port < -1
-                    || uri.getRawAuthority().endsWith(":")
+            if (!"https".equalsIgnoreCase(uri.getScheme())
                     || (!repository && path != null && !path.isEmpty() && !path.equals("/"))) {
                 throw new IllegalArgumentException();
             }
@@ -192,10 +206,44 @@ public class HttpUtils {
                     + (port == -1 || port == 443 ? "" : ":" + port);
             if (normalized.length() > 512) throw new IllegalArgumentException();
             return normalized;
-        } catch (URISyntaxException | IllegalArgumentException e) {
+        } catch (IllegalArgumentException e) {
             throw new IllegalArgumentException(repository
                     ? "Use an HTTPS Git URL without embedded credentials, a query, or a fragment."
                     : "Use an HTTPS origin containing only a hostname and optional port, e.g. https://git.example.org:8443.");
+        }
+    }
+
+    /**
+     * Parses an HTTP(S) URL with a host and optional port, without credentials, queries or fragments. Callers apply
+     * their own scheme and path restrictions.
+     */
+    private static URI parseHttpUrl(String value) {
+        try {
+            if (value == null || value.isBlank()) {
+                throw new IllegalArgumentException();
+            }
+
+            URI uri = URI.create(value.trim());
+            boolean httpScheme = "http".equalsIgnoreCase(uri.getScheme())
+                    || "https".equalsIgnoreCase(uri.getScheme());
+
+            if (!httpScheme
+                    || uri.getHost() == null
+                    || uri.getRawUserInfo() != null
+                    || uri.getRawQuery() != null
+                    || uri.getRawFragment() != null
+                    || uri.getPort() < -1
+                    || uri.getPort() == 0
+                    || uri.getPort() > 65535
+                    || uri.getRawAuthority().endsWith(":")) {
+                throw new IllegalArgumentException();
+            }
+
+            return uri;
+        } catch (IllegalArgumentException e) {
+            // Do not expose the supplied URL: it might contain credentials.
+            throw new IllegalArgumentException(
+                    "Expected an HTTP(S) URL with a hostname and optional port, without credentials, query or fragment.");
         }
     }
 

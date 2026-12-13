@@ -1,5 +1,6 @@
 package controllers.gui.api;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.Test;
 import play.libs.Json;
 import testutils.JatosTest;
@@ -9,10 +10,26 @@ import static org.assertj.core.api.Assertions.assertThat;
 public class AiProxyApiTest extends JatosTest {
 
     @Test
+    public void globalDefaultsExposeOnlyTheIntendedSupportedPaths() {
+        var defaults = java.util.Map.of(
+                "openai", java.util.List.of("/v1/responses", "/v1/chat/completions", "/v1/embeddings", "/v1/audio/speech", "/v1/images/generations", "/v1/responses/input_tokens"),
+                "anthropic", java.util.List.of("/v1/messages", "/v1/messages/count_tokens"),
+                "gemini", java.util.List.of("/v1/models/*:generateContent", "/v1/models/*:embedContent", "/v1/models/*:countTokens"),
+                "mistral", java.util.List.of("/v1/chat/completions", "/v1/embeddings", "/v1/responses/input_tokens"),
+                "openaiCompatible", java.util.List.of("/v1/chat/completions", "/v1/completions", "/v1/embeddings", "/v1/responses/input_tokens", "/tokenize"));
+        var response = api("/jatos/api/v1/users/" + admin.getId() + "/ai/properties").get();
+        assertThat(response.getStatus()).isEqualTo(200);
+        for (var entry : defaults.entrySet()) {
+            var paths = response.asJson().path("data").path(entry.getKey()).path("inheritedProperties").path("allowedPaths");
+            assertThat(paths).isEqualTo(Json.toJson(entry.getValue()));
+        }
+    }
+
+    @Test
     public void userRoutesPatchReadRemoveAndRejectOtherUsers() {
         String base = "/jatos/api/v1/users/" + admin.getId() + "/ai/properties";
-        for (String provider : new String[]{"openai", "anthropic", "gemini", "mistral"}) {
-            var properties = Json.newObject().put("allowed", false).put("urlBasePath", "/v1/messages")
+        for (String provider : new String[]{"openai", "anthropic", "gemini", "mistral", "openaiCompatible"}) {
+            var properties = Json.newObject().put("allowed", false).<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/messages"))
                     .put("callLimit", 10).put("timeoutSeconds", 180);
             if (provider.equals("anthropic")) properties.put("apiVersion", "2026-10-21");
             assertThat(api(base).patch(Json.newObject().set(provider, properties)).getStatus()).isEqualTo(200);
@@ -31,9 +48,9 @@ public class AiProxyApiTest extends JatosTest {
     public void studyRoutesPatchReadAndRemove() throws Exception {
         var study = importAndGetExampleStudy();
         var other = createUser("ai-non-owner");
-        for (String provider : new String[]{"openai", "anthropic", "gemini", "mistral"}) {
+        for (String provider : new String[]{"openai", "anthropic", "gemini", "mistral", "openaiCompatible"}) {
             String path = "/jatos/api/v1/studies/" + study.getId() + "/ai/properties";
-            var properties = Json.newObject().put("allowed", false).put("urlBasePath", "/v1/")
+            var properties = Json.newObject().put("allowed", false).<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/"))
                     .put("callLimit", 10).put("timeoutSeconds", 180);
             if (provider.equals("anthropic")) properties.put("apiVersion", "2026-10-21");
             assertThat(api(path).patch(Json.newObject().set(provider, properties)).getStatus()).isEqualTo(200);
@@ -50,12 +67,12 @@ public class AiProxyApiTest extends JatosTest {
         for (String path : new String[]{"/jatos/api/v1/users/" + admin.getId() + "/ai/properties",
                 "/jatos/api/v1/studies/" + study.getId() + "/ai/properties"}) {
             var properties = Json.newObject().put("allowed", true).put("secret", "test-only-key")
-                    .put("urlBasePath", "/v1/").put("callLimit", 10).put("timeoutSeconds", 180);
+                    .<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/")).put("callLimit", 10).put("timeoutSeconds", 180);
             assertThat(api(path).patch(Json.newObject().set("openai", properties)).getStatus()).isEqualTo(200);
             var response = api(path).patch(Json.newObject().set("gemini", properties));
             assertThat(response.getStatus()).isEqualTo(200);
             var initial = response.asJson().path("data");
-            assertThat(initial.size()).isEqualTo(4);
+            assertThat(initial.size()).isEqualTo(5);
             assertThat(initial.path("openai").path("hasSecret").asBoolean()).isTrue();
             assertThat(initial.toString()).doesNotContain("test-only-key", "encryptedSecret");
 
@@ -80,6 +97,26 @@ public class AiProxyApiTest extends JatosTest {
             assertThat(removed.asJson().path("data").path("openai").path("configured").asBoolean()).isFalse();
             assertThat(removed.asJson().path("data").path("gemini")).isEqualTo(updated.path("gemini"));
             assertThat(api(path).patch(Json.newObject().putNull("gemini")).getStatus()).isEqualTo(200);
+        }
+    }
+
+    @Test
+    public void openaiCompatibleAcceptsKeylessConfigurationButRejectsScopedServerAddresses() throws Exception {
+        var study = importAndGetExampleStudy();
+        for (String path : new String[]{"/jatos/api/v1/users/" + admin.getId() + "/ai/properties",
+                "/jatos/api/v1/studies/" + study.getId() + "/ai/properties"}) {
+            var properties = Json.newObject().put("allowed", true).<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/"))
+                    .put("callLimit", 10).put("timeoutSeconds", 180);
+            var input = Json.newObject().set("openaiCompatible", properties);
+            var response = api(path).patch(input);
+            assertThat(response.getStatus()).isEqualTo(200);
+            var status = response.asJson().path("data").path("openaiCompatible");
+            assertThat(status.path("configured").asBoolean()).isTrue();
+            assertThat(status.path("hasSecret").asBoolean()).isFalse();
+            properties.put("serverUrl", "http://participant-chosen-server");
+            assertThat(api(path).patch(input).getStatus()).isEqualTo(400);
+            assertThat(api(path).get().asJson().path("data").path("openaiCompatible")).isEqualTo(status);
+            assertThat(api(path).patch(Json.newObject().putNull("openaiCompatible")).getStatus()).isEqualTo(200);
         }
     }
 

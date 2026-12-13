@@ -1,6 +1,6 @@
 package controllers.publix.api;
 
-import configuration.common.AiProxyConfigurationResolver.Configuration;
+import configuration.common.AiProxyConfiguration;
 import play.libs.ws.WSClient;
 import play.libs.ws.WSRequest;
 import play.mvc.Controller;
@@ -32,11 +32,9 @@ public class OpenAiProxy extends Controller {
     /**
      * Builds the OpenAI endpoint and server-controlled headers.
      */
-    private WSRequest createRequest(String path, Configuration config) {
-        // Ensure we have a path without leading /
-        String formattedPath = path.startsWith("/") ? path.substring(1) : path;
-
-        WSRequest wsRequest = ws.url("https://api.openai.com" + config.urlBasePath() + formattedPath)
+    private WSRequest createRequest(String path, AiProxyConfiguration config) {
+        WSRequest wsRequest = ws.url("https://api.openai.com" + AiProxyService.endpointPath(path))
+                .setFollowRedirects(false)
                 .addHeader("Authorization", "Bearer " + config.secret());
 
         if (config.organizationId() != null && !config.organizationId().isBlank())

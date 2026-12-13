@@ -1,9 +1,10 @@
 package general.common;
 
-import org.junit.Test;
 import com.typesafe.config.Config;
-import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigException;
+import com.typesafe.config.ConfigFactory;
+import org.junit.Test;
+import play.libs.Json;
 import play.mvc.Http;
 
 import java.lang.reflect.InvocationTargetException;
@@ -11,10 +12,8 @@ import java.time.Duration;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 
-import static org.mockito.Mockito.mock;
-import play.libs.Json;
-
 import static org.junit.Assert.*;
+import static org.mockito.Mockito.mock;
 
 public class CommonTest {
 
@@ -61,6 +60,24 @@ public class CommonTest {
         }
         assertThrows(IllegalArgumentException.class, () -> parse("readPkceMode", "disabled"));
         assertThrows(IllegalArgumentException.class, () -> parse("readPkceMode", "AUTO"));
+    }
+
+    @Test
+    public void normalizesCompatibleServerOriginsAndAllowsAnEmptyAddress() throws Exception {
+        for (String value : List.of("", "   "))
+            assertEquals("", parse("readOpenAiCompatibleServerUrl", Json.stringify(Json.toJson(value))));
+        for (String origin : List.of("http://localhost:11434", "https://models.example.org", "http://127.0.0.1:1234", "http://[::1]:8080")) {
+            assertEquals(origin, parse("readOpenAiCompatibleServerUrl", Json.stringify(Json.toJson(origin))));
+            assertEquals(origin, parse("readOpenAiCompatibleServerUrl", Json.stringify(Json.toJson("  " + origin + "/  "))));
+        }
+    }
+
+    @Test
+    public void disablesCompatibleProxyForInvalidServerOriginsWithoutFailingConfigurationLoading() throws Exception {
+        for (String value : List.of("file:///tmp/x", "http://user:password@host", "http://host/api", "http://host?key=secret",
+                "http://host#fragment", "//host", "http://host:99999", "http://host:0", "http://", "http://bad host", "https://host//")) {
+            assertEquals("", parse("readOpenAiCompatibleServerUrl", Json.stringify(Json.toJson(value))));
+        }
     }
 
     // Exercise configuration helpers without initializing Common's process-wide static configuration.

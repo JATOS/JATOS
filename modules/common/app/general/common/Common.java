@@ -4,6 +4,7 @@ import com.google.common.base.Strings;
 import com.typesafe.config.Config;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueType;
+import http.common.HttpUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import play.Logger;
 import play.Logger.ALogger;
@@ -149,19 +150,25 @@ public class Common {
     private static Duration groupsCleaningInterval;
     private static Duration groupsCleaningMemberIdleAfter;
     private static Duration lastSeenDateUpdateThreshold;
+    private static boolean openaiCompatibleProxyAllowed;
+    private static String openaiCompatibleProxyServerUrl;
+    private static String openaiCompatibleProxyApiKey;
+    private static List<String> openaiCompatibleProxyAllowedPaths;
+    private static int openaiCompatibleProxyCallLimit;
+    private static Duration openaiCompatibleProxyTimeout;
     private static boolean geminiProxyAllowed;
     private static String geminiProxyApiKey;
-    private static String geminiProxyUrlBasePath;
+    private static List<String> geminiProxyAllowedPaths;
     private static int geminiProxyCallLimit;
     private static Duration geminiProxyTimeout;
     private static boolean mistralProxyAllowed;
     private static String mistralProxyApiKey;
-    private static String mistralProxyUrlBasePath;
+    private static List<String> mistralProxyAllowedPaths;
     private static int mistralProxyCallLimit;
     private static Duration mistralProxyTimeout;
     private static boolean anthropicProxyAllowed;
     private static String anthropicProxyApiKey;
-    private static String anthropicProxyUrlBasePath;
+    private static List<String> anthropicProxyAllowedPaths;
     private static int anthropicProxyCallLimit;
     private static Duration anthropicProxyTimeout;
     private static String anthropicProxyApiVersion;
@@ -170,7 +177,7 @@ public class Common {
     private static String openAiProxyApiKey;
     private static String openAiProxyOrganizationId;
     private static String openAiProxyProjectId;
-    private static String openAiProxyUrlBasePath;
+    private static List<String> openAiProxyAllowedPaths;
     private static int openAiProxyCallLimit;
     private static Duration openAiProxyTimeout;
     private static List<String> studyConnectionsLocalFolderAllowedRoots;
@@ -333,19 +340,25 @@ public class Common {
         groupsCleaningInterval = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.interval", ChronoUnit.SECONDS);
         groupsCleaningMemberIdleAfter = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.memberIdleAfter", ChronoUnit.SECONDS);
         lastSeenDateUpdateThreshold = getDurationWithDefaultUnit(config, "jatos.studyResult.lastSeenDate.updateThreshold", ChronoUnit.SECONDS);
+        openaiCompatibleProxyApiKey = config.getString("jatos.ai.openaiCompatible.proxy.apiKey");
+        openaiCompatibleProxyAllowed = config.getBoolean("jatos.ai.openaiCompatible.proxy.allowed");
+        openaiCompatibleProxyServerUrl = readOpenAiCompatibleServerUrl(config, "jatos.ai.openaiCompatible.proxy.serverUrl");
+        openaiCompatibleProxyAllowedPaths = getStringList(config, "jatos.ai.openaiCompatible.proxy.allowedPaths");
+        openaiCompatibleProxyCallLimit = config.getInt("jatos.ai.openaiCompatible.proxy.callLimit");
+        openaiCompatibleProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.openaiCompatible.proxy.timeout", ChronoUnit.SECONDS);
         geminiProxyAllowed = config.getBoolean("jatos.ai.gemini.proxy.allowed");
         geminiProxyApiKey = config.getString("jatos.ai.gemini.proxy.apiKey");
-        geminiProxyUrlBasePath = config.getString("jatos.ai.gemini.proxy.urlBasePath");
+        geminiProxyAllowedPaths = getStringList(config, "jatos.ai.gemini.proxy.allowedPaths");
         geminiProxyCallLimit = config.getInt("jatos.ai.gemini.proxy.callLimit");
         geminiProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.gemini.proxy.timeout", ChronoUnit.SECONDS);
         mistralProxyAllowed = config.getBoolean("jatos.ai.mistral.proxy.allowed");
         mistralProxyApiKey = config.getString("jatos.ai.mistral.proxy.apiKey");
-        mistralProxyUrlBasePath = config.getString("jatos.ai.mistral.proxy.urlBasePath");
+        mistralProxyAllowedPaths = getStringList(config, "jatos.ai.mistral.proxy.allowedPaths");
         mistralProxyCallLimit = config.getInt("jatos.ai.mistral.proxy.callLimit");
         mistralProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.mistral.proxy.timeout", ChronoUnit.SECONDS);
         anthropicProxyAllowed = config.getBoolean("jatos.ai.anthropic.proxy.allowed");
         anthropicProxyApiKey = config.getString("jatos.ai.anthropic.proxy.apiKey");
-        anthropicProxyUrlBasePath = config.getString("jatos.ai.anthropic.proxy.urlBasePath");
+        anthropicProxyAllowedPaths = getStringList(config, "jatos.ai.anthropic.proxy.allowedPaths");
         anthropicProxyCallLimit = config.getInt("jatos.ai.anthropic.proxy.callLimit");
         anthropicProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.anthropic.proxy.timeout", ChronoUnit.SECONDS);
         anthropicProxyApiVersion = config.getString("jatos.ai.anthropic.proxy.apiVersion");
@@ -354,7 +367,7 @@ public class Common {
         openAiProxyProjectId = config.getString("jatos.ai.openai.proxy.projectId");
         openAiProxyAllowed = config.getBoolean("jatos.ai.openai.proxy.allowed");
         openAiProxyApiKey = config.getString("jatos.ai.openai.proxy.apiKey");
-        openAiProxyUrlBasePath = config.getString("jatos.ai.openai.proxy.urlBasePath");
+        openAiProxyAllowedPaths = getStringList(config, "jatos.ai.openai.proxy.allowedPaths");
         openAiProxyCallLimit = config.getInt("jatos.ai.openai.proxy.callLimit");
         openAiProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.openai.proxy.timeout", ChronoUnit.SECONDS);
         studyConnectionsLocalFolderAllowedRoots = getStringList(config, "jatos.studyConnections.localFolder.allowedRoots");
@@ -443,6 +456,24 @@ public class Common {
     }
 
     /**
+     * Validate the global server origin once at startup. Empty or invalid addresses disable only this proxy.
+     */
+    @SuppressWarnings("SameParameterValue")
+    private static String readOpenAiCompatibleServerUrl(Config config, String path) {
+        String configured = config.getString(path).trim();
+        if (configured.isEmpty()) return "";
+        try {
+            return HttpUtils.normalizeHttpOrigin(configured);
+        } catch (IllegalArgumentException e) {
+            // Do not include the URL or parsing exception: a malformed address could contain credentials.
+            LOGGER.warn("Invalid configuration at " + path
+                    + ": expected an HTTP(S) server address with an optional port, without credentials, API path, query or fragment. "
+                    + "The OpenAI-compatible proxy is disabled.");
+            return "";
+        }
+    }
+
+    /**
      * Read and validate a provider's PKCE policy during configuration initialization.
      */
     private String readPkceMode(Config config, String path) {
@@ -467,6 +498,9 @@ public class Common {
         return jatosApiVersion;
     }
 
+    /**
+     * Whether JATOS is configured as a server installation.
+     */
     public static boolean isServer() {
         return isServer;
     }
@@ -657,6 +691,9 @@ public class Common {
         return userAdminPassword;
     }
 
+    /**
+     * Whether an initial or forced admin password is configured.
+     */
     public static boolean hasUserAdminPassword() {
         return !Strings.isNullOrEmpty(userAdminPassword);
     }
@@ -724,6 +761,9 @@ public class Common {
         return ldapAdminPassword;
     }
 
+    /**
+     * Whether an LDAP server URL is configured for sign-in.
+     */
     public static boolean isLdapAllowed() {
         return !Strings.isNullOrEmpty(ldapUrl);
     }
@@ -735,6 +775,9 @@ public class Common {
         return ldapTimeout;
     }
 
+    /**
+     * Whether a Google client ID is configured for sign-in.
+     */
     public static boolean isOauthGoogleAllowed() {
         return !Strings.isNullOrEmpty(oauthGoogleClientId);
     }
@@ -774,6 +817,9 @@ public class Common {
         return oidcClientSecret;
     }
 
+    /**
+     * PKCE policy for OIDC sign-in: off, auto or required.
+     */
     public static String getOidcPkceMode() {
         return oidcPkceMode;
     }
@@ -827,6 +873,9 @@ public class Common {
         return oidcSuccessFeedback;
     }
 
+    /**
+     * Whether an ORCID client ID is configured for sign-in.
+     */
     public static boolean isOrcidAllowed() {
         return !Strings.isNullOrEmpty(orcidClientId);
     }
@@ -852,6 +901,9 @@ public class Common {
         return orcidClientSecret;
     }
 
+    /**
+     * PKCE policy for ORCID sign-in: off, auto or required.
+     */
     public static String getOrcidPkceMode() {
         return orcidPkceMode;
     }
@@ -933,6 +985,9 @@ public class Common {
         return sramClientSecret;
     }
 
+    /**
+     * PKCE policy for SRAM sign-in: off, auto or required.
+     */
     public static String getSramPkceMode() {
         return sramPkceMode;
     }
@@ -1014,6 +1069,9 @@ public class Common {
         return conextClientSecret;
     }
 
+    /**
+     * PKCE policy for Conext sign-in: off, auto or required.
+     */
     public static String getConextPkceMode() {
         return conextPkceMode;
     }
@@ -1084,6 +1142,9 @@ public class Common {
         return brandingUrl;
     }
 
+    /**
+     * Whether a custom home-page branding URL is configured.
+     */
     public static boolean hasBranding() {
         return !Strings.isNullOrEmpty(brandingUrl);
     }
@@ -1325,6 +1386,9 @@ public class Common {
         return lastSeenDateUpdateThreshold;
     }
 
+    /**
+     * Whether the OpenAI proxy is enabled in the global configuration.
+     */
     public static boolean isOpenAiProxyAllowed() {
         return openAiProxyAllowed;
     }
@@ -1337,10 +1401,10 @@ public class Common {
     }
 
     /**
-     * Returns the URL base path used for accessing the OpenAI API.
+     * Returns allowed OpenAI API paths, including wildcard patterns.
      */
-    public static String getOpenAiProxyUrlBasePath() {
-        return openAiProxyUrlBasePath;
+    public static List<String> getOpenAiProxyAllowedPaths() {
+        return openAiProxyAllowedPaths;
     }
 
     /**
@@ -1413,78 +1477,177 @@ public class Common {
         return studyConnectionsGitIdentityUseUserDetails;
     }
 
+    /**
+     * Whether the OpenAI-compatible server proxy is enabled in the global configuration.
+     */
+    public static boolean isOpenAiCompatibleProxyAllowed() {
+        return openaiCompatibleProxyAllowed;
+    }
+
+    /**
+     * Optional global Bearer API key for the OpenAI-compatible server.
+     */
+    public static String getOpenAiCompatibleProxyApiKey() {
+        return openaiCompatibleProxyApiKey;
+    }
+
+    /**
+     * Validated global server origin, or an empty string if missing or invalid.
+     */
+    public static String getOpenAiCompatibleProxyServerUrl() {
+        return openaiCompatibleProxyServerUrl;
+    }
+
+    /**
+     * Globally allowed OpenAI-compatible server API paths, including wildcard patterns.
+     */
+    public static List<String> getOpenAiCompatibleProxyAllowedPaths() {
+        return openaiCompatibleProxyAllowedPaths;
+    }
+
+    /**
+     * Global OpenAI-compatible server call limit per study run; -1 means unlimited.
+     */
+    public static int getOpenAiCompatibleProxyCallLimit() {
+        return openaiCompatibleProxyCallLimit;
+    }
+
+    /**
+     * Global timeout for OpenAI-compatible server proxy requests.
+     */
+    public static Duration getOpenAiCompatibleProxyTimeout() {
+        return openaiCompatibleProxyTimeout;
+    }
+
+    /**
+     * Whether the Gemini proxy is enabled in the global configuration.
+     */
     public static boolean isGeminiProxyAllowed() {
         return geminiProxyAllowed;
     }
 
+    /**
+     * Global Gemini API key.
+     */
     public static String getGeminiProxyApiKey() {
         return geminiProxyApiKey;
     }
 
-    public static String getGeminiProxyUrlBasePath() {
-        return geminiProxyUrlBasePath;
+    /**
+     * Globally allowed Gemini API paths, including wildcard patterns.
+     */
+    public static List<String> getGeminiProxyAllowedPaths() {
+        return geminiProxyAllowedPaths;
     }
 
+    /**
+     * Global Gemini call limit per study run; -1 means unlimited.
+     */
     public static int getGeminiProxyCallLimit() {
         return geminiProxyCallLimit;
     }
 
+    /**
+     * Global timeout for Gemini proxy requests.
+     */
     public static Duration getGeminiProxyTimeout() {
         return geminiProxyTimeout;
     }
 
+    /**
+     * Whether the Mistral proxy is enabled in the global configuration.
+     */
     public static boolean isMistralProxyAllowed() {
         return mistralProxyAllowed;
     }
 
+    /**
+     * Global Mistral API key.
+     */
     public static String getMistralProxyApiKey() {
         return mistralProxyApiKey;
     }
 
-    public static String getMistralProxyUrlBasePath() {
-        return mistralProxyUrlBasePath;
+    /**
+     * Globally allowed Mistral API paths, including wildcard patterns.
+     */
+    public static List<String> getMistralProxyAllowedPaths() {
+        return mistralProxyAllowedPaths;
     }
 
+    /**
+     * Global Mistral call limit per study run; -1 means unlimited.
+     */
     public static int getMistralProxyCallLimit() {
         return mistralProxyCallLimit;
     }
 
+    /**
+     * Global timeout for Mistral proxy requests.
+     */
     public static Duration getMistralProxyTimeout() {
         return mistralProxyTimeout;
     }
 
+    /**
+     * Whether the Anthropic proxy is enabled in the global configuration.
+     */
     public static boolean isAnthropicProxyAllowed() {
         return anthropicProxyAllowed;
     }
 
+    /**
+     * Global Anthropic API key.
+     */
     public static String getAnthropicProxyApiKey() {
         return anthropicProxyApiKey;
     }
 
-    public static String getAnthropicProxyUrlBasePath() {
-        return anthropicProxyUrlBasePath;
+    /**
+     * Globally allowed Anthropic API paths, including wildcard patterns.
+     */
+    public static List<String> getAnthropicProxyAllowedPaths() {
+        return anthropicProxyAllowedPaths;
     }
 
+    /**
+     * Global Anthropic call limit per study run; -1 means unlimited.
+     */
     public static int getAnthropicProxyCallLimit() {
         return anthropicProxyCallLimit;
     }
 
+    /**
+     * Global timeout for Anthropic proxy requests.
+     */
     public static Duration getAnthropicProxyTimeout() {
         return anthropicProxyTimeout;
     }
 
+    /**
+     * Global Anthropic API version sent in the anthropic-version header.
+     */
     public static String getAnthropicProxyApiVersion() {
         return anthropicProxyApiVersion;
     }
 
+    /**
+     * Optional global Anthropic workspace ID.
+     */
     public static String getAnthropicProxyWorkspaceId() {
         return anthropicProxyWorkspaceId;
     }
 
+    /**
+     * Optional global OpenAI organization ID.
+     */
     public static String getOpenAiProxyOrganizationId() {
         return openAiProxyOrganizationId;
     }
 
+    /**
+     * Optional global OpenAI project ID.
+     */
     public static String getOpenAiProxyProjectId() {
         return openAiProxyProjectId;
     }

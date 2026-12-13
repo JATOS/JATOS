@@ -3,6 +3,7 @@ package configuration.common;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import exceptions.common.FieldValidationException;
+import general.common.Common;
 import models.common.Study;
 import models.common.User;
 import play.libs.Json;
@@ -51,8 +52,8 @@ public class AiProxyConfigurationService {
      * study or user. This restores inheritance.
      * - The configuration is supplied, but secret is missing or "": keep the API key already saved for this provider at
      * this same scope. This lets users change limits without re-entering their key.
-     * - The configuration has allowed: true: it must contain a newly supplied key or retain one already saved at this
-     * scope. It cannot borrow a key from the owner or global configuration.
+     * - For providers requiring credentials, allowed: true must have a new key or retain one saved at this scope.
+     * It cannot borrow a key from the owner or global configuration.
      */
     // @formatter:on
     public ObjectNode update(ObjectNode config, JsonNode input, Study study, User user) {
@@ -69,16 +70,18 @@ public class AiProxyConfigurationService {
         AiProxyConfigurationAccessor.of(wrapper, provider).set(properties);
         String scope = study == null ? "user" : "study";
         ConfigurationService.validate(wrapper, scope);
-        validate(properties, provider);
         ObjectNode stored = properties.deepCopy();
         String secret = stored.path(AiProvider.SECRET).asText("");
         stored.remove(AiProvider.SECRET);
         if (!secret.isEmpty()) {
-            stored.put(AiProvider.ENCRYPTED_SECRET, encryption.encrypt(secret, encryptionContext(study, user, provider)));
+            stored.put(AiProvider.ENCRYPTED_SECRET,
+                    encryption.encrypt(secret, encryptionContext(study, user, provider)));
         } else if (AiProxyConfigurationAccessor.of(config, provider).get().has(AiProvider.ENCRYPTED_SECRET)) {
-            stored.set(AiProvider.ENCRYPTED_SECRET, AiProxyConfigurationAccessor.of(config, provider).get().path(AiProvider.ENCRYPTED_SECRET));
+            stored.set(AiProvider.ENCRYPTED_SECRET,
+                    AiProxyConfigurationAccessor.of(config, provider).get().path(AiProvider.ENCRYPTED_SECRET));
         }
-        if (stored.path("allowed").asBoolean() && !stored.has(AiProvider.ENCRYPTED_SECRET))
+        boolean apiKeyMissing = stored.path("allowed").asBoolean() && !stored.has(AiProvider.ENCRYPTED_SECRET);
+        if (provider != AiProvider.OPENAI_COMPATIBLE && apiKeyMissing)
             throw new FieldValidationException("config.ai." + provider.key() + ".proxy." + AiProvider.SECRET,
                     "API key missing");
         accessor.set(stored);
@@ -99,11 +102,21 @@ public class AiProxyConfigurationService {
      * Additional checks that cannot be expressed by the bundled configuration schema.
      */
     static void validate(JsonNode input, AiProvider provider) {
-        String path = input.path("urlBasePath").asText();
-        if (!path.startsWith("/") || !provider.isValidEndpointPath(path))
-            throw new FieldValidationException("config.ai." + provider.key() + ".proxy.urlBasePath",
-                    "Use an absolute API path without query parameters or traversal.");
-        if (provider == AiProvider.ANTHROPIC) {
+        // Disabled overrides need only allowed:false; supplied properties are still validated.
+        if (input.path("allowed").asBoolean()) {
+            for (String property : new String[]{"allowedPaths", "callLimit", "timeoutSeconds"}) {
+                if (!input.has(property))
+                    throw new FieldValidationException("config.ai." + provider.key() + ".proxy." + property, "Required setting.");
+            }
+            if (provider == AiProvider.ANTHROPIC && !input.has("apiVersion"))
+                throw new FieldValidationException("config.ai.anthropic.proxy.apiVersion", "Required setting.");
+        }
+        for (JsonNode path : input.path("allowedPaths")) {
+            if (!provider.isValidAllowedPath(path.asText()))
+                throw new FieldValidationException("config.ai." + provider.key() + ".proxy.allowedPaths",
+                        "Use absolute API paths with single * wildcards. URLs, **, regex syntax and traversal are not allowed.");
+        }
+        if (provider == AiProvider.ANTHROPIC && input.has("apiVersion")) {
             try {
                 LocalDate.parse(input.path("apiVersion").asText());
             } catch (DateTimeParseException e) {
@@ -113,9 +126,9 @@ public class AiProxyConfigurationService {
     }
 
     /**
-     * Returns this scope's properties without secrets, plus key presence and the selected configuration source. The
-     * caller selects the scope: pass a study for its local properties, or null for the user's local properties. When a
-     * study is provided, user must be its owner so inherited properties can be identified.
+     * Returns this scope's properties without secrets, plus key presence, the selected source, and non-secret inherited
+     * properties. The caller selects the scope: pass a study for its local properties, or null for the user's local
+     * properties. When a study is provided, user must be its owner so inherited properties can be identified.
      */
     public ObjectNode status(Study study, User user, AiProvider provider) {
         ObjectNode config = study == null ? user.getConfiguration() : study.getConfiguration();
@@ -125,24 +138,62 @@ public class AiProxyConfigurationService {
         result.put("hasSecret", localProperties.has(AiProvider.ENCRYPTED_SECRET));
         result.set("properties", AiProxyConfigurationAccessor.of(ConfigurationService.publicView(config), provider).get());
         result.put("source", source(study, user, provider));
+        JsonNode ownerProperties = AiProxyConfigurationAccessor.of(ConfigurationService.publicView(user.getConfiguration()), provider).get();
+        boolean inheritsOwner = study != null && !ownerProperties.isMissingNode();
+        result.put("inheritedSource", inheritsOwner ? "owner" : "global");
+        result.set("inheritedProperties", inheritsOwner ? ownerProperties : globalProperties(provider));
         return result;
     }
 
     /**
-     * Returns the first configured scope (study, owner/user, global), or "none" if that scope has no API key. Checks
-     * key presence without decrypting it; an existing block always stops inheritance.
+     * Returns only public server properties; never serialize the runtime configuration containing its key.
      */
+    private ObjectNode globalProperties(AiProvider provider) {
+        var config = AiProxyConfigurationResolver.globalConfiguration(provider);
+        ObjectNode properties = Json.newObject();
+        properties.put("allowed", config.allowed());
+        properties.set("allowedPaths", Json.toJson(config.allowedPaths()));
+        properties.put("callLimit", config.callLimit());
+        if (config.timeout() != null) properties.put("timeoutSeconds", config.timeout().toSeconds());
+        if (provider == AiProvider.ANTHROPIC) {
+            properties.put("apiVersion", config.apiVersion());
+            properties.put("workspaceId", config.workspaceId());
+        }
+        if (provider == AiProvider.OPENAI) {
+            properties.put("organizationId", config.organizationId());
+            properties.put("projectId", config.projectId());
+        }
+        return properties;
+    }
+
+    // @formatter:off
+    /**
+     * Returns the selected scope, or "none" if its key is missing. The OpenAI-compatible server needs a global server
+     * address instead of a key. An existing block always stops inheritance.
+     * - study: the study's own configuration.
+     * - user: the user's own configuration when viewing user-level properties.
+     * - owner: the study owner's user configuration inherited by the study.
+     * - global: the server configuration used as fallback.
+     * - none: the selected configuration lacks a key, or the OpenAI-compatible server address is missing.
+     */
+    // @formatter:on
     private String source(Study study, User user, AiProvider provider) {
+        // The OpenAI-compatible server cannot be used until an administrator configures its destination.
+        if (provider == AiProvider.OPENAI_COMPATIBLE && (Common.getOpenAiCompatibleProxyServerUrl() == null
+                || Common.getOpenAiCompatibleProxyServerUrl().isBlank())) return "none";
         if (study != null) {
             JsonNode properties = AiProxyConfigurationAccessor.of(study.getConfiguration(), provider).get();
             if (!properties.isMissingNode())
-                return properties.path(AiProvider.ENCRYPTED_SECRET).asText("").isBlank() ? "none" : "study";
+                return provider != AiProvider.OPENAI_COMPATIBLE
+                        && properties.path(AiProvider.ENCRYPTED_SECRET).asText("").isBlank() ? "none" : "study";
         }
         JsonNode properties = AiProxyConfigurationAccessor.of(user.getConfiguration(), provider).get();
         if (!properties.isMissingNode())
-            return properties.path(AiProvider.ENCRYPTED_SECRET).asText("").isBlank()
+            return provider != AiProvider.OPENAI_COMPATIBLE
+                    && properties.path(AiProvider.ENCRYPTED_SECRET).asText("").isBlank()
                     ? "none"
                     : study == null ? "user" : "owner";
+        if (provider == AiProvider.OPENAI_COMPATIBLE) return "global";
         String secret = AiProxyConfigurationResolver.globalConfiguration(provider).secret();
         return secret == null || secret.isBlank() ? "none" : "global";
     }

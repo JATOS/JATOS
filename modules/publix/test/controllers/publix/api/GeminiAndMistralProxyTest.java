@@ -1,7 +1,7 @@
 package controllers.publix.api;
 
 import configuration.common.AiProvider;
-import configuration.common.AiProxyConfigurationResolver.Configuration;
+import configuration.common.AiProxyConfiguration;
 import daos.common.StudyResultDao;
 import org.junit.Before;
 import org.junit.Test;
@@ -50,8 +50,12 @@ public class GeminiAndMistralProxyTest {
         return provider == AiProvider.GEMINI ? gemini.proxy(request, path, "run") : mistral.proxy(request, path, "run");
     }
 
+    private String supportedPath() {
+        return provider == AiProvider.GEMINI ? "v1/models/gemini-2.5-flash:generateContent" : "v1/chat/completions";
+    }
+
     private void configure(boolean allowed, String base) {
-        doReturn(new Configuration(allowed, "server-key", base, 2, Duration.ofSeconds(30)))
+        doReturn(new AiProxyConfiguration(allowed, "server-key", java.util.List.of(base), 2, Duration.ofSeconds(30)))
                 .when(service).resolveConfiguration("run", provider);
     }
 
@@ -59,7 +63,7 @@ public class GeminiAndMistralProxyTest {
     public void setup() {
         when(results.isStudyRunning("run")).thenReturn(true);
         when(usage.checkAndIncrement("run", provider.metric("calls"), 1, 2)).thenReturn(true);
-        configure(true, "/v1/");
+        configure(true, "/v1/*");
         when(ws.url(anyString())).thenReturn(upstream);
         var response = mock(WSResponse.class);
         when(response.getStatus()).thenReturn(201);
@@ -77,7 +81,7 @@ public class GeminiAndMistralProxyTest {
                 : "{\"model\":\"mistral-small-latest\",\"messages\":[{\"role\":\"user\",\"content\":\"Hello\"}]}");
         var request = new Http.RequestBuilder().method("POST").bodyJson(body)
                 .header("x-goog-api-key", "untrusted").header("Authorization", "Bearer untrusted").build();
-        assertEquals(201, call(request, suffix).toCompletableFuture().join().status());
+        assertEquals(201, call(request, "v1/" + suffix).toCompletableFuture().join().status());
         verify(ws).url((google ? "https://generativelanguage.googleapis.com/v1/" : "https://api.mistral.ai/v1/") + suffix);
         verify(upstream).addHeader(google ? "x-goog-api-key" : "Authorization", google ? "server-key" : "Bearer server-key");
         verify(upstream).setFollowRedirects(false);
@@ -88,10 +92,23 @@ public class GeminiAndMistralProxyTest {
     }
 
     @Test
+    public void modelActionPatternsAreCheckedBeforeQuota() {
+        if (provider != AiProvider.GEMINI) return;
+        configure(true, "/v1/models/*:generateContent");
+        var request = new Http.RequestBuilder().method("POST").bodyJson(Json.newObject()).build();
+        for (String path : new String[]{"v1/models/model:countTokens", "v1/models/nested/model:generateContent", "v1/models/model:embedContent"})
+            assertEquals(403, call(request, path).toCompletableFuture().join().status());
+        verifyNoInteractions(ws, usage);
+        assertEquals(201, call(request, "v1/models/gemini-2.5-flash:generateContent").toCompletableFuture().join().status());
+        verify(ws).url("https://generativelanguage.googleapis.com/v1/models/gemini-2.5-flash:generateContent");
+        verify(usage).checkAndIncrement("run", provider.metric("calls"), 1, 2);
+    }
+
+    @Test
     public void rejectsTraversalAndUrlDelimitersBeforeAccessingConfiguration() {
         for (String path : new String[]{"../models", "models/../x", "models/./x", "%2e%2e/x",
                 "models?key=other", "models#x", "//other", "models\\x"}) {
-            assertEquals(400, call(new Http.RequestBuilder().build(), path).toCompletableFuture().join().status());
+            assertEquals(400, call(new Http.RequestBuilder().method("POST").build(), path).toCompletableFuture().join().status());
         }
         verifyNoInteractions(ws, usage, results);
     }
@@ -99,31 +116,31 @@ public class GeminiAndMistralProxyTest {
     @Test
     public void rejectsUnsupportedBodiesWithoutUsingQuota() {
         var request = new Http.RequestBuilder().method("POST").bodyText("not JSON").build();
-        assertEquals(415, call(request, "").toCompletableFuture().join().status());
+        assertEquals(415, call(request, supportedPath()).toCompletableFuture().join().status());
         verifyNoInteractions(ws, usage);
     }
 
     @Test
     public void rejectsFinishedDisabledAndExhaustedRuns() {
-        var request = new Http.RequestBuilder().build();
+        var request = new Http.RequestBuilder().method("POST").build();
         when(results.isStudyRunning("run")).thenReturn(false);
-        assertEquals(403, call(request, "").toCompletableFuture().join().status());
+        assertEquals(403, call(request, supportedPath()).toCompletableFuture().join().status());
         when(results.isStudyRunning("run")).thenReturn(true);
-        configure(false, "/v1/");
-        assertEquals(403, call(request, "").toCompletableFuture().join().status());
-        configure(true, "/v1/");
+        configure(false, "/v1/*");
+        assertEquals(403, call(request, supportedPath()).toCompletableFuture().join().status());
+        configure(true, "/v1/*");
         when(usage.checkAndIncrement("run", provider.metric("calls"), 1, 2)).thenReturn(false);
-        assertEquals(429, call(request, "").toCompletableFuture().join().status());
+        assertEquals(429, call(request, supportedPath()).toCompletableFuture().join().status());
         verifyNoInteractions(ws);
     }
 
     @Test
-    public void joinsPathsAndForwardsQueriesWithoutGoogleCredentialOverrides() {
-        configure(true, "/v1");
-        var request = new Http.RequestBuilder().method("GET")
+    public void forwardsFullPathsAndQueriesWithoutGoogleCredentialOverrides() {
+        configure(true, "/v1/*");
+        var request = new Http.RequestBuilder().method("POST")
                 .uri("/?pageSize=2&key=untrusted&access_token=untrusted&%24key=untrusted").build();
-        call(request, "/models").toCompletableFuture().join();
-        verify(ws).url((provider == AiProvider.GEMINI ? "https://generativelanguage.googleapis.com" : "https://api.mistral.ai") + "/v1/models");
+        call(request, supportedPath()).toCompletableFuture().join();
+        verify(ws).url((provider == AiProvider.GEMINI ? "https://generativelanguage.googleapis.com" : "https://api.mistral.ai") + "/" + supportedPath());
         verify(upstream).addQueryParameter("pageSize", "2");
         if (provider == AiProvider.GEMINI) {
             verify(upstream, never()).addQueryParameter(eq("key"), anyString());
@@ -136,7 +153,7 @@ public class GeminiAndMistralProxyTest {
     @Test
     public void keepsUpstreamFailureDetailsPrivate() {
         when(upstream.execute(anyString())).thenReturn(CompletableFuture.failedFuture(new RuntimeException("private")));
-        var result = call(new Http.RequestBuilder().build(), "").toCompletableFuture().join();
+        var result = call(new Http.RequestBuilder().method("POST").build(), supportedPath()).toCompletableFuture().join();
         assertEquals(500, result.status());
         assertFalse(play.test.Helpers.contentAsString(result).contains("private"));
     }

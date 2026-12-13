@@ -1,5 +1,6 @@
 package configuration.common;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import exceptions.common.FieldValidationException;
 import general.common.Common;
 import models.common.Study;
@@ -13,6 +14,7 @@ import static org.mockito.Mockito.*;
 
 public class GeminiAndMistralConfigurationTest {
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void providersHaveIndependentOverridesAndRedactedKeys() {
         try (var common = mockStatic(Common.class)) {
@@ -30,7 +32,7 @@ public class GeminiAndMistralConfigurationTest {
                 when(encryption.encrypt("own-key", context)).thenReturn("encrypted-" + provider.key());
                 when(encryption.decrypt("encrypted-" + provider.key(), context)).thenReturn("own-key");
                 var input = Json.newObject().put("allowed", true).put("secret", "own-key")
-                        .put("urlBasePath", "/v1/").put("callLimit", 3).put("timeoutSeconds", 30);
+                        .<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/")).put("callLimit", 3).put("timeoutSeconds", 30);
                 owner.setConfiguration(service.update(owner.getConfiguration(), Json.newObject().set(provider.key(), input), null, owner));
                 assertEquals("own-key", resolver.resolve(study, provider).secret());
                 assertEquals(3, resolver.resolve(study, provider).callLimit());
@@ -54,13 +56,13 @@ public class GeminiAndMistralConfigurationTest {
     @Test
     public void geminiPathsAllowModelVersionsAndActionsButNotTraversal() {
         String path = "/v1/models/gemini-2.5-flash:generateContent";
-        var input = Json.newObject().put("urlBasePath", path);
+        var input = Json.newObject().<ObjectNode>set("allowedPaths", Json.newArray().add(path));
         AiProxyConfigurationService.validate(input, AiProvider.GEMINI);
         assertTrue(AiProvider.GEMINI.isValidEndpointPath(path));
         assertFalse(AiProvider.MISTRAL.isValidEndpointPath(path));
         for (String invalid : new String[]{"/v1/../models", "/v1/./models", "/v1/%2e%2e",
                 "/v1//models", "/v1/models?key=x", "/v1/models#x"}) {
-            input.put("urlBasePath", invalid);
+            input.set("allowedPaths", Json.newArray().add(invalid));
             assertThrows(FieldValidationException.class, () -> AiProxyConfigurationService.validate(input, AiProvider.GEMINI));
         }
     }

@@ -25,7 +25,7 @@ tags:
     description: Status, user and token management
   - name: study
     description: Study management endpoints
-  - name: study-runs
+  - name: study-run-setup
     description: Batches, groups, sessions, and study code operations
   - name: results
     description: Result export, retrieval, and deletion
@@ -1498,7 +1498,7 @@ paths:
         administrators without membership.
 
         Returns sizes in bytes.
-      tags: [ studies ]
+      tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
       responses:
@@ -1800,7 +1800,7 @@ paths:
       description: >-
         Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
         membership. The VIEWER role alone does not grant access. The study must be unlocked.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
       requestBody:
@@ -1829,7 +1829,7 @@ paths:
       description: >-
         Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
         membership.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
       responses:
@@ -1854,7 +1854,7 @@ paths:
       description: >-
         Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
         membership.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
       responses:
@@ -1877,7 +1877,7 @@ paths:
       description: >-
         Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
         membership. The VIEWER role alone does not grant access. The study must be unlocked.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
       requestBody:
@@ -1908,7 +1908,7 @@ paths:
         membership. The VIEWER role alone does not grant access. The study must be unlocked.
 
         Deletes a non-default batch and its results. The study's default batch cannot be deleted.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
       responses:
@@ -1933,7 +1933,7 @@ paths:
       description: >-
         Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
         membership. The study must be unlocked.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
         - in: query
@@ -1969,7 +1969,7 @@ paths:
 
         Updates the batch session data with optimistic concurrency control via `version`.
         If the provided `version` is not the latest one, the request is rejected.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
         - in: query
@@ -2010,7 +2010,7 @@ paths:
       description: >-
         Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
         membership.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/BatchIdOrUuidParameter'
       responses:
@@ -2035,7 +2035,7 @@ paths:
       description: >-
         Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
         membership.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - in: path
           name: id
@@ -2075,7 +2075,7 @@ paths:
 
         Updates the group session data with optimistic concurrency control via `version`.
         If the provided `version` is not the latest one, the request is rejected.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - in: path
           name: id
@@ -2121,7 +2121,7 @@ paths:
       description: >-
         Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
         membership. The VIEWER role alone does not grant access.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
       responses:
@@ -2135,7 +2135,7 @@ paths:
 
         Parameters can be provided either via query parameters
         or via a JSON request body. At least `type` must be provided (in query or body).
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
         - in: query
@@ -2199,7 +2199,7 @@ paths:
       description: >-
         Authorization: Study members with the VIEWER, USER, or SUPERUSER role, or enabled superusers without
         membership.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - in: path
           name: code
@@ -2229,7 +2229,7 @@ paths:
         membership. The VIEWER role alone does not grant access.
 
         Update activation and/or a comment. Omitted fields are unchanged; an empty comment clears it.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - in: path
           name: code
@@ -2267,7 +2267,7 @@ paths:
         membership. The VIEWER role alone does not grant access.
 
         Set a group fixed or open. Only STARTED and FIXED states change; FINISHED groups remain unchanged.
-      tags: [ study-runs ]
+      tags: [ study-run-setup ]
       parameters:
         - name: id
           in: path
@@ -2512,7 +2512,7 @@ paths:
         administrators without membership.
 
         Returns sizes in bytes.
-      tags: [ studies ]
+      tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
       responses:
@@ -2620,7 +2620,7 @@ paths:
         administrators without membership.
 
         Returns sizes in bytes.
-      tags: [ studies ]
+      tags: [ study ]
       parameters:
         - $ref: '#/components/parameters/StudyIdOrUuidParameter'
       responses:
@@ -2751,7 +2751,7 @@ paths:
       - {name: id, in: path, required: true, schema: {type: integer, format: int64}}
     get:
       summary: Read AI provider configurations
-      tags: [ user ]
+      tags: [ admin ]
       description: >-
         Available only to the signed-in user for their own configuration.
         Returns all supported providers, including local properties, key presence and configuration source.
@@ -2769,7 +2769,7 @@ paths:
         '404': {$ref: '#/components/responses/NotFoundError'}
     patch:
       summary: Update AI provider configurations
-      tags: [ user ]
+      tags: [ admin ]
       description: >-
         Available only to the signed-in user for their own configuration.
         Supply exactly one provider name as the key. Other providers remain unchanged; null removes the selected override.
@@ -2918,14 +2918,13 @@ components:
       name: path
       required: true
       schema: { type: string }
-      description: The specific OpenAI API endpoint path
-
+      description: Complete upstream OpenAI API path (e.g. v1/responses); must match configured allowedPaths.
     AnthropicPathParameter:
       in: path
       name: path
       required: true
       schema: { type: string }
-      description: Path appended to the configured Anthropic API base path
+      description: Complete upstream Anthropic API path (e.g. v1/messages); must match configured allowedPaths.
 
   requestBodies:
     ResultIdsJsonBody:
@@ -3155,10 +3154,7 @@ components:
       properties:
         name: {type: string, description: File or directory name (last path segment).}
         path: {type: string, description: Path relative to the study assets base directory., example: images/logo.png}
-        type:
-          type: string
-          description: Node type as detected from the filesystem.
-          enum: [ directory, file, other ]
+        type: {type: string, description: Node type as detected from the filesystem., enum: [directory, file, other]}
         creation: {type: integer, format: int64, description: Creation timestamp in milliseconds since epoch.}
         lastModified: {type: integer, format: int64, description: Last modification timestamp in milliseconds since epoch.}
         size: {type: integer, format: int64, description: Size in bytes (for directories this can be filesystem-dependent).}
@@ -3195,10 +3191,7 @@ components:
         username: {type: string, nullable: true}
         userId: {type: integer, format: int64, nullable: true}
         creationDate: {type: integer, format: int64, nullable: true, description: Token creation Unix timestamp in milliseconds}
-        expiresAfter:
-          type: integer
-          nullable: true
-          description: Expiration time in seconds after creation. Null or <= 0 means no expiration.
+        expiresAfter: {type: integer, nullable: true, description: Expiration time in seconds after creation. Null or <= 0 means no expiration.}
         expirationDate: {type: integer, format: int64, nullable: true, description: Calculated expiration Unix timestamp in milliseconds.}
         isExpired: { type: boolean }
         roles:
@@ -3289,9 +3282,7 @@ components:
           items:
             type: string
             enum: [ VIEWER, USER, ADMIN, SUPERUSER ]
-        authMethod:
-          type: string
-          enum: [ DB, LDAP, OAUTH_GOOGLE, OIDC, ORCID, SRAM, CONEXT ]
+        authMethod: {type: string, enum: [DB, LDAP, OAUTH_GOOGLE, OIDC, ORCID, SRAM, CONEXT]}
         lastSignin: {type: integer, format: int64, nullable: true}
         lastSeen: {type: integer, format: int64, nullable: true}
         active: { type: boolean }
@@ -3361,10 +3352,7 @@ components:
         studyInput: {type: string, description: Study input in JSON format}
         jsonData: {type: string, deprecated: true, description: 'Study input in JSON format. Deprecated, use `studyInput` instead.'}
         endRedirectUrl: {type: string, nullable: true, description: URL the study redirects to after it is finished}
-        studyEntryMsg:
-          type: string
-          nullable: true
-          description: Message shown to the user when starting the study via the study entry page
+        studyEntryMsg: {type: string, nullable: true, description: Message shown to the user when starting the study via the study entry page}
         members:
           type: array
           items: { $ref: '#/components/schemas/StudyMemberRef' }
@@ -3394,18 +3382,9 @@ components:
         uuid: {type: string, description: Batch UUID.}
         title: {type: string, nullable: true, description: Title of the batch.}
         active: {type: boolean, description: Whether this batch is active., default: true}
-        maxActiveMembers:
-          type: integer
-          nullable: true
-          description: Max active members per group (only relevant for group studies). 'null' means no limit.
-        maxTotalMembers:
-          type: integer
-          nullable: true
-          description: Max total members per group (only relevant for group studies). 'null' means no limit.
-        maxTotalWorkers:
-          type: integer
-          nullable: true
-          description: Max total workers in the batch (independent of groups). 'null' means no limit.
+        maxActiveMembers: {type: integer, nullable: true, description: Max active members per group (only relevant for group studies). 'null' means no limit.}
+        maxTotalMembers: {type: integer, nullable: true, description: Max total members per group (only relevant for group studies). 'null' means no limit.}
+        maxTotalWorkers: {type: integer, nullable: true, description: Max total workers in the batch (independent of groups). 'null' means no limit.}
         allowedWorkerTypes:
           type: array
           description: Types allowed to run in this batch.
@@ -3420,9 +3399,7 @@ components:
       description: Group information
       properties:
         id: {type: integer, format: int64}
-        groupState:
-          type: string
-          enum: [ STARTED, FINISHED, FIXED ]
+        groupState: {type: string, enum: [STARTED, FINISHED, FIXED]}
         activeMemberList:
           type: array
           description: List of active member studyResult IDs.
@@ -3473,10 +3450,7 @@ components:
         name: {type: string, description: Name of the new user}
         email: {type: string, description: Email address of the new user}
         password: {type: string, description: Password of the new user (only for `authMethod=DB`)}
-        authMethod:
-          type: string
-          enum: [ DB, LDAP ]
-          description: Authentication method. Default is `DB`.
+        authMethod: {type: string, enum: [DB, LDAP], description: Authentication method. Default is `DB`.}
         role:
           type: string
           enum: [ VIEWER, USER ]
@@ -3534,10 +3508,7 @@ components:
         gitUrl: { type: string, description: Configured HTTPS repository URL }
         gitRef: { type: string, nullable: true, description: Branch or tag; null or blank uses the default branch. }
         commitId: { type: string, description: Full resolved commit ID of this preview }
-        credentialSource:
-          type: string
-          enum: [ study, owner, global, anonymous ]
-          description: Effective credential source; never includes usernames or secrets.
+        credentialSource: {type: string, enum: [study, owner, global, anonymous], description: Effective credential source; never includes usernames or secrets.}
         propertiesAvailable: { type: boolean }
         assetsAvailable: { type: boolean }
 
@@ -3548,10 +3519,7 @@ components:
         gitUrl: { type: string, description: Configured HTTPS repository URL }
         gitRef: { type: string, description: Resolved destination branch; tags are not supported. }
         commitId: { type: string, nullable: true, description: Full resolved commit ID; null for an empty repository before its initial commit. }
-        credentialSource:
-          type: string
-          enum: [ study, owner, global, anonymous ]
-          description: Effective credential source; never includes usernames or secrets.
+        credentialSource: {type: string, enum: [study, owner, global, anonymous], description: Effective credential source; never includes usernames or secrets.}
         propertiesAvailable: { type: boolean }
         assetsAvailable: { type: boolean }
 
@@ -3612,12 +3580,7 @@ components:
           description: Credential update. Origin is derived from the repository URL. Omitted fields retain their stored values. Null removes study credentials.
           properties:
             username: {type: string, minLength: 1, maxLength: 255}
-            secret:
-              type: string
-              format: password
-              writeOnly: true
-              maxLength: 16384
-              description: Omitted or empty retains the stored secret only for an unchanged username and origin. Otherwise a nonempty secret is required.
+            secret: {type: string, format: password, writeOnly: true, maxLength: 16384, description: Omitted or empty retains the stored secret only for an unchanged username and origin. Otherwise a nonempty secret is required.}
 
     StudyLocalFolderSettings:
       type: object
@@ -3649,10 +3612,7 @@ components:
       type: object
       description: Request payload for changing a user's role.
       properties:
-        role:
-          type: string
-          enum: [ VIEWER, USER ]
-          description: The role to assign to the user.
+        role: {type: string, enum: [VIEWER, USER], description: The role to assign to the user.}
       required: [ role ]
       additionalProperties: false
 
@@ -3715,10 +3675,7 @@ components:
             - type: object
               additionalProperties: true
         endRedirectUrl: {type: string, nullable: true, description: URL the study redirects to after it is finished}
-        studyEntryMsg:
-          type: string
-          nullable: true
-          description: Message shown to the user when starting the study via the study entry page
+        studyEntryMsg: {type: string, nullable: true, description: Message shown to the user when starting the study via the study entry page}
       additionalProperties: false
 
     StudyPropertiesUpdateActiveOnly:
@@ -3777,19 +3734,9 @@ components:
       properties:
         title: {type: string, description: Title of the batch.}
         active: {type: boolean, default: true, description: true if batch can be used.}
-        maxActiveMembers:
-          type: integer
-          nullable: true
-          description: Maximum number of active members in one group. 'null' means no limit.
-        maxTotalMembers:
-          type: integer
-          nullable: true
-          description: Maximum number of members (active or inactive) in one group. 'null' means no limit.
-        maxTotalWorkers:
-          type: integer
-          nullable: true
-          minimum: 1
-          description: Maximum number of workers in this batch (independent of groups). 'null' means no limit.
+        maxActiveMembers: {type: integer, nullable: true, description: Maximum number of active members in one group. 'null' means no limit.}
+        maxTotalMembers: {type: integer, nullable: true, description: Maximum number of members (active or inactive) in one group. 'null' means no limit.}
+        maxTotalWorkers: {type: integer, nullable: true, minimum: 1, description: Maximum number of workers in this batch (independent of groups). 'null' means no limit.}
         allowedWorkerTypes:
           type: array
           description: Set of types that are allowed to run in this batch.
@@ -3814,9 +3761,7 @@ components:
         startDate: {type: integer, format: int64, nullable: true}
         endDate: {type: integer, format: int64, nullable: true}
         duration: {type: string, nullable: true, description: Human-readable duration (derived from start/end).}
-        componentState:
-          type: string
-          enum: [ STARTED, DATA_RETRIEVED, RESULTDATA_POSTED, FINISHED, RELOADED, ABORTED, FAIL ]
+        componentState: {type: string, enum: [STARTED, DATA_RETRIEVED, RESULTDATA_POSTED, FINISHED, RELOADED, ABORTED, FAIL]}
         path: {type: string, description: Path to the result files if applicable.}
         data:
           properties:
@@ -3844,9 +3789,7 @@ components:
         endDate: {type: integer, format: int64, nullable: true}
         duration: {type: string, nullable: true, description: Human-readable duration (derived from start/end).}
         lastSeenDate: {type: integer, format: int64, nullable: true}
-        studyState:
-          type: string
-          enum: [ PRE, STARTED, DATA_RETRIEVED, FINISHED, ABORTED, FAIL ]
+        studyState: {type: string, enum: [PRE, STARTED, DATA_RETRIEVED, FINISHED, ABORTED, FAIL]}
         message: {type: string, nullable: true}
         urlQueryParameters:
           type: object
@@ -3877,18 +3820,45 @@ components:
         anthropic: {$ref: '#/components/schemas/AnthropicProxyPropertiesRequest'}
         gemini: {$ref: '#/components/schemas/AiProxyPropertiesRequest'}
         mistral: {$ref: '#/components/schemas/AiProxyPropertiesRequest'}
+        openaiCompatible: {$ref: '#/components/schemas/OpenAiCompatibleProxyPropertiesRequest'}
 
     AiProviderConfigurationStatus:
       type: object
-      required: [configured, hasSecret, properties, source]
+      required: [configured, hasSecret, properties, inheritedProperties, source, inheritedSource]
       properties:
         configured: {type: boolean, description: Whether this scope has its own override.}
         hasSecret: {type: boolean, description: Whether this scope has a stored API key.}
-        properties:
-          type: object
-          nullable: true
-          description: Local provider properties without secret or encryptedSecret; null if no override exists.
-        source: {type: string, enum: [study, owner, user, global, none]}
+        properties: {type: object, nullable: true, description: Local provider properties without secret or encryptedSecret; null if no override exists.}
+        inheritedProperties: {type: object, description: Non-secret properties inherited as a complete block when this scope has no override. Never includes API keys or the OpenAI-compatible server address.}
+        source: {type: string, enum: [study, owner, user, global, none], description: Selected scope with a key; for the OpenAI-compatible server a global server address is required instead of a key.}
+        inheritedSource: {type: string, enum: [owner, global], description: Source used without this scope's override.}
+
+    OpenAiCompatibleProxyPropertiesRequest:
+      description: >-
+        Complete OpenAI-compatible server proxy properties. An API key is optional; an omitted or empty secret retains only the key already saved at this scope. The server address is administrator-only
+        global configuration and cannot be set here. Null removes this scope's override.
+      type: object
+      nullable: true
+      additionalProperties: false
+      required: [allowed]
+      allOf:
+        - oneOf:
+            - properties:
+                allowed: {enum: [false]}
+            - properties:
+                allowed: {enum: [true]}
+              required: [allowedPaths, callLimit, timeoutSeconds]
+      properties:
+        allowed: {type: boolean}
+        secret: {type: string, maxLength: 16384, writeOnly: true}
+        allowedPaths:
+          type: array
+          minItems: 1
+          description: Absolute API paths. Each * matches zero or more characters except /; a trailing /* also matches nested paths. Exact entries match only themselves. Use /* for all supported paths.
+          items: {type: string, minLength: 1, maxLength: 2048}
+          example: [/v1/*]
+        callLimit: {type: integer, minimum: -1, maximum: 2147483647}
+        timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
 
     AiProxyPropertiesRequest:
       description: >-
@@ -3898,11 +3868,23 @@ components:
       type: object
       nullable: true
       additionalProperties: false
-      required: [allowed, urlBasePath, callLimit, timeoutSeconds]
+      required: [allowed]
+      allOf:
+        - oneOf:
+            - properties:
+                allowed: {enum: [false]}
+            - properties:
+                allowed: {enum: [true]}
+              required: [allowedPaths, callLimit, timeoutSeconds]
       properties:
         allowed: {type: boolean}
         secret: {type: string, maxLength: 16384, writeOnly: true}
-        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        allowedPaths:
+          type: array
+          minItems: 1
+          description: Absolute API paths. Each * matches zero or more characters except /; a trailing /* also matches nested paths. Exact entries match only themselves. Use /* for all supported paths.
+          items: {type: string, minLength: 1, maxLength: 2048}
+          example: [/v1/*]
         callLimit: {type: integer, minimum: -1, maximum: 2147483647}
         timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
 
@@ -3910,13 +3892,25 @@ components:
       type: object
       nullable: true
       additionalProperties: false
-      required: [allowed, urlBasePath, callLimit, timeoutSeconds]
+      required: [allowed]
+      allOf:
+        - oneOf:
+            - properties:
+                allowed: {enum: [false]}
+            - properties:
+                allowed: {enum: [true]}
+              required: [allowedPaths, callLimit, timeoutSeconds]
       properties:
         organizationId: {type: string, minLength: 1, maxLength: 255}
         projectId: {type: string, minLength: 1, maxLength: 255}
         allowed: {type: boolean}
         secret: {type: string, maxLength: 16384, writeOnly: true}
-        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        allowedPaths:
+          type: array
+          minItems: 1
+          description: Absolute API paths. Each * matches zero or more characters except /; a trailing /* also matches nested paths. Exact entries match only themselves. Use /* for all supported paths.
+          items: {type: string, minLength: 1, maxLength: 2048}
+          example: [/v1/*]
         callLimit: {type: integer, minimum: -1}
         timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
 
@@ -3924,13 +3918,25 @@ components:
       type: object
       nullable: true
       additionalProperties: false
-      required: [allowed, urlBasePath, callLimit, timeoutSeconds, apiVersion]
+      required: [allowed]
+      allOf:
+        - oneOf:
+            - properties:
+                allowed: {enum: [false]}
+            - properties:
+                allowed: {enum: [true]}
+              required: [allowedPaths, callLimit, timeoutSeconds, apiVersion]
       properties:
         apiVersion: {type: string, minLength: 10, maxLength: 10, example: "2026-10-21"}
         workspaceId: {type: string, minLength: 1, maxLength: 255}
         allowed: {type: boolean}
         secret: {type: string, maxLength: 16384, writeOnly: true}
-        urlBasePath: {type: string, minLength: 1, maxLength: 2048}
+        allowedPaths:
+          type: array
+          minItems: 1
+          description: Absolute API paths. Each * matches zero or more characters except /; a trailing /* also matches nested paths. Exact entries match only themselves. Use /* for all supported paths.
+          items: {type: string, minLength: 1, maxLength: 2048}
+          example: [/v1/*]
         callLimit: {type: integer, minimum: -1}
         timeoutSeconds: {type: integer, minimum: 1, maximum: 86400}
 
@@ -4335,10 +4341,11 @@ components:
         apiVersion: { type: string }
         data:
           type: object
-          required: [ openai, anthropic, gemini, mistral ]
+          required: [ openai, anthropic, gemini, mistral, openaiCompatible ]
           additionalProperties: false
           properties:
             openai: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }
             anthropic: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }
             gemini: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }
             mistral: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }
+            openaiCompatible: { $ref: '#/components/schemas/AiProviderConfigurationStatus' }

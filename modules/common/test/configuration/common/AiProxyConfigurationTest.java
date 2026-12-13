@@ -1,5 +1,6 @@
 package configuration.common;
 
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import models.common.Study;
 import models.common.User;
 import org.junit.Test;
@@ -8,6 +9,62 @@ import play.libs.Json;
 import static org.junit.Assert.*;
 
 public class AiProxyConfigurationTest {
+
+    @Test
+    public void disabledOverridesNeedNoOtherPropertiesAndStopInheritance() {
+        var owner = new User("owner", "Owner", "owner@example.org");
+        var study = new Study();
+        study.setOwner(owner);
+        var service = new AiProxyConfigurationService(null);
+        var resolver = new AiProxyConfigurationResolver(null);
+        for (AiProvider provider : AiProvider.values()) {
+            var disabled = Json.newObject().put("allowed", false);
+            var request = Json.newObject().set(provider.key(), disabled);
+            owner.setConfiguration(service.update(owner.getConfiguration(), request, null, owner));
+            assertEquals(disabled, AiProxyConfigurationResolver.select(study, owner, provider));
+            assertFalse(resolver.resolve(study, provider).allowed());
+            study.setConfiguration(service.update(study.getConfiguration(), request, study, owner));
+            assertEquals(disabled, AiProxyConfigurationAccessor.of(study.getConfiguration(), provider).get());
+            assertFalse(resolver.resolve(study, provider).allowed());
+            var enabled = Json.newObject().set(provider.key(), Json.newObject().put("allowed", true));
+            assertThrows(exceptions.common.FieldValidationException.class,
+                    () -> service.update(owner.getConfiguration(), enabled, null, owner));
+        }
+    }
+
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @Test
+    public void statusSeparatesLocalAndInheritedPropertiesWithoutExposingSecrets() {
+        var owner = new User("owner", "Owner", "owner@example.org");
+        var study = new Study();
+        study.setOwner(owner);
+        var service = new AiProxyConfigurationService(null);
+        try (var common = org.mockito.Mockito.mockStatic(general.common.Common.class)) {
+            common.when(general.common.Common::getOpenAiProxyApiKey).thenReturn("global-key");
+            common.when(general.common.Common::getOpenAiProxyAllowedPaths).thenReturn(java.util.List.of("/custom/"));
+            common.when(general.common.Common::getOpenAiProxyCallLimit).thenReturn(27);
+            common.when(general.common.Common::getOpenAiProxyTimeout).thenReturn(java.time.Duration.ofSeconds(43));
+            var status = service.status(study, owner, AiProvider.OPENAI);
+            assertFalse(status.path("configured").asBoolean());
+            assertEquals("global", status.path("inheritedSource").asText());
+            assertEquals("/custom/", status.path("inheritedProperties").path("allowedPaths").path(0).asText());
+            assertEquals(27, status.path("inheritedProperties").path("callLimit").asInt());
+            assertEquals(43, status.path("inheritedProperties").path("timeoutSeconds").asInt());
+            assertFalse(status.toString().contains("global-key"));
+            var properties = Json.newObject().put("allowed", false).<ObjectNode>set("allowedPaths", Json.newArray().add("/owner/"))
+                    .put("callLimit", 9).put("timeoutSeconds", 12).put("encryptedSecret", "owner-cipher");
+            var ownerConfig = owner.getConfiguration();
+            AiProxyConfigurationAccessor.of(ownerConfig, AiProvider.OPENAI).set(properties);
+            owner.setConfiguration(ownerConfig);
+            status = service.status(study, owner, AiProvider.OPENAI);
+            assertEquals("owner", status.path("inheritedSource").asText());
+            assertFalse(status.path("inheritedProperties").path("allowed").asBoolean());
+            assertEquals(9, status.path("inheritedProperties").path("callLimit").asInt());
+            assertFalse(status.toString().contains("owner-cipher"));
+            assertFalse(status.path("inheritedProperties").has("encryptedSecret"));
+            assertEquals("global", service.status(null, owner, AiProvider.OPENAI).path("inheritedSource").asText());
+        }
+    }
 
     @Test
     public void updatesAndResolutionKeepExistingEncryptionContexts() {
@@ -20,7 +77,7 @@ public class AiProxyConfigurationTest {
         var resolver = new AiProxyConfigurationResolver(encryption);
         for (AiProvider provider : AiProvider.values()) {
             var input = Json.newObject().put("allowed", true).put("secret", "test-key")
-                    .put("urlBasePath", "/v1/").put("callLimit", 10).put("timeoutSeconds", 30);
+                    .<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/")).put("callLimit", 10).put("timeoutSeconds", 30);
             if (provider == AiProvider.ANTHROPIC) input.put("apiVersion", "2026-10-21");
             String userContext = provider.key() + ":user:owner";
             String studyContext = provider.key() + ":study:42";
@@ -40,11 +97,11 @@ public class AiProxyConfigurationTest {
         var owner = new User("owner", "Owner", "owner@example.org");
         var service = new AiProxyConfigurationService(null);
         for (AiProvider provider : AiProvider.values()) {
-            var valid = Json.newObject().put("allowed", false).put("urlBasePath", "/v1/messages")
+            var valid = Json.newObject().put("allowed", false).<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/messages"))
                     .put("callLimit", 10).put("timeoutSeconds", 180);
             if (provider == AiProvider.ANTHROPIC) valid.put("apiVersion", "2026-10-21");
             var invalidValues = Json.newObject().put("allowed", "invalid")
-                    .put("secret", "x".repeat(16385)).put("urlBasePath", "/../invalid")
+                    .put("secret", "x".repeat(16385)).<ObjectNode>set("allowedPaths", Json.newArray().add("/../invalid"))
                     .put("callLimit", -2).put("timeoutSeconds", 0);
             if (provider == AiProvider.ANTHROPIC) {
                 invalidValues.put("apiVersion", "2026-99-99").put("workspaceId", " ");
@@ -59,6 +116,7 @@ public class AiProxyConfigurationTest {
                 assertEquals(java.util.Set.of("config.ai." + provider.key() + ".proxy." + field.getKey()),
                         error.getFieldErrors().keySet());
             });
+            if (provider == AiProvider.OPENAI_COMPATIBLE) continue;
             valid.put("allowed", true);
             for (String scope : java.util.List.of("study", "user")) {
                 var error = assertThrows(exceptions.common.FieldValidationException.class,
@@ -70,6 +128,7 @@ public class AiProxyConfigurationTest {
     }
 
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void statusOnlyNamesSourcesWithKeysAndRespectsOverrides() {
         var user = new User("owner", "Owner", "owner@example.org");
@@ -100,6 +159,7 @@ public class AiProxyConfigurationTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void openAiRoutingIdsStayWithinSelectedScopeAndCanBeRemoved() {
         var owner = new User("owner", "Owner", "owner@example.org");
@@ -111,7 +171,7 @@ public class AiProxyConfigurationTest {
             common.when(general.common.Common::getOpenAiProxyProjectId).thenReturn("proj-global");
             assertEquals("org-global", resolver.resolve(study, AiProvider.OPENAI).organizationId());
             assertEquals("proj-global", resolver.resolve(study, AiProvider.OPENAI).projectId());
-            var settings = Json.newObject().put("allowed", false).put("urlBasePath", "/v1/responses")
+            var settings = Json.newObject().put("allowed", false).<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/responses"))
                     .put("callLimit", 10).put("timeoutSeconds", 30).put("organizationId", "org-owner");
             var service = new AiProxyConfigurationService(null);
             owner.setConfiguration(service.update(owner.getConfiguration(), Json.newObject().set(AiProvider.OPENAI.key(), settings), null, owner));
@@ -127,6 +187,7 @@ public class AiProxyConfigurationTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void globalFallbackAndOwnerOverrideUseWholeConfiguration() {
         User user = new User("owner", "Owner", "owner@example.org");
@@ -140,7 +201,7 @@ public class AiProxyConfigurationTest {
             common.when(general.common.Common::getOpenAiProxyCallLimit).thenReturn(10);
             assertEquals("global-key", service.resolve(study, AiProvider.OPENAI).secret());
             assertFalse(service.resolve(study, AiProvider.OPENAI).allowed());
-            user.setConfiguration(Json.parse("{\"ai\":{\"openai\":{\"proxy\":{\"allowed\":true,\"encryptedSecret\":\"cipher\",\"urlBasePath\":\"/v1/\",\"callLimit\":99,\"timeoutSeconds\":90}}}}"));
+            user.setConfiguration(Json.parse("{\"ai\":{\"openai\":{\"proxy\":{\"allowed\":true,\"encryptedSecret\":\"cipher\",\"allowedPaths\":[\"/v1/\"],\"callLimit\":99,\"timeoutSeconds\":90}}}}"));
             org.mockito.Mockito.when(encryption.decrypt("cipher", "openai:user:owner")).thenReturn("owner-key");
             assertTrue(service.resolve(study, AiProvider.OPENAI).allowed());
             assertEquals("owner-key", service.resolve(study, AiProvider.OPENAI).secret());
@@ -154,7 +215,7 @@ public class AiProxyConfigurationTest {
     public void overridesRequireOwnKeyAndRetainOnlyLocalSecrets() {
         var owner = new User("owner", "Owner", "owner@example.org");
         var service = new AiProxyConfigurationService(null);
-        var input = Json.parse("{\"allowed\":true,\"urlBasePath\":\"/v1/responses\",\"callLimit\":20,\"timeoutSeconds\":90}");
+        var input = Json.parse("{\"allowed\":true,\"allowedPaths\":[\"/v1/responses\"],\"callLimit\":20,\"timeoutSeconds\":90}");
         var config = Json.newObject();
         assertThrows(RuntimeException.class, () -> service.update(config, Json.newObject().set(AiProvider.OPENAI.key(), input), null, owner));
         config.withObject("/ai/openai/proxy").put("encryptedSecret", "existing");
@@ -196,7 +257,7 @@ public class AiProxyConfigurationTest {
         var config = Json.newObject();
         config.withObject("/ai/openai/proxy").put("callLimit", 20);
         assertThrows(RuntimeException.class, () -> ConfigurationService.validate(config, "study"));
-        config.withObject("/ai/openai/proxy").put("allowed", false).put("urlBasePath", "/v1/responses").put("timeoutSeconds", 90);
+        config.withObject("/ai/openai/proxy").put("allowed", false).<ObjectNode>set("allowedPaths", Json.newArray().add("/v1/responses")).put("timeoutSeconds", 90);
         ConfigurationService.validate(config, "study");
         ConfigurationService.validate(config, "user");
         config.withObject("/ai/openai/proxy").put("secret", "plain").put("encryptedSecret", "ciphertext");

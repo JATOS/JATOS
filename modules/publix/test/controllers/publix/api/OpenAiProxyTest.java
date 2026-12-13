@@ -1,7 +1,7 @@
 package controllers.publix.api;
 
 import configuration.common.AiProvider;
-import configuration.common.AiProxyConfigurationResolver;
+import configuration.common.AiProxyConfiguration;
 import daos.common.StudyResultDao;
 import org.junit.Before;
 import org.junit.Test;
@@ -46,7 +46,7 @@ public class OpenAiProxyTest {
         when(upstream.execute(anyString())).thenReturn(
                 CompletableFuture.failedFuture(new IllegalStateException("private upstream details")));
         var request = new Http.RequestBuilder().method("POST").build();
-        var result = proxy.proxy(request, "", "run").toCompletableFuture().join();
+        var result = proxy.proxy(request, "v1/responses", "run").toCompletableFuture().join();
         assertEquals(500, result.status());
         assertFalse(play.test.Helpers.contentAsString(result).contains("private upstream details"));
         verify(usage).checkAndIncrement("run", AiProvider.OPENAI.metric("calls"), 1, 2);
@@ -59,7 +59,7 @@ public class OpenAiProxyTest {
                 "application/x-www-form-urlencoded", "multipart/form-data; boundary=test"}) {
             var request = new Http.RequestBuilder().method("POST").bodyText("not JSON")
                     .header("Content-Type", contentType).build();
-            assertEquals(415, proxy.proxy(request, "", "run").toCompletableFuture().join().status());
+            assertEquals(415, proxy.proxy(request, "v1/responses", "run").toCompletableFuture().join().status());
         }
         verifyNoInteractions(usage, ws);
     }
@@ -70,7 +70,7 @@ public class OpenAiProxyTest {
         var body = play.libs.Json.parse("{\"model\":\"test\"}");
         var request = new Http.RequestBuilder().method("POST").bodyJson(body)
                 .header("Content-Type", "application/json; charset=utf-8").build();
-        proxy.proxy(request, "", "run").toCompletableFuture().join();
+        proxy.proxy(request, "v1/responses", "run").toCompletableFuture().join();
         verify(upstream).addHeader("Content-Type", "application/json");
         verify(upstream).setBody(body);
     }
@@ -78,8 +78,8 @@ public class OpenAiProxyTest {
     @Test
     public void bodylessRequestsHaveNoContentType() {
         properties(null, null);
-        var request = new Http.RequestBuilder().method("GET").build();
-        proxy.proxy(request, "", "run").toCompletableFuture().join();
+        var request = new Http.RequestBuilder().method("POST").build();
+        proxy.proxy(request, "v1/responses", "run").toCompletableFuture().join();
         verify(upstream, never()).addHeader(eq("Content-Type"), anyString());
         verify(upstream, never()).setBody(any(com.fasterxml.jackson.databind.JsonNode.class));
     }
@@ -99,7 +99,7 @@ public class OpenAiProxyTest {
         properties("org-configured", "proj-configured");
         var request = new Http.RequestBuilder().method("POST")
                 .header("OpenAI-Organization", "org-untrusted").header("OpenAI-Project", "proj-untrusted").build();
-        assertEquals(200, proxy.proxy(request, "", "run").toCompletableFuture().join().status());
+        assertEquals(200, proxy.proxy(request, "v1/responses", "run").toCompletableFuture().join().status());
         verify(upstream).addHeader("Authorization", "Bearer server-key");
         verify(upstream).addHeader("OpenAI-Organization", "org-configured");
         verify(upstream).addHeader("OpenAI-Project", "proj-configured");
@@ -110,14 +110,29 @@ public class OpenAiProxyTest {
     @Test
     public void omitsAbsentOrBlankHeaders() {
         properties(null, "  ");
-        proxy.proxy(new Http.RequestBuilder().method("POST").build(), "", "run").toCompletableFuture().join();
+        proxy.proxy(new Http.RequestBuilder().method("POST").build(), "v1/responses", "run").toCompletableFuture().join();
         verify(upstream, never()).addHeader(eq("OpenAI-Organization"), any());
         verify(upstream, never()).addHeader(eq("OpenAI-Project"), any());
     }
 
+    @Test
+    public void rejectsDisallowedPathsBeforeQuotaAndForwardsFullAllowedPaths() {
+        doReturn(new AiProxyConfiguration(true, "server-key",
+                java.util.List.of("/v1/responses", "/v1/chat/*"), 2, Duration.ofSeconds(30)))
+                .when(configuration).resolveConfiguration("run", AiProvider.OPENAI);
+        var request = new Http.RequestBuilder().method("POST").build();
+        for (String path : new String[]{"responses", "v1/models", "v1/chat", "v1/chatty/completions", "v2/responses"})
+            assertEquals(403, proxy.proxy(request, path, "run").toCompletableFuture().join().status());
+        verifyNoInteractions(ws, usage);
+        assertEquals(200, proxy.proxy(request, "v1/responses", "run").toCompletableFuture().join().status());
+        verify(ws).url("https://api.openai.com/v1/responses");
+        assertEquals(200, proxy.proxy(request, "v1/chat/completions", "run").toCompletableFuture().join().status());
+        verify(ws).url("https://api.openai.com/v1/chat/completions");
+    }
+
     private void properties(String organization, String project) {
         doReturn(
-                new AiProxyConfigurationResolver.Configuration(true, "server-key", "/v1/responses", 2,
+                new AiProxyConfiguration(true, "server-key", java.util.List.of("/v1/responses"), 2,
                         Duration.ofSeconds(30), null, null, organization, project)).when(configuration).resolveConfiguration("run", AiProvider.OPENAI);
     }
 }

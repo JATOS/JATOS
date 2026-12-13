@@ -4,6 +4,10 @@ properties:
   ai:
     type: object
     properties:
+      openaiCompatible:
+        type: object
+        properties:
+          proxy: {$ref: openaiCompatible.schema.yaml}
       gemini:
         type: object
         properties:

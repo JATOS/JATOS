@@ -1,6 +1,6 @@
 package controllers.publix.api;
 
-import configuration.common.AiProxyConfigurationResolver.Configuration;
+import configuration.common.AiProxyConfiguration;
 import play.libs.ws.WSClient;
 import play.libs.ws.WSRequest;
 import play.mvc.Controller;
@@ -35,8 +35,8 @@ public class AnthropicProxy extends Controller {
     /**
      * Builds the Anthropic endpoint and server-controlled headers.
      */
-    private WSRequest createRequest(Http.Request request, String path, Configuration config) {
-        String endpoint = AiProxyService.endpointPath(config.urlBasePath(), path);
+    private WSRequest createRequest(Http.Request request, String path, AiProxyConfiguration config) {
+        String endpoint = AiProxyService.endpointPath(path);
         WSRequest wsRequest = ws.url("https://api.anthropic.com" + endpoint)
                 .setFollowRedirects(false)
                 .addHeader("x-api-key", config.secret())

@@ -2,8 +2,8 @@ package services.publix;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import configuration.common.AiProvider;
+import configuration.common.AiProxyConfiguration;
 import configuration.common.AiProxyConfigurationResolver;
-import configuration.common.AiProxyConfigurationResolver.Configuration;
 import daos.common.StudyResultDao;
 import exceptions.common.InternalServerErrorException;
 import general.common.ApiEnvelope;
@@ -50,24 +50,42 @@ public class AiProxyService {
      * response.
      */
     public CompletionStage<Result> proxy(Http.Request request, String path, String studyResultUuid,
-                                         AiProvider provider, Function<Configuration, WSRequest> createRequest) {
-        if (!provider.isValidEndpointPath(path))
+                                         AiProvider provider, Function<AiProxyConfiguration, WSRequest> createRequest) {
+        return proxy(request, path, studyResultUuid, provider, createRequest, body -> body);
+    }
+
+    /**
+     * Applies provider-specific validation and body preparation before consuming quota.
+     */
+    public CompletionStage<Result> proxy(Http.Request request, String path, String studyResultUuid,
+                                         AiProvider provider, Function<AiProxyConfiguration, WSRequest> createRequest,
+                                         Function<JsonNode, JsonNode> prepareBody) {
+        if (!request.method().equals("POST"))
+            return completedFuture(status(Http.Status.METHOD_NOT_ALLOWED,
+                    ApiEnvelope.wrap("AI proxies only support POST requests", AI_PROXY_ERROR).asJsonNode())
+                    .withHeader("Allow", "POST"));
+        if (path.isEmpty() || !provider.isValidEndpointPath(path))
             return completedFuture(
                     badRequest(ApiEnvelope.wrap("Invalid " + provider.displayName() + " endpoint path", AI_PROXY_ERROR).asJsonNode()));
         if (!studyResultDao.isStudyRunning(studyResultUuid)) {
             return completedFuture(
                     forbidden(ApiEnvelope.wrap("Study not running", AI_PROXY_ERROR).asJsonNode()));
         }
-        Configuration config = resolveConfiguration(studyResultUuid, provider);
+        AiProxyConfiguration config = resolveConfiguration(studyResultUuid, provider);
         if (!config.allowed()) {
             return completedFuture(
                     forbidden(ApiEnvelope.wrap(provider.displayName() + " API is not allowed", AI_PROXY_ERROR).asJsonNode()));
         }
+        if (!provider.isSupportedEndpointPath(endpointPath(path)))
+            return completedFuture(forbidden(ApiEnvelope.wrap("Only supported endpoints are allowed", AI_PROXY_ERROR).asJsonNode()));
+        if (!provider.isAllowedEndpointPath(endpointPath(path), config.allowedPaths()))
+            return completedFuture(forbidden(ApiEnvelope.wrap("API endpoint path is not allowed", AI_PROXY_ERROR).asJsonNode()));
         JsonNode body = request.body().asJson();
         if (request.hasBody() && body == null)
             return completedFuture(status(UNSUPPORTED_MEDIA_TYPE,
                     ApiEnvelope.wrap("AI proxies only support JSON request bodies", AI_PROXY_ERROR).asJsonNode()));
 
+        body = prepareBody.apply(body);
         if (!usage.checkAndIncrement(studyResultUuid, provider.metric("calls"), 1, config.callLimit())) {
             return completedFuture(
                     tooManyRequests(ApiEnvelope.wrap(provider.displayName() + " API call limit reached", AI_PROXY_ERROR).asJsonNode()));
@@ -85,17 +103,16 @@ public class AiProxyService {
     }
 
     /**
-     * Joins the configured base path and participant suffix with one slash.
+     * Converts a complete participant API path to an absolute path.
      */
-    public static String endpointPath(String basePath, String path) {
-        String suffix = path.startsWith("/") ? path.substring(1) : path;
-        return basePath + (suffix.isEmpty() || basePath.endsWith("/") ? "" : "/") + suffix;
+    public static String endpointPath(String path) {
+        return path.startsWith("/") ? path : "/" + path;
     }
 
     /**
      * Keeps lazy study/owner access and key resolution within read-only database access.
      */
-    public Configuration resolveConfiguration(String studyResultUuid, AiProvider provider) {
+    public AiProxyConfiguration resolveConfiguration(String studyResultUuid, AiProvider provider) {
         try {
             return transactions.forReadOnly(em -> {
                 var result = studyResultDao.findByUuid(studyResultUuid).orElseThrow();

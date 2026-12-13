@@ -8,10 +8,12 @@ import utils.common.AiCredentialsEncryption;
 
 import javax.inject.Inject;
 import java.time.Duration;
+import java.util.ArrayList;
+import java.util.List;
 
 /**
  * The resolver selects the entire configuration from study, owner, or global scope, decrypts its API key, and returns a
- * Configuration instance.
+ * AiProxyConfiguration instance.
  */
 public class AiProxyConfigurationResolver {
 
@@ -34,7 +36,7 @@ public class AiProxyConfigurationResolver {
     /**
      * Resolves runtime properties and decrypts only the selected, enabled provider key.
      */
-    public Configuration resolve(Study study, AiProvider provider) {
+    public AiProxyConfiguration resolve(Study study, AiProvider provider) {
         User owner = study.getOwner();
         JsonNode node = select(study, owner, provider);
         if (node.isMissingNode()) return globalConfiguration(provider);
@@ -46,10 +48,12 @@ public class AiProxyConfigurationResolver {
             String context = AiProxyConfigurationService.encryptionContext(studyScoped ? study : null, owner, provider);
             key = encryption.decrypt(encryptedKey, context);
         }
-        return new Configuration(
+        List<String> allowedPaths = new ArrayList<>();
+        for (JsonNode path : node.path("allowedPaths")) allowedPaths.add(path.asText());
+        return new AiProxyConfiguration(
                 allowed,
                 key,
-                node.path("urlBasePath").asText(),
+                allowedPaths,
                 node.path("callLimit").asInt(),
                 Duration.ofSeconds(node.path("timeoutSeconds").asInt()),
                 node.path("apiVersion").asText(null),
@@ -61,32 +65,38 @@ public class AiProxyConfigurationResolver {
     /**
      * Reads the server configuration used when neither study nor owner has a provider override.
      */
-    public static Configuration globalConfiguration(AiProvider provider) {
+    public static AiProxyConfiguration globalConfiguration(AiProvider provider) {
         return switch (provider) {
-            case GEMINI -> new Configuration(
+            case OPENAI_COMPATIBLE -> new AiProxyConfiguration(
+                    Common.isOpenAiCompatibleProxyAllowed(),
+                    Common.getOpenAiCompatibleProxyApiKey(),
+                    Common.getOpenAiCompatibleProxyAllowedPaths(),
+                    Common.getOpenAiCompatibleProxyCallLimit(),
+                    Common.getOpenAiCompatibleProxyTimeout());
+            case GEMINI -> new AiProxyConfiguration(
                     Common.isGeminiProxyAllowed(),
                     Common.getGeminiProxyApiKey(),
-                    Common.getGeminiProxyUrlBasePath(),
+                    Common.getGeminiProxyAllowedPaths(),
                     Common.getGeminiProxyCallLimit(),
                     Common.getGeminiProxyTimeout());
-            case MISTRAL -> new Configuration(
+            case MISTRAL -> new AiProxyConfiguration(
                     Common.isMistralProxyAllowed(),
                     Common.getMistralProxyApiKey(),
-                    Common.getMistralProxyUrlBasePath(),
+                    Common.getMistralProxyAllowedPaths(),
                     Common.getMistralProxyCallLimit(),
                     Common.getMistralProxyTimeout());
-            case ANTHROPIC -> new Configuration(
+            case ANTHROPIC -> new AiProxyConfiguration(
                     Common.isAnthropicProxyAllowed(),
                     Common.getAnthropicProxyApiKey(),
-                    Common.getAnthropicProxyUrlBasePath(),
+                    Common.getAnthropicProxyAllowedPaths(),
                     Common.getAnthropicProxyCallLimit(),
                     Common.getAnthropicProxyTimeout(),
                     Common.getAnthropicProxyApiVersion(),
                     Common.getAnthropicProxyWorkspaceId());
-            case OPENAI -> new Configuration(
+            case OPENAI -> new AiProxyConfiguration(
                     Common.isOpenAiProxyAllowed(),
                     Common.getOpenAiProxyApiKey(),
-                    Common.getOpenAiProxyUrlBasePath(),
+                    Common.getOpenAiProxyAllowedPaths(),
                     Common.getOpenAiProxyCallLimit(),
                     Common.getOpenAiProxyTimeout(),
                     null,
@@ -96,32 +106,4 @@ public class AiProxyConfigurationResolver {
         };
     }
 
-    /**
-     * Shared structure for the resolved configuration of one AI provider. Fields belonging to another provider are
-     * unused, normally null.
-     */
-    public record Configuration(boolean allowed,
-                                String secret,
-                                String urlBasePath,
-                                int callLimit,
-                                Duration timeout,
-                                String apiVersion,
-                                String workspaceId,
-                                String organizationId,
-                                String projectId) {
-
-        public Configuration(boolean allowed, String secret, String urlBasePath, int callLimit, Duration timeout,
-                             String apiVersion, String workspaceId) {
-            this(allowed, secret, urlBasePath, callLimit, timeout, apiVersion, workspaceId, null, null);
-        }
-
-        public Configuration(boolean allowed, String secret, String urlBasePath, int callLimit, Duration timeout) {
-            this(allowed, secret, urlBasePath, callLimit, timeout, null, null);
-        }
-
-        @Override
-        public String toString() {
-            return "AiProxyConfiguration[redacted]";
-        }
-    }
 }

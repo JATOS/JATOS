@@ -1,6 +1,6 @@
 package controllers.publix.api;
 
-import configuration.common.AiProxyConfigurationResolver.Configuration;
+import configuration.common.AiProxyConfiguration;
 import play.libs.ws.WSClient;
 import play.libs.ws.WSRequest;
 import play.mvc.Controller;
@@ -32,8 +32,8 @@ public class GeminiProxy extends Controller {
                 config -> createRequest(request, path, config));
     }
 
-    private WSRequest createRequest(Http.Request request, String path, Configuration config) {
-        String endpoint = AiProxyService.endpointPath(config.urlBasePath(), path);
+    private WSRequest createRequest(Http.Request request, String path, AiProxyConfiguration config) {
+        String endpoint = AiProxyService.endpointPath(path);
         WSRequest upstream = ws.url("https://generativelanguage.googleapis.com" + endpoint)
                 .setFollowRedirects(false)
                 .addHeader("x-goog-api-key", config.secret());

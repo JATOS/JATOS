@@ -15,6 +15,27 @@ import static org.mockito.Mockito.mockStatic;
 
 public class HttpUtilsTest {
 
+    @Test
+    public void normalizesHttpOrigins() {
+        for (String origin : java.util.List.of("http://localhost:11434", "https://models.example.org",
+                "http://127.0.0.1:1234", "http://[::1]:8080")) {
+            assertEquals(origin, HttpUtils.normalizeHttpOrigin(origin));
+            assertEquals(origin, HttpUtils.normalizeHttpOrigin("  " + origin + "/  "));
+        }
+    }
+
+    @Test
+    public void rejectsInvalidHttpOriginsWithoutExposingTheirValues() {
+        assertThrows(IllegalArgumentException.class, () -> HttpUtils.normalizeHttpOrigin(null));
+        for (String value : java.util.List.of("", "   ", "file:///tmp/x", "http://user:password@host",
+                "http://host/api", "http://host?key=secret", "http://host#fragment", "//host",
+                "http://host:99999", "http://host:0", "https://host:", "http://host:abc", "http://", "http://bad host", "https://host//")) {
+            var error = assertThrows(IllegalArgumentException.class, () -> HttpUtils.normalizeHttpOrigin(value));
+            if (!value.isBlank()) assertFalse(error.getMessage().contains(value));
+            assertNull(error.getCause());
+        }
+    }
+
     /**
      * Formats normalized listener addresses as URL hosts without changing their destination.
      */

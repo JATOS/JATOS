@@ -21,15 +21,13 @@
                                 <option value="anthropic">Anthropic (Claude)</option>
                                 <option value="gemini">Google (Gemini)</option>
                                 <option value="mistral">Mistral</option>
+                                <option value="openaiCompatible">OpenAI-compatible server</option>
                             </select>
                         </div>
                     </div>
-                    <div class="row mb-3">
-                        <div class="col-sm-9 offset-sm-3">
-                            <span id="aiProxySource" class="text-muted" role="status" data-bs-tooltip="If no properties are saved here, JATOS uses inherited properties from study owner, or globally (in this order). Use Remove properties and Save to remove this scope's properties and inherit again."></span>
-                        </div>
+                    <div id="aiProxySourceInfo" class="alert alert-info" role="status">
+                        <span id="aiProxySource"></span>
                     </div>
-                    <p class="small"></p>
                     <div class="row mb-3" id="aiRemoveRow">
                         <label class="col-sm-3 col-form-label" for="aiRemove" data-bs-tooltip="Removes configuration at this scope when you save. Inherited properties then apply.">Remove configuration</label>
                         <div class="col-sm-9 pt-2">
@@ -49,7 +47,8 @@
                                 </label>
                             </div>
                         </div>
-                        <div class="row mb-3">
+                        <p id="aiOpenAiCompatibleInfo" class="small d-none">An administrator must configure the server address for the OpenAI-compatible server (e.g. Ollama). An API key is optional.</p>
+                        <div class="row mb-3" id="aiSecretRow">
                             <label for="aiSecret" class="col-sm-3 col-form-label">API key</label>
                             <div class="col-sm-9">
                                 <div class="input-group">
@@ -62,9 +61,9 @@
                             </div>
                         </div>
                         <div class="row mb-3">
-                            <label for="aiPath" class="col-sm-3 col-form-label" data-bs-tooltip="Base path for API requests. Use this to restrict which API endpoints are accessible, helping to prevent unauthorized usage.">API base path</label>
+                            <label for="aiPaths" class="col-sm-3 col-form-label" data-bs-tooltip="Comma-separated absolute API paths. * matches within one segment, e.g. /v1/models/*:generateContent. A trailing /* also allows nested paths; /* matches all paths. No ** or regex. Only supported endpoints can be allowed.">Allowed API paths</label>
                             <div class="col-sm-9">
-                                <input id="aiPath" name="config.ai.openai.proxy.urlBasePath" class="form-control" required maxlength="2048">
+                                <input id="aiPaths" name="config.ai.openai.proxy.allowedPaths" class="form-control" required>
                             </div>
                         </div>
                         <div class="row mb-3" id="aiOrganizationRow">
@@ -125,11 +124,12 @@
     let isStudyScope;
     let loadRequest;
 
-    const providerDefaults = {
-        openai: {name: "OpenAI", path: "/v1/"},
-        anthropic: {name: "Anthropic", path: "/v1/"},
-        gemini: {name: "Gemini", path: "/v1/"},
-        mistral: {name: "Mistral", path: "/v1/"}
+    const providerNames = {
+        openai: "OpenAI",
+        anthropic: "Anthropic",
+        gemini: "Gemini",
+        mistral: "Mistral",
+        openaiCompatible: "OpenAI-compatible server"
     };
 
     $("#aiProxiesModal").on("show.bs.modal", function(event) {
@@ -179,20 +179,22 @@
         });
 
         const isAnthropic = provider === "anthropic";
-        $("label[for='aiAllowed']").text("Enable " + providerDefaults[provider].name);
+        $("#aiOpenAiCompatibleInfo").toggleClass("d-none", provider !== "openaiCompatible");
+        $("label[for='aiAllowed']").text("Enable " + providerNames[provider]);
         $("#aiOrganizationRow, #aiProjectRow").toggleClass("d-none", provider !== "openai");
         $("#aiVersionRow, #aiWorkspaceRow").toggleClass("d-none", !isAnthropic);
-        $("#aiVersion").prop("required", isAnthropic);
+        updateRequiredFields();
         form.find("input, select, button").prop("disabled", true);
         saveButtons.prop("disabled", true);
         $("#aiRemove").prop("disabled", true);
+        $("#aiProxySourceInfo").removeClass("d-none");
         $("#aiProxySource").text("Loading…");
         loadRequest = $.ajax({
             url: configurationUrl(),
             success: response => fillForm(response, provider),
             error: function(response, status) {
                 if (status === "abort") return;
-                $("#aiProxySource").text("");
+                $("#aiProxySourceInfo").addClass("d-none");
                 $("#aiProvider").prop("disabled", false);
                 proxyError(response);
             }
@@ -220,64 +222,64 @@
 
     function fillForm(response, provider) {
         const data = response.data[provider];
-        const properties = data.properties || {};
+        // Prefill a new configuration from inheritance, but never mix values into a saved override.
+        const properties = (data.configured ? data.properties : data.inheritedProperties) || {};
         $("#aiSecret").attr("placeholder", data.hasSecret ? "•••••" : "");
-        $("#aiProxySource").text(data.source === "none" ? "Nowhere configured" : "Current source: " + data.source);
+        $("#aiProxySource").text(configurationMessage(data, provider));
         $("#aiRemove").prop("disabled", false);
         toggleRemoval();
-        $("#aiAllowed").prop("checked", properties.allowed ?? true);
-        $("#aiPath").val(properties.urlBasePath ?? providerDefaults[provider].path);
-        $("#aiVersion").val(properties.apiVersion ?? "2026-10-21");
-        $("#aiWorkspace").val(properties.workspaceId ?? "");
-        $("#aiOrganization").val(properties.organizationId ?? "");
-        $("#aiProject").val(properties.projectId ?? "");
-        $("#aiLimit").val(properties.callLimit ?? 10);
-        $("#aiTimeout").val(properties.timeoutSeconds ?? 180);
+        $("#aiAllowed").prop("checked", properties.allowed ?? false);
+        updateRequiredFields();
+        const allowedPaths = properties.allowedPaths ?? [];
+        $("#aiPaths").val(allowedPaths.join(", "));
+        const fields = {
+            aiVersion: "apiVersion",
+            aiWorkspace: "workspaceId",
+            aiOrganization: "organizationId",
+            aiProject: "projectId",
+            aiLimit: "callLimit",
+            aiTimeout: "timeoutSeconds"
+        };
+        for (const [id, property] of Object.entries(fields)) {
+            $("#" + id).val(properties[property] ?? "");
+        }
         form.find("input, select, button").prop("disabled", false);
         saveButtons.prop("disabled", false);
     }
+
+    function configurationMessage(data, provider) {
+        const name = providerNames[provider];
+        const scope = isStudyScope ? "this study" : "your user account";
+        if (data.configured) {
+            if (!data.properties.allowed) return `${name} is disabled for ${scope}.`;
+            return `${name} is configured for ${scope}. No values are inherited.`;
+        }
+        if (data.source === "none") {
+            return `${name} is not configured anywhere. Fill in the properties and save to configure it here.`;
+        }
+        const source = data.inheritedSource === "owner" ? "study owner's configuration" : "server configuration";
+        return `No ${name} configuration is saved for ${scope}. The values shown come from the ${source}. Save here to override it.`;
+    }
+
+    // A disabled override can be saved without configuring proxy requests.
+    function updateRequiredFields() {
+        const enabled = $("#aiAllowed").prop("checked");
+        $("#aiPaths, #aiLimit, #aiTimeout").prop("required", enabled);
+        $("#aiVersion").prop("required", enabled && $("#aiProvider").val() === "anthropic");
+    }
+
+    $("#aiAllowed").on("change", updateRequiredFields);
 
     form.on("submit", function(event) {
         event.preventDefault();
         if (saveButtons.prop("disabled")) return;
         FormValidation.clear("#aiProxyForm");
         alerts.hideAll();
-        const data = $("#aiRemove").is(":checked") ? null : {
-            allowed: $("#aiAllowed").prop("checked"),
-            secret: $("#aiSecret").val(),
-            urlBasePath: $("#aiPath").val(),
-            callLimit: Number($("#aiLimit").val()),
-            timeoutSeconds: Number($("#aiTimeout").val())
-        };
-        if (data && $("#aiProvider").val() === "anthropic") {
-            data.apiVersion = $("#aiVersion").val();
-            if ($("#aiWorkspace").val()) data.workspaceId = $("#aiWorkspace").val();
-        }
-        if (data && $("#aiProvider").val() === "openai") {
-            if ($("#aiOrganization").val().trim()) data.organizationId = $("#aiOrganization").val().trim();
-            if ($("#aiProject").val().trim()) data.projectId = $("#aiProject").val().trim();
-        }
-        saveConfiguration(data);
-    });
-
-    function toggleRemoval() {
-        const remove = $("#aiRemove").is(":checked");
-        $("#aiFields").toggleClass("d-none", remove).prop("disabled", remove);
-        if (remove) {
-            $("#aiSecret").val("");
-            setSecretVisibility(false);
-        }
-    }
-
-    $("#aiRemove").on("change", toggleRemoval);
-
-    // Removing the whole block restores inheritance without retaining this scope's limits or credentials.
-    function saveConfiguration(data) {
-        FormValidation.clear("#aiProxyForm");
-        alerts.hideAll();
         form.find("input, select, button").prop("disabled", true);
         saveButtons.prop("disabled", true);
         $("#aiRemove").prop("disabled", true);
+
+        const data = gatherDataForSubmit();
         $.ajax({
             url: configurationUrl(),
             type: "PATCH",
@@ -296,5 +298,43 @@
                 toggleRemoval();
             }
         });
+    });
+
+    function gatherDataForSubmit() {
+        const data = $("#aiRemove").is(":checked") ? null : {
+            allowed: $("#aiAllowed").prop("checked"),
+            secret: $("#aiSecret").val(),
+            allowedPaths: $("#aiPaths").val().split(",").map(path => path.trim()),
+            callLimit: Number($("#aiLimit").val()),
+            timeoutSeconds: Number($("#aiTimeout").val())
+        };
+        if (data && $("#aiProvider").val() === "anthropic") {
+            data.apiVersion = $("#aiVersion").val();
+            if ($("#aiWorkspace").val()) data.workspaceId = $("#aiWorkspace").val();
+        }
+        if (data && $("#aiProvider").val() === "openai") {
+            if ($("#aiOrganization").val().trim()) data.organizationId = $("#aiOrganization").val().trim();
+            if ($("#aiProject").val().trim()) data.projectId = $("#aiProject").val().trim();
+        }
+        if (data && !data.allowed) {
+            // Omit empty fields instead of sending empty strings or converting them to zero.
+            for (const [id, property] of Object.entries({
+                aiPaths: "allowedPaths", aiLimit: "callLimit", aiTimeout: "timeoutSeconds", aiVersion: "apiVersion"
+            })) {
+                if (!$("#" + id).val()) delete data[property];
+            }
+        }
+        return data;
+    }
+
+    $("#aiRemove").on("change", toggleRemoval);
+
+    function toggleRemoval() {
+        const remove = $("#aiRemove").is(":checked");
+        $("#aiFields").toggleClass("d-none", remove).prop("disabled", remove);
+        if (remove) {
+            $("#aiSecret").val("");
+            setSecretVisibility(false);
+        }
     }
 </script>
