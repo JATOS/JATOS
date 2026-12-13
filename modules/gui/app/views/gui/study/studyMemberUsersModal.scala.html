@@ -13,7 +13,6 @@
                 <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <p>Each study has one owner. The owner cannot leave or be removed until ownership is transferred to another member.</p>
                 <div id="membershipManagement" class="d-none">
                 <label for="changeMemberUsersUsername" class="form-label info-icon" data-bs-tooltip="Only usernames of existing JATOS user.">
                     Add user by username
@@ -110,7 +109,7 @@
                     "render": (name, type, member) => {
                         if (type !== "display") return name;
                         return $("<span>").text(`${name} (${member.username})`).prop("outerHTML") +
-                            (member.isOwner ? ' <span class="badge text-bg-secondary">Owner</span>' : "");
+                            (member.isOwner ? ' <span class="badge text-bg-secondary no-info-icon" data-bs-tooltip="Each study has one owner. The owner cannot leave or be removed until ownership is transferred to another member.">Owner</span>' : "");
                     }
                 },
                 {
