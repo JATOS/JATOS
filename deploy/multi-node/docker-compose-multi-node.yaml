@@ -1,7 +1,7 @@
 # Build the JATOS image from the current checkout before starting this stack:
 #
 #   sbt "Assets / clean" "Docker / stage"
-#   docker build -f deploy/multi-node/Dockerfile -t jatos-multi-node-test target/docker/stage
+#   docker build -f deploy/Dockerfile -t jatos-multi-node-test target/docker/stage
 #   docker compose -f deploy/multi-node/docker-compose-multi-node.yaml up --scale jatos=2
 #
 # This starts two fixed seed nodes plus two additional JATOS replicas. All serve
