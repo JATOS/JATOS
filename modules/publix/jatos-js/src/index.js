@@ -11,6 +11,7 @@ import {createHttpLoop} from "./http-loop.js";
 import {createChannels} from "./channels.js";
 import {createBrowserUi} from "./browser-ui.js";
 import {createInitialization} from "./initialization.js";
+import {createDataQuality} from "./data-quality.js";
 import {
     createStudyRunState,
     createStudyRunApi,
@@ -30,6 +31,7 @@ window.jatos = jatos; // Make jatos available in the window object for backward 
      * jatos.js version
      */
     jatos.version = "3.11.3";
+
     /**
      * How long in ms should JATOS wait before retrying the HTTP call?
      */
@@ -142,6 +144,13 @@ window.jatos = jatos; // Make jatos available in the window object for backward 
 
     jatos.onLoad(browserUi.onLoad);
     initialization.start();
+
+    const dataQuality = createDataQuality();
+    jatos.dataQuality = {
+        start: dataQuality.start,
+        getSnapshot: dataQuality.getSnapshot,
+        stop: dataQuality.stop
+    };
 
     const resultData = createResultDataApi(jatos, {
         studyRunState,

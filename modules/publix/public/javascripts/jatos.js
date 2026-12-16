@@ -9073,6 +9073,101 @@ var jatos;
     };
   }
 
+  // src/data-quality.js
+  function createDataQuality(environment = window) {
+    const document2 = environment.document;
+    const now = () => environment.performance.now();
+    let running = false;
+    let values = null;
+    let startedAt;
+    let hiddenSince = null;
+    let unfocusedSince = null;
+    let fullscreen = false;
+    let listeners = [];
+    function listen(target, event, handler) {
+      target.addEventListener(event, handler, true);
+      listeners.push(() => target.removeEventListener(event, handler, true));
+    }
+    function start() {
+      if (running) return;
+      startedAt = now();
+      hiddenSince = null;
+      unfocusedSince = null;
+      values = {
+        schemaVersion: 1,
+        observedDurationMs: 0,
+        hiddenCount: typeof document2.hidden === "boolean" ? 0 : null,
+        hiddenDurationMs: typeof document2.hidden === "boolean" ? 0 : null,
+        focusLostCount: typeof document2.hasFocus === "function" ? 0 : null,
+        unfocusedDurationMs: typeof document2.hasFocus === "function" ? 0 : null,
+        copyCount: "oncopy" in document2 ? 0 : null,
+        pasteCount: "onpaste" in document2 ? 0 : null,
+        fullscreenExitCount: "fullscreenElement" in document2 ? 0 : null,
+        webdriver: typeof environment.navigator.webdriver === "boolean" ? environment.navigator.webdriver : null
+      };
+      running = true;
+      if (values.hiddenCount !== null) {
+        if (document2.hidden) hiddenSince = startedAt;
+        listen(document2, "visibilitychange", () => {
+          if (document2.hidden && hiddenSince === null) {
+            values.hiddenCount++;
+            hiddenSince = now();
+          } else if (!document2.hidden && hiddenSince !== null) {
+            values.hiddenDurationMs += now() - hiddenSince;
+            hiddenSince = null;
+          }
+        });
+      }
+      if (values.focusLostCount !== null) {
+        if (!document2.hasFocus()) unfocusedSince = startedAt;
+        listen(environment, "blur", (event) => {
+          if (event.target !== environment || unfocusedSince !== null) return;
+          values.focusLostCount++;
+          unfocusedSince = now();
+        });
+        listen(environment, "focus", (event) => {
+          if (event.target !== environment || unfocusedSince === null) return;
+          values.unfocusedDurationMs += now() - unfocusedSince;
+          unfocusedSince = null;
+        });
+      }
+      for (const event of ["copy", "paste"]) {
+        if (values[event + "Count"] !== null) {
+          listen(document2, event, () => values[event + "Count"]++);
+        }
+      }
+      if (values.fullscreenExitCount !== null) {
+        fullscreen = !!document2.fullscreenElement;
+        listen(document2, "fullscreenchange", () => {
+          const next = !!document2.fullscreenElement;
+          if (fullscreen && !next) values.fullscreenExitCount++;
+          fullscreen = next;
+        });
+      }
+    }
+    function getSnapshot() {
+      if (!values) return null;
+      const snapshot = { ...values };
+      if (running) {
+        const timestamp = now();
+        snapshot.observedDurationMs = timestamp - startedAt;
+        if (hiddenSince !== null) snapshot.hiddenDurationMs += timestamp - hiddenSince;
+        if (unfocusedSince !== null) snapshot.unfocusedDurationMs += timestamp - unfocusedSince;
+      }
+      return snapshot;
+    }
+    function stop() {
+      if (running) {
+        values = getSnapshot();
+        running = false;
+        listeners.forEach((remove) => remove());
+        listeners = [];
+      }
+      return getSnapshot();
+    }
+    return { start, getSnapshot, stop };
+  }
+
   // src/utils/query.js
   function encodeQuery(parameters) {
     return Object.entries(parameters).map(
@@ -9580,6 +9675,12 @@ var jatos;
     jatos.setHeartbeatPeriod = initialization.api.setHeartbeatPeriod;
     jatos.onLoad(browserUi.onLoad);
     initialization.start();
+    const dataQuality = createDataQuality();
+    jatos.dataQuality = {
+      start: dataQuality.start,
+      getSnapshot: dataQuality.getSnapshot,
+      stop: dataQuality.stop
+    };
     const resultData = createResultDataApi(jatos, {
       studyRunState,
       getURL,
