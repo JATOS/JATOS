@@ -21,7 +21,7 @@
 </table>
 
 @* Template for button toolbar in Component's row *@
-<div id="componentToolbarTemplate" class="d-none">
+<template id="componentToolbarTemplate">
     <div class="float-end text-nowrap">
         <div class="btn-group no-info-icon" role="group" data-bs-tooltip="Do a single test run only of this component or run the same component multiple times in parallel">
             <a class="run-component btn btn-component" href="#" type="button">
@@ -72,7 +72,7 @@
             </ul>
         </div>
     </div>
-</div>
+</template>
 
 <script @{helper.CSPNonce.attr} type="module">
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
@@ -134,13 +134,13 @@
                 {
                     "data": null,
                     "render": function (data, type, full, meta) {
-                        const toolbar = $('#componentToolbarTemplate').clone();
-                        $(toolbar).find('.component-results .badge').text(data.resultCount);
+                        const toolbar = Helpers.cloneTemplate("componentToolbarTemplate");
+                        toolbar.find('.component-results .badge').text(data.resultCount);
                         const tooltip = data.resultCount > 0
                                 ? `This component has ${data.resultCount} component result(s) so far. Click here to go to this component's result page.`
                                 : "This component has no component results yet.";
-                        $(toolbar).find('.component-results').attr("data-bs-tooltip", tooltip);
-                        return toolbar.html();
+                        toolbar.find('.component-results').attr("data-bs-tooltip", tooltip);
+                        return toolbar.prop("outerHTML");
                     }
                 }
             ],

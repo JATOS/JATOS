@@ -30,7 +30,7 @@
 </div>
 
 @* Template groups button bar *@
-<div class="d-none" id="groupToolbarTemplate">
+<template id="groupToolbarTemplate">
     <div class="float-end text-nowrap">
         <button type="button" class="group-session btn btn-batch" data-bs-tooltip="Open and edit this group's session data">
             <i class="bi-list-columns-reverse"></i><span class="d-none d-xl-inline ps-1">Group Session Data</span>
@@ -40,7 +40,7 @@
             <span class="badge text-batch bg-white rounded-pill no-info-icon ms-1"></span>
         </button>
     </div>
-</div>
+</template>
 
 <script @{helper.CSPNonce.attr} type="module">
     import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
@@ -136,13 +136,13 @@
                     "data": null,
                     "orderable": false,
                     "render": function (data, type, full, meta) {
-                        const toolbar = $('#groupToolbarTemplate').clone().show();
-                        $(toolbar).find('.group-results .badge').text(data.resultCount);
+                        const toolbar = Helpers.cloneTemplate("groupToolbarTemplate");
+                        toolbar.find('.group-results .badge').text(data.resultCount);
                         const tooltipResults = data.resultCount > 0
                                 ? `This group has ${data.resultCount} result(s) so far. Click here to go to a result page that only shows the study results of this group.`
                                 : "This group has no results yet.";
-                        $(toolbar).find('.group-results').attr("data-bs-tooltip", tooltipResults);
-                        return toolbar.html();
+                        toolbar.find('.group-results').attr("data-bs-tooltip", tooltipResults);
+                        return toolbar.prop("outerHTML");
                     }
                 }
             ],

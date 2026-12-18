@@ -2,6 +2,7 @@ export {
     getLocalTimeSimple,
     getLocalTimeDataTables,
     getDateTimeYYYYMMDDHHmmss,
+    cloneTemplate,
     clearForm,
     disableForm,
     setButtonWidthToMax,
@@ -75,6 +76,15 @@ function getLocalTimeDataTables(timestamp, type) {
  */
 function getDateTimeYYYYMMDDHHmmss() {
     return new Date().toISOString().replaceAll(/\.\d{3}Z/g, "").replaceAll(/[:\-T\.]/g, "");
+}
+
+/**
+ * Returns a jQuery collection of fresh copies of all top-level elements in an HTML template.
+ *
+ * @param {string} templateId - Template ID without the leading #.
+ */
+function cloneTemplate(templateId) {
+    return $(document.getElementById(templateId).content.children).clone();
 }
 
 /**

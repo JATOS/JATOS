@@ -29,7 +29,7 @@
     </table>
 
     @* Template for button toolbar in batch's row *@
-    <div class="d-none" id="batchToolbarTemplate" >
+    <template id="batchToolbarTemplate">
         <div class="float-end text-nowrap">
             <button class="batch-properties btn btn-batch" type="button" data-bs-tooltip="Change this batch's properties">
                 <i class="bi-gear-fill"></i><span class="d-none d-xl-inline ps-1">Properties</span>
@@ -55,7 +55,7 @@
                 </ul>
             </div>
         </div>
-    </div>
+    </template>
 
     @views.html.gui.studyLinks.batchCreator(request)
     @views.html.gui.studyLinks.batchPropertiesModal(request)
@@ -131,18 +131,18 @@
                     "data": null,
                     "orderable": false,
                     "render": function (data, type, full, meta) {
-                        const toolbar = $('#batchToolbarTemplate').clone().show();
-                        $(toolbar).find('.groups .badge').text(data.groupCount);
+                        const toolbar = Helpers.cloneTemplate("batchToolbarTemplate");
+                        toolbar.find('.groups .badge').text(data.groupCount);
                         const tooltipGroups = data.groupCount > 0
                                 ? `This batch has ${data.groupCount} group(s) so far. Click here to manage them.`
                                 : "This batch has no groups yet.";
-                        $(toolbar).find('.groups').attr("data-bs-tooltip", tooltipGroups);
-                        $(toolbar).find('.batch-results .badge').text(data.resultCount);
+                        toolbar.find('.groups').attr("data-bs-tooltip", tooltipGroups);
+                        toolbar.find('.batch-results .badge').text(data.resultCount);
                         const tooltipResults = data.resultCount > 0
                                 ? `This batch has ${data.resultCount} result(s) so far. Click here to go to a result page that only shows the study results of this batch.`
                                 : "This batch has no results yet.";
-                        $(toolbar).find('.batch-results').attr("data-bs-tooltip", tooltipResults);
-                        return toolbar.html();
+                        toolbar.find('.batch-results').attr("data-bs-tooltip", tooltipResults);
+                        return toolbar.prop("outerHTML");
                     }
                 }
             ],

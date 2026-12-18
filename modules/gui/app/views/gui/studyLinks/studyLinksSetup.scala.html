@@ -4,7 +4,7 @@
 @* Study link setup is responsible for the collapsible details of a batch (with the link types) *@
 
 @* Template study links setup (each batch has one) *@
-<div class="d-none" id="studyLinksSetupTemplate">
+<template id="studyLinksSetupTemplate">
     <div class="collapse study-links-setup-item m-2 mx-5">
 
         <div class="study-links-setup d-flex align-items-center mb-2" data-type="PersonalSingle">
@@ -80,7 +80,7 @@
         </div>
 
     </div>
-</div>
+</template>
 
 @* Study link display Modal for the general link types *@
 <div class="modal fade" id="singleStudyLinkDisplayModal" tabindex="-1" data-bs-config='{"backdrop":"static", "focus":true, "keyboard":true}'>
@@ -122,7 +122,7 @@
                 contentType: "application/json; charset=utf-8",
                 dataType: "json",
             }).done(function(studyLinksSetupData) {
-                const studyLinksSetupDiv = $('#studyLinksSetupTemplate .study-links-setup-item').clone();
+                const studyLinksSetupDiv = Helpers.cloneTemplate("studyLinksSetupTemplate");
                 // We first show the DataTables row and then de-collapse with Bootstrap
                 row.child(studyLinksSetupDiv).show(); // Let DataTables add the child row. But it's still collapsed.
                 fillStudyLinksSetup(studyLinksSetupData, studyLinksSetupDiv);

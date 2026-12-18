@@ -26,7 +26,7 @@
     </table>
 
     @* Template for button toolbar in User's row *@
-    <div id="userToolbarDiv" class="d-none">
+    <template id="userToolbarTemplate">
         <div class="float-end text-nowrap">
             <div class="user-settings btn-group no-info-icon" data-bs-tooltip="Change name or email of this user">
                 <button class="btn btn-admin" type="button">
@@ -44,7 +44,7 @@
                 </button>
             </div>
         </div>
-    </div>
+    </template>
 
     @* Create User Modal *@
         <div class="modal fade" id="userCreatorModal" tabindex="-1" data-bs-config='{"backdrop":"static", "focus":true, "keyboard":true}'>
@@ -408,9 +408,9 @@
                     "orderable": false,
                     "searchable": false,
                     "render": function (data, type, full, meta) {
-                        const toolbar = $('#userToolbarDiv').clone();
+                        const toolbar = Helpers.cloneTemplate("userToolbarTemplate");
                         fillUserToolbar(toolbar, data.username, data.authMethod);
-                        return toolbar.html();
+                        return toolbar.prop("outerHTML");
                     }
                 }
             ],
