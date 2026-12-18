@@ -1,0 +1,62 @@
+services:
+  nginx:
+    image: nginx:1.31.11-trixie
+    restart: unless-stopped
+    ports:
+      - "443:443"
+    environment:
+      DOMAIN: my.domain.org
+      SETUP_ALLOW: ${SETUP_ALLOW:?Set SETUP_ALLOW to your public IP for first login}
+      NGINX_ENVSUBST_FILTER: "^(DOMAIN|SETUP_ALLOW)$$"
+    volumes:
+      - ./nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./https.conf.template:/etc/nginx/templates/default.conf.template:ro
+      - certificates:/var/lib/nginx/acme
+    depends_on:
+      - jatos
+
+  jatos:
+    image: jatos/jatos:3.11.3
+    restart: unless-stopped
+    mem_limit: 3584m
+    command: ["-J-Xmx2816m"]
+    stop_grace_period: 1m
+    environment:
+      JATOS_SECRET: ${JATOS_SECRET:?Set JATOS_SECRET}
+      JATOS_DB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+    volumes:
+      - ./jatos.conf:/opt/jatos/conf/jatos.conf:ro
+      - jatos-data:/opt/jatos_data
+    depends_on:
+      mariadb:
+        condition: service_healthy
+    networks: [default, database]
+
+  mariadb:
+    image: mariadb:11.4
+    restart: unless-stopped
+    mem_limit: 3g
+    stop_grace_period: 1m
+    environment:
+      MARIADB_DATABASE: jatos
+      MARIADB_USER: jatos
+      MARIADB_PASSWORD: ${DB_PASSWORD:?Set DB_PASSWORD}
+      MARIADB_ROOT_PASSWORD: ${DB_ROOT_PASSWORD:?Set DB_ROOT_PASSWORD}
+    volumes:
+      - ./mariadb.cnf:/etc/mysql/conf.d/z-jatos.cnf:ro
+      - mariadb-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD", "healthcheck.sh", "--connect", "--innodb_initialized"]
+      interval: 5s
+      timeout: 5s
+      retries: 30
+    networks: [database]
+
+networks:
+  database:
+    internal: true
+
+volumes:
+  certificates:
+  jatos-data:
+  mariadb-data:

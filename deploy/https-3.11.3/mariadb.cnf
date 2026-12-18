@@ -1,0 +1,7 @@
+[mysqld]
+skip-log-bin
+character-set-server=utf8mb4
+collation-server=utf8mb4_unicode_ci
+innodb_buffer_pool_size=1G
+max_connections=200
+max_allowed_packet=64M
