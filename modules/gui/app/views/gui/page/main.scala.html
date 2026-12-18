@@ -36,7 +36,7 @@
     <body class="container-fluid d-flex flex-column vh-100 overflow-hidden p-0">
 
         @views.html.gui.page.navbar(signedinUser, breadcrumbs)
-        @views.html.gui.page.studySidebar(request)
+        @views.html.gui.page.studySidebar()(request)
         @views.html.gui.page.userSidebar(signedinUser)
 
         @************ Here goes the actual page content ************@

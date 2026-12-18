@@ -39,6 +39,10 @@ GET      /jatos/signin/oidc/conext                                          @aut
 GET      /jatos/signin/oidc/conext/callback                                 @auth.gui.SigninConext.callback()
 GET      /jatos/signout                                                     @auth.gui.Signin.signout()
 
+# Study catalog
+GET      /jatos/studyCatalog                                                @controllers.gui.StudyCatalog.list(refresh: Boolean ?= false)
+POST     /jatos/studyCatalog/:id                                            @controllers.gui.StudyCatalog.importStudy(id: String)
+
 # Home controller
 GET      /jatos/sidebarData                                                 @controllers.gui.Home.sidebarData()
 GET      /jatos                                                             @controllers.gui.Home.home(request: Request, httpStatus: Int ?= 200)

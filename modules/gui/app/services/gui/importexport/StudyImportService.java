@@ -1,12 +1,9 @@
 package services.gui.importexport;
 
+import configuration.common.ConfigurationService;
 import daos.common.ComponentDao;
 import daos.common.StudyDao;
-import exceptions.common.ForbiddenException;
-import exceptions.common.BadRequestException;
-import exceptions.common.ConflictException;
-import exceptions.common.ImportExportException;
-import exceptions.common.JatosException;
+import exceptions.common.*;
 import general.common.ApiEnvelope.ErrorCode;
 import general.common.JpaTransactions;
 import models.common.Component;
@@ -27,6 +24,7 @@ import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 
 import static exceptions.common.JatosException.unchecked;
 
@@ -81,7 +79,9 @@ public class StudyImportService {
         }
     }
 
-    /** Reads optional source properties and rejects a different study UUID. */
+    /**
+     * Reads optional source properties and rejects a different study UUID.
+     */
     public Study readStudyFromSource(Study target, StagedStudySource stagedSource) {
         if (stagedSource.getProperties().isEmpty()) return null;
         Study importedStudy = deserializeStudyProperties(stagedSource.getProperties().orElseThrow());
@@ -136,8 +136,21 @@ public class StudyImportService {
     }
 
     /**
-     * Creates a study from the staged properties and assets.
-     * The caller provides the transaction and cleans up the staged source.
+     * Catalog studies are templates. Replace identities before checking for collisions.
+     */
+    public Study importAsClone(StagedStudySource staged) {
+        Study study = prepareStudyFromStagedSource(staged);
+        study.setUuid(UUID.randomUUID().toString());
+        study.getComponentList().forEach(component -> component.setUuid(UUID.randomUUID().toString()));
+        study.getBatchList().forEach(batch -> batch.setUuid(UUID.randomUUID().toString()));
+        study.setLocked(false);
+        study.setConfiguration(ConfigurationService.forExport(study.getConfiguration()));
+        return transactions.withTransaction(em -> (createStudyFromStagedSource(staged, study)));
+    }
+
+    /**
+     * Creates a study from the staged properties and assets. The caller provides the transaction and cleans up the
+     * staged source.
      */
     public Study createStudyFromStagedSource(StagedStudySource staged, Study study) {
         if (studyDao.findByUuid(study.getUuid()).isPresent()) {
@@ -200,8 +213,8 @@ public class StudyImportService {
     }
 
     /**
-     * Creates a study and installs its assets within the caller's transaction.
-     * Rollback removes only the assets allocated for this study.
+     * Creates a study and installs its assets within the caller's transaction. Rollback removes only the assets
+     * allocated for this study.
      */
     public Study createNewStudy(Study study, Path assets, boolean renameAssets) {
         if (renameAssets) {

@@ -125,6 +125,10 @@
     window.routes.Studies.removeAllMemberUsers = (studyId) => `${basePath}jatos/${studyId}/memberUsers`;
     window.routes.Studies.memberUsers = (studyId) => `${basePath}jatos/${studyId}/memberUsers`;
 
+    window.routes.StudyCatalog = {};
+    window.routes.StudyCatalog.list = (refresh = false) => `${basePath}jatos/studyCatalog?refresh=${refresh}`;
+    window.routes.StudyCatalog.importStudy = (id) => `${basePath}jatos/studyCatalog/${id}`;
+
     window.routes.Components = {};
     window.routes.Components.runComponent = (studyId, componentId, frames = 1, hSplit = 1, vSplit = 1) => `${basePath}jatos/${studyId}/${componentId}/run?frames=${frames}&hSplit=${hSplit}&vSplit=${vSplit}`;
     window.routes.Components.cloneComponent = (studyId, componentId) => `${basePath}jatos/${studyId}/${componentId}/clone`;

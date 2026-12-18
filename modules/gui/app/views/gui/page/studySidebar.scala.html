@@ -1,5 +1,5 @@
 @import play.api.mvc.RequestHeader
-@(implicit request: RequestHeader)
+@()(implicit request: RequestHeader)
 
 <aside class="offcanvas offcanvas-start rounded-end-4" id="studySidebar" tabindex="-1">
 
@@ -15,6 +15,12 @@
                         <i class="bi-plus-lg fw-bold pe-1"></i>New
                     </button>
                 </li>
+                <li class="study-catalog-action d-none" data-bs-dismiss="offcanvas" data-bs-target="#studySidebar">
+                    <button class="dropdown-item" type="button" data-bs-toggle="modal" data-bs-target="#studyCatalogModal">
+                        <i class="bi-collection pe-1"></i>Import from Study Catalog
+                    </button>
+                </li>
+                <li class="study-catalog-action d-none"><hr class="dropdown-divider"></li>
                 <li data-bs-dismiss="offcanvas" data-bs-target="#studySidebar">
                     <button class="dropdown-item" id="importStudy" type="button">
                         <i class="bi-file-zip pe-1"></i>Import Archive (jzip)
@@ -49,6 +55,7 @@
 
 </aside>
 
+@views.html.gui.study.studyCatalogModal(request)
 @views.html.gui.study.studyCreatorModal(request)
 @views.html.gui.study.studyImportModal(request)
 @views.html.gui.study.studyImportFromLocalFolderModal(request)
@@ -57,6 +64,12 @@
 <script @{helper.CSPNonce.attr} type="module">
     import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
+
+    // Show both the sidebar and home page catalog actions to users who can import studies.
+    if (window.common.isStudyCatalogEnabled && (window.signedinUser.isUser ||
+            (window.common.isUserRoleAllowSuperuser && window.signedinUser.isSuperuser))) {
+        $(".study-catalog-action").removeClass("d-none");
+    }
 
     $("#studySidebar").on('show.bs.offcanvas', () => {
         Alerts.hideAll();

@@ -1,5 +1,4 @@
 @import play.api.mvc.RequestHeader
-@import general.common._
 @(freshlySignedin: Boolean, signedinUser: common.User, breadcrumbs: String)(implicit request: RequestHeader)
 
 @views.html.gui.page.main(signedinUser, None, None, breadcrumbs) {
@@ -10,19 +9,25 @@
         <!-- The HTML for branding can be loaded dynamically from an external source. -->
         <img class="mb-3 heartbeat-hover" src="@routes.Assets.versioned("lib/jatos-gui/images/jatos_logo_color.svg")" alt="JATOS logo" height="100">
         <div class=""><span class="no-info-icon fw-bold fs-1" data-bs-tooltip="Just Another Tool for Online Studies">J A T O S</span></div>
-        <div class="fw-light">Version @Common.getJatosVersion()</div>
+        <div class="fw-light">Version <span id="homeJatosVersion"></span></div>
         <div class="fw-medium">Simply set up your own online studies.</div>
+    </div>
+
+    <div class="study-catalog-action text-center mb-4 d-none">
+        <button type="button" class="btn btn-study" data-bs-toggle="modal" data-bs-target="#studyCatalogModal">
+            <i class="bi-collection me-2"></i>Browse Study Catalog
+        </button>
     </div>
 
     <div id="localFileLocation" class="rounded-3 bg-body-tertiary p-3 mb-3 d-none">
         <h5 class="text-center">Where are my files?</h5>
         <dl class="row text-break mb-0">
             <dt class="col-sm-6 text-end">Your study assets root path is:</dt>
-            <dd class="col-sm-6 font-monospace">@Common.getStudyAssetsRootPath()</dd>
+            <dd id="studyAssetsRootPath" class="col-sm-6 font-monospace"></dd>
             <dt class="col-sm-6 text-end">Your result upload files path is:</dt>
-            <dd class="col-sm-6 font-monospace">@Common.getResultUploadsPath()</dd>
+            <dd id="resultUploadsPath" class="col-sm-6 font-monospace"></dd>
             <dt class="col-sm-6 text-end">Your JATOS installation is in:</dt>
-            <dd class="col-sm-6 font-monospace">@Common.getBasepath()</dd>
+            <dd id="basepath" class="col-sm-6 font-monospace"></dd>
         </dl>
     </div>
 
@@ -43,13 +48,13 @@
         Alerts.info(`By using this application you agree to the <a href="${Helpers.escapeHtml(window.common.termsOfUseUrl)}" target="_blank">Terms of Use</a>.`, 0, false);
     }
 
+    $("#homeJatosVersion").text(window.common.jatosVersion);
+
     // Load branding
     if (window.common.hasBranding) {
         $.ajax({
-            url: '@{Common.getJatosUrlBasePath()}jatos/branding',
-            @if(freshlySignedin) {
-            headers: { 'Cache-Control': 'max-age=0' },
-            }
+            url: window.common.jatosUrlBasePath + "jatos/branding",
+            headers: @freshlySignedin ? { "Cache-Control": "max-age=0" } : {},
             success: function(res) {
                 $('#branding').html(res);
                 $('#branding').removeClass("invisible");
@@ -62,5 +67,10 @@
         $('#branding').removeClass("invisible");
     }
 
-    if (!window.common.isServer) $("#localFileLocation").removeClass("d-none");
+    if (!window.common.isServer) {
+        $("#studyAssetsRootPath").text(window.common.studyAssetsRootPath);
+        $("#resultUploadsPath").text(window.common.resultUploadsPath);
+        $("#basepath").text(window.common.basepath);
+        $("#localFileLocation").removeClass("d-none");
+    }
 </script>

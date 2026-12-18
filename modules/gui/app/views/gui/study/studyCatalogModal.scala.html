@@ -1,0 +1,340 @@
+@import play.api.mvc.RequestHeader
+@(implicit request: RequestHeader)
+
+@* Study catalog Modal *@
+<div class="modal fade" id="studyCatalogModal" tabindex="-1" aria-labelledby="catalogTitle">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title flex-grow-1" id="catalogTitle"><i class="bi-collection me-2"></i>Study Catalog</h5>
+                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div id="catalogControls" class="px-3 pt-3 form-study">
+                <div class="d-flex gap-2 flex-wrap align-items-center">
+                    <input type="search" class="form-control flex-fill w-auto" id="catalogSearch"
+                           placeholder="Search studies, authors or tags" aria-label="Search studies, authors or tags">
+                    <select class="form-select w-auto" id="catalogFilter" aria-label="Study type">
+                        <option value="">All studies</option>
+                        <option value="example">Examples</option>
+                        <option value="community">Community</option>
+                    </select>
+                    <label class="form-check mb-0">
+                        <input type="checkbox" class="form-check-input" id="catalogCompatible" checked> Compatible only
+                    </label>
+                </div>
+                <div class="small text-body-secondary my-2" role="status" id="catalogCount"></div>
+            </div>
+            <div class="modal-body">
+                <div id="catalogCards" class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3"></div>
+                <div class="text-center mt-3" id="catalogMore" hidden>
+                    <button class="btn btn-outline-secondary" type="button" aria-controls="catalogCards">Show more studies</button>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-outline-secondary" id="catalogRefresh">
+                    <i class="bi-arrow-clockwise me-1"></i>Refresh
+                </button>
+                <button class="btn btn-secondary" type="button" data-bs-dismiss="modal" id="catalogClose">Close</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<template id="catalogCardTemplate">
+    <div class="col">
+        <div class="card h-100 text-break">
+            <div class="card-body d-flex flex-column">
+                <h6 class="catalog-title fw-bold"></h6>
+                <small class="catalog-attribution text-body-secondary mb-2"></small>
+                <p class="catalog-summary"></p>
+                <div class="catalog-tags mt-auto"></div>
+            </div>
+            <div class="card-footer d-flex gap-2 align-items-center">
+                <small class="catalog-source me-auto text-body-secondary"></small>
+                <button type="button" class="btn btn-sm btn-study">Details</button>
+            </div>
+        </div>
+    </div>
+</template>
+
+@* Study catalog entry Modal *@
+<div class="modal fade" id="studyCatalogEntryModal" tabindex="-1" aria-labelledby="catalogEntryTitle">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
+        <div class="modal-content">
+            <div class="modal-header align-items-start">
+                <h5 class="modal-title flex-grow-1 text-break" id="catalogEntryTitle"></h5>
+                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+            </div>
+            <div class="modal-body">
+                <template id="catalogDetailsTemplate">
+                    <p class="catalog-description"></p>
+                    <div class="catalog-screenshot d-flex align-items-center justify-content-center rounded bg-body-tertiary mb-3">
+                        <div class="spinner-border text-secondary" role="status">
+                            <span class="visually-hidden">Loading screenshot…</span>
+                        </div>
+                        <img class="img-fluid rounded mh-100" referrerpolicy="no-referrer" hidden>
+                        <span class="text-body-secondary" hidden>Screenshot unavailable</span>
+                    </div>
+                    <dl class="row">
+                        <dt class="col-sm-3">Authors</dt>
+                        <dd class="col-sm-9" data-field="authors"></dd>
+                        <dt class="col-sm-3">License</dt>
+                        <dd class="col-sm-9" data-field="license"></dd>
+                        <dt class="col-sm-3">Study version</dt>
+                        <dd class="col-sm-9" data-field="studyVersion"></dd>
+                        <dt class="col-sm-3">Minimum JATOS version</dt>
+                        <dd class="col-sm-9" data-field="minJatosVersion"></dd>
+                        <dt class="col-sm-3">Tested with JATOS</dt>
+                        <dd class="col-sm-9" data-field="testedWithJatosVersion"></dd>
+                        <dt class="col-sm-3">Tags</dt>
+                        <dd class="col-sm-9" data-field="tags"></dd>
+                        <dt class="col-sm-3">Git repository</dt>
+                        <dd class="col-sm-9" data-field="repository"></dd>
+                        <dt class="col-sm-3">Study archive</dt>
+                        <dd class="col-sm-9" data-field="archive"></dd>
+                        <dt class="col-sm-3">Branch or tag</dt>
+                        <dd class="col-sm-9" data-field="ref"></dd>
+                        <dt class="col-sm-3">Source</dt>
+                        <dd class="col-sm-9" data-field="sourceUrl"></dd>
+                        <dt class="col-sm-3">Publication</dt>
+                        <dd class="col-sm-9" data-field="publicationUrl"></dd>
+                        <dt class="col-sm-3">Archived materials</dt>
+                        <dd class="col-sm-9" data-field="archiveUrl"></dd>
+                    </dl>
+                    <p class="catalog-git-hint">Use Clone from Git with the repository and branch or tag above.</p>
+                    <p class="catalog-archive-hint">You can edit the clone without affecting the original study. Only import studies you trust.</p>
+                </template>
+                <template id="catalogLinkTemplate"><a target="_blank" rel="noopener noreferrer"></a></template>
+                <template id="catalogTagTemplate"><span class="badge bg-secondary text-wrap"></span></template>
+                <div id="catalogDetails" class="text-break"></div>
+            </div>
+            <div class="modal-footer">
+                <button class="btn btn-secondary" type="button" data-bs-dismiss="modal">Close</button>
+                <button class="btn btn-study" type="button" id="catalogImport" hidden>Import as clone</button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script @{helper.CSPNonce.attr} type="module">
+    import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
+    import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
+
+    const alerts = new Alerts.Named("study-catalog");
+    const entryAlerts = new Alerts.Named("study-catalog-entry");
+
+    // Treat all remote metadata as text. Load screenshots only when details are opened.
+    const batchSize = 12;
+    const modal = $("#studyCatalogModal");
+    const body = modal.find(".modal-body");
+    const cards = $("#catalogCards");
+    const entryModal = $("#studyCatalogEntryModal");
+    const details = $("#catalogDetails");
+    const importButton = $("#catalogImport");
+    const filters = $("#catalogSearch, #catalogFilter, #catalogCompatible");
+
+    let detailsButton;
+    let studies = [];
+    let matches = [];
+    let incompatibleCount = 0;
+    let selectedStudy;
+    let importPending = false;
+
+    modal.on("shown.bs.modal", () => load(false));
+
+    modal.on("hide.bs.modal", alerts.hideAll);
+
+    entryModal.on("hide.bs.modal", event => {
+        if (importPending) event.preventDefault();
+    });
+
+    entryModal.on("hidden.bs.modal", () => {
+        entryAlerts.hideAll();
+        selectedStudy = null;
+        details.empty();
+        modal.prop("inert", false);
+        if (modal.hasClass("show")) {
+            $("body").addClass("modal-open");
+            detailsButton.focus({preventScroll: true});
+        }
+    });
+
+    $("#catalogRefresh").on("click", () => load(true));
+
+    filters.on("input", render);
+
+    $("#catalogMore button").on("click", () => {
+        const firstNew = cards.children().length;
+        showMore();
+        cards.children().eq(firstNew).find("button")[0].focus({preventScroll: true});
+    });
+
+    importButton.on("click", importStudy);
+
+    class CatalogError extends Error {}
+
+    async function fetchCatalog(url, options) {
+        const response = await fetch(url, options);
+        const data = await response.json();
+        if (!response.ok) {
+            if (typeof data?.catalogError === "string") throw new CatalogError(data.catalogError);
+            throw new Error();
+        }
+        return data;
+    }
+
+    async function load(refresh) {
+        // Reopening the modal while a request is pending can reuse that request.
+        if ($("#catalogRefresh").prop("disabled")) return;
+        $("#catalogRefresh").prop("disabled", true);
+        filters.prop("disabled", true);
+        studies = [];
+        matches = [];
+        incompatibleCount = 0;
+        cards.empty();
+        $("#catalogMore").prop("hidden", true);
+        $("#catalogCount").text("Loading studies…");
+        alerts.hideAll();
+        try {
+            const feed = await fetchCatalog(window.routes.StudyCatalog.list(refresh));
+            studies = feed.studies.sort((a, b) => a.title.localeCompare(b.title));
+            if (feed.stale && modal.hasClass("show")) {
+                alerts.warning("Could not refresh the catalog. Showing cached studies.", 0, true);
+            }
+            render();
+        } catch (error) {
+            $("#catalogCount").empty();
+            if (modal.hasClass("show")) {
+                alerts.error(error instanceof CatalogError ? error.message : "Could not load the study catalog.", 0, true);
+            }
+        } finally {
+            $("#catalogRefresh").prop("disabled", false);
+            filters.prop("disabled", false);
+            if (!refresh && modal.hasClass("show")) $("#catalogSearch").trigger("focus");
+        }
+    }
+
+    function render() {
+        const words = $("#catalogSearch").val().toLowerCase().trim().split(/\s+/);
+        const badge = $("#catalogFilter").val();
+        const compatibleOnly = $("#catalogCompatible").prop("checked");
+        cards.empty();
+        incompatibleCount = 0;
+        matches = [];
+        body.scrollTop(0);
+        for (const study of studies) {
+            if (badge && !study.badges.includes(badge)) continue;
+            const authors = (study.authors || []).map(author => author.name).join(", ");
+            const text = [study.title, study.description, authors, ...study.tags].join(" ").toLowerCase();
+            if (!words.every(word => text.includes(word))) continue;
+            if (compatibleOnly && !study.compatible) {
+                incompatibleCount++;
+                continue;
+            }
+            matches.push({study, authors});
+        }
+        showMore();
+    }
+
+    function showMore() {
+        const start = cards.children().length;
+        for (const {study, authors} of matches.slice(start, start + batchSize)) {
+            const card = Helpers.cloneTemplate("catalogCardTemplate");
+            card.find(".catalog-title").text(study.title);
+            const attribution = [...study.badges.map(b => b === "example" ? "Example" : "Community"), authors];
+            card.find(".catalog-attribution").text(attribution.filter(Boolean).join(" · "));
+            const summary = study.description;
+            card.find(".catalog-summary").text(summary.length > 160 ? summary.slice(0, 157) + "…" : summary);
+            addTags(card.find(".catalog-tags"), study.tags);
+            const git = study.distribution.type === "git";
+            const label = study.compatible ? (git ? "Git" : "Archive") : "Requires JATOS " + study.minJatosVersion;
+            card.find(".catalog-source").text(label);
+            card.find("button").on("click", event => showDetails(study, authors, event.currentTarget));
+            cards.append(card);
+        }
+        const shown = cards.children().length;
+        $("#catalogMore").prop("hidden", shown >= matches.length);
+        const count = matches.length ? `Showing ${shown} of ${matches.length} studies` : "No matching studies";
+        $("#catalogCount").text(count + (incompatibleCount ? " · " + incompatibleCount + " hidden due to version requirements" : ""));
+    }
+
+    function addTags(container, tags) {
+        container.addClass("d-flex flex-wrap gap-1");
+        for (const tag of tags) {
+            Helpers.cloneTemplate("catalogTagTemplate").text(tag).appendTo(container);
+        }
+    }
+
+    function showDetails(study, authors, button) {
+        selectedStudy = study;
+        detailsButton = button;
+        $("#catalogEntryTitle").text(study.title);
+        details.empty().append(Helpers.cloneTemplate("catalogDetailsTemplate"));
+        details.find(".catalog-description").text(study.description);
+        const preview = details.find(".catalog-screenshot");
+        if (study.screenshot?.url?.startsWith("https://")) {
+            const image = preview.find("img");
+            image.attr("alt", study.screenshot.alt || study.title)
+                .on("load error", event => {
+                    preview.find(".spinner-border").remove();
+                    preview.find(event.type === "load" ? "img" : "span").prop("hidden", false);
+                })
+                .attr("src", study.screenshot.url);
+        } else preview.remove();
+
+        const source = study.distribution;
+        const git = source.type === "git";
+        const fields = {
+            authors,
+            license: study.license?.name,
+            studyVersion: study.studyVersion,
+            minJatosVersion: study.minJatosVersion,
+            testedWithJatosVersion: study.testedWithJatosVersion,
+            tags: study.tags.length && study.tags,
+            repository: git && source.url,
+            archive: !git && source.url,
+            ref: git && (source.ref || "Default branch"),
+            sourceUrl: study.sourceUrl,
+            publicationUrl: study.publicationUrl,
+            archiveUrl: study.archiveUrl
+        };
+        details.find("dd").each(function() {
+            const field = this.dataset.field;
+            const value = fields[field];
+            const dd = $(this);
+            if (!value) dd.prev("dt").addBack().remove();
+            else if (field === "tags") addTags(dd, value);
+            else if (String(value).startsWith("https://")) {
+                Helpers.cloneTemplate("catalogLinkTemplate").attr("href", value).text(value).appendTo(dd);
+            } else dd.text(value);
+        });
+        details.find(".catalog-git-hint").prop("hidden", !git || !study.compatible);
+        details.find(".catalog-archive-hint").prop("hidden", git || !study.compatible);
+        importButton.prop("hidden", git || !study.compatible);
+        if (!study.compatible) {
+            entryAlerts.warning("Requires JATOS " + study.minJatosVersion + " or newer.", 0, true);
+        }
+        modal.prop("inert", true);
+        entryModal.modal("show");
+    }
+
+    async function importStudy() {
+        if (!selectedStudy || importPending) return;
+        entryAlerts.hideAll();
+        importPending = true;
+        entryModal.find("button").prop("disabled", true);
+        importButton.text("Importing…");
+        try {
+            const study = await fetchCatalog(window.routes.StudyCatalog.importStudy(selectedStudy.id), {
+                method: "POST",
+                headers: {"Csrf-Token": "@helper.CSRF.getToken.value"}
+            });
+            window.location.href = window.routes.Studies.study(study.id);
+        } catch (error) {
+            importPending = false;
+            entryModal.find("button").prop("disabled", false);
+            importButton.text("Import as clone");
+            entryAlerts.error(error instanceof CatalogError ? error.message : "Could not import this study.", 0, true);
+        }
+    }
+</script>

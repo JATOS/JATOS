@@ -13,6 +13,7 @@
     window.common = {};
     window.common.jatosVersion = @StringUtils.javascriptValue(Common.getJatosVersion);
     window.common.isServer = @Common.isServer;
+    window.common.isStudyCatalogEnabled = @Common.isStudyCatalogEnabled;
     window.common.realHostUrl = location.protocol + '//' + location.host;
     window.common.jatosUrlBasePath = @StringUtils.javascriptValue(Common.getJatosUrlBasePath);
     window.common.realBaseUrl = window.common.realHostUrl + window.common.jatosUrlBasePath;
@@ -61,6 +62,12 @@
     window.common.allowKeepSignedin = @Common.getUserSessionAllowKeepSignedin;
     window.common.userSigninTime = @StringUtils.javascriptValue(request.session.get("signinTime").getOrElse("-1"));
     window.common.keepSignedin = @(request.session.get("keepSignedin").getOrElse("false")).toBoolean;
+
+    @if(signedinUser.isDefined && !Common.isServer) {
+        window.common.studyAssetsRootPath = @StringUtils.javascriptValue(Common.getStudyAssetsRootPath);
+        window.common.resultUploadsPath = @StringUtils.javascriptValue(Common.getResultUploadsPath);
+        window.common.basepath = @StringUtils.javascriptValue(Common.getBasepath);
+    }
 
     @if(study.isDefined) {
     window.study = {};

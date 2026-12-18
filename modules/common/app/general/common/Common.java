@@ -190,6 +190,13 @@ public class Common {
     private static String studyConnectionsGitIdentityName;
     private static String studyConnectionsGitIdentityEmail;
     private static boolean studyConnectionsGitIdentityUseUserDetails;
+    private static boolean studyCatalogEnabled;
+    private static String studyCatalogUrl;
+    private static Duration studyCatalogCacheDuration;
+    private static long studyCatalogMaxFeedSize;
+    private static long studyCatalogMaxDownloadSize;
+    private static Duration studyCatalogDownloadTimeout;
+    private static List<String> studyCatalogAllowedPrivateHosts;
 
     /**
      * List of regular expressions and their description as Pairs that define password restrictions (the regexes are
@@ -225,6 +232,8 @@ public class Common {
         resultDataMaxSize = config.getBytes("jatos.resultData.maxSize");
         httpMaxMemoryBuffer = config.getBytes("jatos.http.parser.maxMemoryBuffer");
         studyArchiveMaxSize = config.getBytes("jatos.studyArchive.maxSize");
+        studyArchiveMaxEntries = config.getInt("jatos.studyArchive.maxEntries");
+        studyArchiveMaxPropertiesSize = config.getBytes("jatos.studyArchive.maxPropertiesSize");
         studyArchiveMaxMemoryBuffer = config.getBytes("jatos.studyArchive.maxMemoryBuffer");
         maxResultsDbQuerySize = config.getInt("jatos.maxResultsDbQuerySize");
         userSessionTimeout = getDurationWithDefaultUnit(config, "jatos.userSession.timeout", ChronoUnit.MINUTES);
@@ -232,8 +241,6 @@ public class Common {
         userSessionAllowKeepSignedin = config.getBoolean("jatos.userSession.allowKeepSignedin");
         dbUrl = config.getString("db.default.url"); // Also jatos.db.url
         dbDriver = config.getString("db.default.driver"); // Also jatos.db.driver
-        studyArchiveMaxEntries = config.getInt("jatos.studyArchive.maxEntries");
-        studyArchiveMaxPropertiesSize = config.getBytes("jatos.studyArchive.maxPropertiesSize");
         dbConnectionPoolSize = config.getString("jatos.db.connectionPool.size");
         mac = fillMac();
         userPasswordLength = config.getInt("jatos.user.password.length");
@@ -382,6 +389,13 @@ public class Common {
         studyConnectionsGitIdentityName = config.getString("jatos.studyConnections.git.identity.name");
         studyConnectionsGitIdentityEmail = config.getString("jatos.studyConnections.git.identity.email");
         studyConnectionsGitIdentityUseUserDetails = config.getBoolean("jatos.studyConnections.git.identity.useUserDetails");
+        studyCatalogEnabled = config.getBoolean("jatos.studyCatalog.enabled");
+        studyCatalogUrl = config.getString("jatos.studyCatalog.url");
+        studyCatalogCacheDuration = config.getDuration("jatos.studyCatalog.cacheDuration");
+        studyCatalogMaxFeedSize = config.getBytes("jatos.studyCatalog.maxFeedSize");
+        studyCatalogMaxDownloadSize = config.getBytes("jatos.studyCatalog.maxDownloadSize");
+        studyCatalogDownloadTimeout = config.getDuration("jatos.studyCatalog.downloadTimeout");
+        studyCatalogAllowedPrivateHosts = List.copyOf(getStringList(config, "jatos.studyCatalog.allowedPrivateHosts"));
     }
 
     /**
@@ -588,20 +602,6 @@ public class Common {
     }
 
     /**
-     * Memory threshold before a raw study archive spills to disk.
-     */
-    public static long getStudyArchiveMaxMemoryBuffer() {
-        return studyArchiveMaxMemoryBuffer;
-    }
-
-    /**
-     * Maximum size of ordinary in-memory HTTP request bodies.
-     */
-    public static long getHttpMaxMemoryBuffer() {
-        return httpMaxMemoryBuffer;
-    }
-
-    /**
      * Maximum number of ZIP entries in a study archive, including directories.
      */
     public static int getStudyArchiveMaxEntries() {
@@ -613,6 +613,20 @@ public class Common {
      */
     public static long getStudyArchiveMaxPropertiesSize() {
         return studyArchiveMaxPropertiesSize;
+    }
+
+    /**
+     * Memory threshold before a raw study archive spills to disk.
+     */
+    public static long getStudyArchiveMaxMemoryBuffer() {
+        return studyArchiveMaxMemoryBuffer;
+    }
+
+    /**
+     * Maximum size of ordinary in-memory HTTP request bodies.
+     */
+    public static long getHttpMaxMemoryBuffer() {
+        return httpMaxMemoryBuffer;
     }
 
     /**
@@ -1669,4 +1683,33 @@ public class Common {
     public static String getOpenAiProxyProjectId() {
         return openAiProxyProjectId;
     }
+
+    public static boolean isStudyCatalogEnabled() {
+        return studyCatalogEnabled;
+    }
+
+    public static String getStudyCatalogUrl() {
+        return studyCatalogUrl;
+    }
+
+    public static Duration getStudyCatalogCacheDuration() {
+        return studyCatalogCacheDuration;
+    }
+
+    public static long getStudyCatalogMaxFeedSize() {
+        return studyCatalogMaxFeedSize;
+    }
+
+    public static long getStudyCatalogMaxDownloadSize() {
+        return studyCatalogMaxDownloadSize;
+    }
+
+    public static Duration getStudyCatalogDownloadTimeout() {
+        return studyCatalogDownloadTimeout;
+    }
+
+    public static List<String> getStudyCatalogAllowedPrivateHosts() {
+        return studyCatalogAllowedPrivateHosts;
+    }
+
 }
