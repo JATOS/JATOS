@@ -48,6 +48,8 @@ public class Common {
     private static long resultDataMaxSize;
     private static long httpMaxMemoryBuffer;
     private static long studyArchiveMaxSize;
+    private static int studyArchiveMaxEntries;
+    private static long studyArchiveMaxPropertiesSize;
     private static long studyArchiveMaxMemoryBuffer;
     private static long studyAssetsMaxFileSize;
     private static int maxResultsDbQuerySize;
@@ -230,6 +232,8 @@ public class Common {
         userSessionAllowKeepSignedin = config.getBoolean("jatos.userSession.allowKeepSignedin");
         dbUrl = config.getString("db.default.url"); // Also jatos.db.url
         dbDriver = config.getString("db.default.driver"); // Also jatos.db.driver
+        studyArchiveMaxEntries = config.getInt("jatos.studyArchive.maxEntries");
+        studyArchiveMaxPropertiesSize = config.getBytes("jatos.studyArchive.maxPropertiesSize");
         dbConnectionPoolSize = config.getString("jatos.db.connectionPool.size");
         mac = fillMac();
         userPasswordLength = config.getInt("jatos.user.password.length");
@@ -577,7 +581,7 @@ public class Common {
     }
 
     /**
-     * Maximum compressed study archive size in bytes.
+     * Maximum size in bytes, applied separately to the archive and its extracted contents.
      */
     public static long getStudyArchiveMaxSize() {
         return studyArchiveMaxSize;
@@ -595,6 +599,20 @@ public class Common {
      */
     public static long getHttpMaxMemoryBuffer() {
         return httpMaxMemoryBuffer;
+    }
+
+    /**
+     * Maximum number of ZIP entries in a study archive, including directories.
+     */
+    public static int getStudyArchiveMaxEntries() {
+        return studyArchiveMaxEntries;
+    }
+
+    /**
+     * Maximum size of the extracted study properties file in bytes.
+     */
+    public static long getStudyArchiveMaxPropertiesSize() {
+        return studyArchiveMaxPropertiesSize;
     }
 
     /**

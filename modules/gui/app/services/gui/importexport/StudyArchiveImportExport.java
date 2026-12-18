@@ -189,7 +189,7 @@ public class StudyArchiveImportExport {
             String dirName = keepCurrentAssetsName ? currentStudy.getDirName() : uploadedStudy.getDirName();
             unchecked(() -> moveStudyAssetsDir(tempUnzippedStudyDir, currentStudy, dirName));
             RequestScopeMessaging.success("Assets \"" + dirName + "\" of study \"" + currentStudy.getTitle() + "\" (ID " + currentStudy.getId()
-                + ") were overwritten. <a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
+                    + ") were overwritten. <a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
         }
 
         if (!keepProperties) {
@@ -200,7 +200,7 @@ public class StudyArchiveImportExport {
             }
             studyImportService.updateStudysComponents(currentStudy, uploadedStudy);
             RequestScopeMessaging.success("Properties of study \"" + currentStudy.getTitle() + "\" (ID " + currentStudy.getId() + ") were overwritten. "
-                + "<a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
+                    + "<a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
         }
     }
 
@@ -285,9 +285,20 @@ public class StudyArchiveImportExport {
         Context.current().response().removeSession(SESSION_TEMP_IMPORT_STUDY_DIR);
     }
 
+    /**
+     * Apply the same entry and expanded size limits to uploaded and catalog study archives.
+     */
+    public static Path extractStudyArchive(Path file, Path destDir) {
+        return ZipUtil.unzip(file, destDir, Common.getStudyArchiveMaxSize(), Common.getStudyArchiveMaxEntries());
+    }
+
+    public static boolean exceedsPropertiesSizeLimit(Path studyFile) {
+        return unchecked(() -> Files.size(studyFile)) > Common.getStudyArchiveMaxPropertiesSize();
+    }
+
     private void unzipUploadedFile(Path file, Path destDir) {
         try {
-            ZipUtil.unzip(file, destDir);
+            extractStudyArchive(file, destDir);
         } catch (Exception e) {
             throw new ImportExportException("Unpacking ZIP archive failed");
         }
@@ -299,6 +310,8 @@ public class StudyArchiveImportExport {
             throw new ValidationException("File is not a valid JATOS study");
         }
         Path studyFile = studyFileList[0];
+        if (exceedsPropertiesSizeLimit(studyFile))
+            throw new ImportExportException("The .jas study properties file exceeds the server's size limit.");
         return studyImportService.deserializeStudyProperties(studyFile);
     }
 

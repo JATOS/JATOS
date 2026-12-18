@@ -1,7 +1,7 @@
 package utils.common;
 
+import com.google.common.io.ByteStreams;
 import exceptions.common.JatosException;
-import general.common.ApiEnvelope;
 import general.common.ApiEnvelope.ErrorCode;
 
 import javax.inject.Singleton;
@@ -12,6 +12,7 @@ import java.io.InputStream;
 import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.StandardOpenOption;
 import java.util.Enumeration;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -36,7 +37,15 @@ public class ZipUtil {
      * there. The method can handle recursive unzipping of subdirectories.
      */
     public static Path unzip(Path fileToUnzip, Path destDir) {
+        return unzip(fileToUnzip, destDir, Long.MAX_VALUE, Integer.MAX_VALUE);
+    }
+
+    /**
+     * Enforce limits on actual expanded bytes, independently of ZIP header sizes.
+     */
+    public static Path unzip(Path fileToUnzip, Path destDir, long remaining, int maxEntries) {
         try (ZipFile zipFile = new ZipFile(fileToUnzip.toFile())) {
+            if (zipFile.size() > maxEntries) throw new IOException("Too many archive entries");
             destDir = destDir.normalize(); // normalize to prevent path traversal attacks
             IOUtils.deleteRecursivelyIfExists(destDir);
             Files.createDirectories(destDir);
@@ -61,8 +70,12 @@ public class ZipUtil {
                     Files.createDirectories(parent);
                 }
 
-                try (InputStream inputStream = zipFile.getInputStream(zipEntry)) {
-                    Files.copy(inputStream, file);
+                // Copy zipEntry to file but check the total extracted size. We don't trust zipEntry.getSize() since
+                // it's metadata provided by the archive.
+                try (InputStream inputStream = zipFile.getInputStream(zipEntry);
+                     var output = Files.newOutputStream(file, StandardOpenOption.CREATE_NEW)) {
+                    remaining -= ByteStreams.limit(inputStream, remaining).transferTo(output);
+                    if (inputStream.read() != -1) throw new IOException("Expanded archive exceeds size limit");
                 }
             }
             return destDir;

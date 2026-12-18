@@ -46,6 +46,19 @@ public class ZipUtilTest {
     public TemporaryFolder temp = new TemporaryFolder();
 
     @Test
+    public void limitedExtractionChecksTotalSizeAndEntryCount() throws IOException {
+        Path first = Files.writeString(temp.newFile("first").toPath(), "abc");
+        Path second = Files.writeString(temp.newFile("second").toPath(), "def");
+        Path archive = temp.newFile("study.zip").toPath();
+        ZipUtil.zipFiles(List.of(first, second), archive);
+        Path dest = temp.newFolder().toPath();
+        assertThrows(JatosException.class, () -> ZipUtil.unzip(archive, dest, 6, 1));
+        assertThrows(JatosException.class, () -> ZipUtil.unzip(archive, dest, 5, 2));
+        ZipUtil.unzip(archive, dest, 6, 2);
+        assertEquals("def", Files.readString(dest.resolve("second")));
+    }
+
+    @Test
     public void testZipFilesAndUnzip_roundtrip() throws Exception {
         // Create two files to zip
         Path f1 = temp.newFile("a.txt").toPath();
@@ -131,7 +144,7 @@ public class ZipUtilTest {
     @Test
     public void testAddFileToZip_withCustomNameAndRoot() throws Exception {
         File file = temp.newFile("x.bin");
-        Files.write(file.toPath(), new byte[]{1,2,3});
+        Files.write(file.toPath(), new byte[]{1, 2, 3});
         File zip = temp.newFile("customname.zip");
 
         try (ZipOutputStream out = new ZipOutputStream(new BufferedOutputStream(Files.newOutputStream(zip.toPath())))) {
@@ -142,7 +155,7 @@ public class ZipUtilTest {
             ZipEntry entry = zf.getEntry("root/custom/path.bin");
             assertNotNull(entry);
             byte[] bytes = readAllBytes(zf, entry.getName());
-            assertArrayEquals(new byte[]{1,2,3}, bytes);
+            assertArrayEquals(new byte[]{1, 2, 3}, bytes);
         }
     }
 

@@ -3,6 +3,7 @@ package services.gui;
 import daos.common.ComponentDao;
 import daos.common.StudyDao;
 import exceptions.common.ForbiddenException;
+import exceptions.common.ImportExportException;
 import general.common.Common;
 import general.common.JpaTransactions;
 import http.common.Http.Context;
@@ -14,8 +15,8 @@ import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedStatic;
 import play.test.Helpers;
-import services.gui.importexport.StudyArchiveImportStorage;
 import services.gui.importexport.StudyArchiveImportExport;
+import services.gui.importexport.StudyArchiveImportStorage;
 import services.gui.importexport.StudyDeserializer;
 import services.gui.importexport.StudyImportService;
 import testutils.gui.JPAMocker;
@@ -27,6 +28,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.Optional;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -63,12 +66,7 @@ public class StudyArchiveImportExportTest {
         commonStatic.when(Common::getStudyArchiveSuffix).thenReturn("jzip");
 
         zipStatic = mockStatic(ZipUtil.class);
-        // For unzip, just create destination dir
-        zipStatic.when(() -> ZipUtil.unzip(any(Path.class), any(Path.class))).thenAnswer(invocation -> {
-            Path dest = invocation.getArgument(1);
-            Files.createDirectories(dest);
-            return null;
-        });
+        zipStatic.when(() -> ZipUtil.unzip(any(Path.class), any(Path.class), anyLong(), anyInt())).thenCallRealMethod();
         // For zipping, we don't need to really zip - just no-op
         zipStatic.when(() -> ZipUtil.zipFiles(anyList(), any(Path.class))).thenAnswer(invocation -> null);
     }
@@ -82,6 +80,9 @@ public class StudyArchiveImportExportTest {
     @Before
     public void setup() {
         String tmp = temporaryFolder.getRoot().getAbsolutePath();
+        commonStatic.when(Common::getStudyArchiveMaxEntries).thenReturn(2);
+        commonStatic.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(2L);
+        commonStatic.when(Common::getStudyArchiveMaxSize).thenReturn(1024L);
         commonStatic.when(Common::getTmpPath).thenReturn(tmp);
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(tmp);
         commonStatic.when(Common::getResultUploadsPath).thenReturn(tmp);
@@ -130,9 +131,52 @@ public class StudyArchiveImportExportTest {
         return s;
     }
 
+    private Path createArchive(int expandedBytes) throws IOException {
+        Path file = temporaryFolder.newFile("upload.zip").toPath();
+        try (var zip = new ZipOutputStream(Files.newOutputStream(file))) {
+            zip.putNextEntry(new ZipEntry("study.jas"));
+            zip.write(new byte[expandedBytes]);
+            zip.putNextEntry(new ZipEntry("assets/"));
+        }
+        return file;
+    }
+
+    @Test
+    public void oversizedExtractionRemovesPartialImport() throws IOException {
+        Path archive = createArchive(1025);
+        assertThat(Files.size(archive)).isLessThan(1024L);
+        Assert.assertThrows(ImportExportException.class, () -> studyArchiveImportExport.importStudy(archive));
+        assertNoPendingImport(archive);
+    }
+
+    @Test
+    public void entryLimitIncludesDirectoriesAndRemovesPendingImport() throws IOException {
+        commonStatic.when(Common::getStudyArchiveMaxEntries).thenReturn(1);
+        Path archive = createArchive(2);
+        Assert.assertThrows(ImportExportException.class, () -> studyArchiveImportExport.importStudy(archive));
+        verifyNoInteractions(studyDeserializer);
+        assertNoPendingImport(archive);
+    }
+
+    @Test
+    public void oversizedPropertiesAreRejectedBeforeDeserialization() throws IOException {
+        Path archive = createArchive(3);
+        when(ioUtils.findFiles(any(Path.class), eq(""), eq("jas"))).thenCallRealMethod();
+        var error = Assert.assertThrows(ImportExportException.class, () -> studyArchiveImportExport.importStudy(archive));
+        assertThat(error.getMessage()).contains(".jas");
+        verifyNoInteractions(studyDeserializer);
+        assertNoPendingImport(archive);
+    }
+
+    private void assertNoPendingImport(Path archive) throws IOException {
+        assertThat(Context.current().response().getSession(StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR)).isEmpty();
+        try (var files = Files.list(IOUtils.tmpDir())) {
+            assertThat(files).containsExactly(archive);
+        }
+    }
+
     private Path prepareFakeUploadAndDeserializierer(Study uploadedStudy) throws Exception {
-        // Create a temp zip file placeholder (content irrelevant due to mocked ZipUtil)
-        Path fakeZip = Files.createTempFile(temporaryFolder.getRoot().toPath(), "upload", ".zip");
+        Path fakeZip = createArchive(2);
 
         // When finding files for .jas inside the temp unzip dir, return a temp .jas file
         when(ioUtils.findFiles(any(Path.class), anyString(), anyString())).thenAnswer(inv -> {

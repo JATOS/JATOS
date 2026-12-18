@@ -21,6 +21,7 @@ public class StudyImportCancellationTest extends JatosTest {
                 .header("Cookie", "PLAY_SESSION=test-session")
                 .cookie(Http.Cookie.builder("PLAY_SESSION", "test-session").build())
                 .session("username", user.getUsername())
+                .session("sessionVersion", String.valueOf(user.getSessionVersion()))
                 .session("signinTime", String.valueOf(System.currentTimeMillis()))
                 .session("lastActivityTime", String.valueOf(System.currentTimeMillis()))
                 .session("csrfToken", csrf)
