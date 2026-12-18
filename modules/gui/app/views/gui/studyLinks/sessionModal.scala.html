@@ -79,10 +79,10 @@
         const type = $('#sessionModal').data('type');
         const properties = $('#sessionModal').data('properties');
         if (type == 'batch') {
-            $('#sessionModal .modal-title').text("Current batch session data");
+            $('#sessionModal .modal-title').text("Current batch session data").prepend('<i class="bi-list-columns-reverse me-2"></i>');
             Helpers.generateModalSubtitles("#sessionModal", {"Batch": properties.title});
         } else if (type == 'group') {
-            $('#sessionModal .modal-title').text("Current group session data");
+            $('#sessionModal .modal-title').text("Current group session data").prepend('<i class="bi-list-columns-reverse me-2"></i>');
             Helpers.generateModalSubtitles("#sessionModal", {"Group ID": properties.id});
         }
 

@@ -6,7 +6,7 @@
     <div class="modal-dialog">
         <div class="modal-content">
             <div class="modal-header align-items-start">
-                <h5 class="modal-title text-truncate flex-grow-1">Content of JATOS' <i>logs</i> directory</h5>
+                <h5 class="modal-title text-truncate flex-grow-1"><i class="bi-file-earmark-ruled me-2"></i>Content of JATOS' <i>logs</i> directory</h5>
                 <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
@@ -92,7 +92,7 @@
         $.ajax({
             url: url,
             success: function(result) {
-                $('#logModal .modal-title').text(`${filename} (reverse order)`);
+                $('#logModal .modal-title').text(`${filename} (reverse order)`).prepend('<i class="bi-file-earmark-ruled me-2"></i>');
                 $('#logModal .modal-body pre code').text(result);
                 $("#logModal").modal('show');
             },
