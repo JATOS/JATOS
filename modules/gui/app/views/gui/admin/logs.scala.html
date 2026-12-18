@@ -88,7 +88,7 @@
     $("#logModal").on('show.bs.modal', function() {
         $('#logModal .modal-body pre code').text("");
         const filename = $(this).data("filename");
-        const url = window.routes.Api.getLog(encodeURIComponent(filename), -1, true);
+        const url = window.routes.Api.getLog(filename, -1, true);
         $.ajax({
             url: url,
             success: function(result) {

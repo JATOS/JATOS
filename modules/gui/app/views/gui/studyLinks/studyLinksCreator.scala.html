@@ -88,7 +88,7 @@
         const comment = $('#studyLinksCreatorComment').val();
         const amount = $('#studyLinksCreatorAmount').val();
         $.ajax({
-            url: window.routes.Api.getStudyCodes(window.study.id, batch.id, type, encodeURIComponent(comment), amount),
+            url: window.routes.Api.getStudyCodes(window.study.id, batch.id, type, comment, amount),
             success: (res) => {
                 // In case we have an open study links manager Modal reload its DataTable
                 if ($("#studyLinksManagerModal").hasClass('show')) $('#studyLinksManagerTable').DataTable().ajax.reload();
