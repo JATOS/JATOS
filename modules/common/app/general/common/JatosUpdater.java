@@ -50,8 +50,9 @@ import java.util.stream.Stream;
  * Some hints:
  * - JATOS releases are currently stored at GitHub
  * - The data requested from GitHub are stored in ReleaseInfo
- * - If there is 'nau' (no auto update) anywhere in the release's version, an update is forbidden. This is a safety
- * feature in case a future update is not compatible with this update process. In JATOS < 3.11.x it was just an 'n'.
+ * - Append '-nau' (no auto update) to the release tag, e.g. 'v3.13.0-nau', if the release is incompatible with
+ * this update process. For safety, the updater still checks for 'nau' anywhere in the full tag, ignoring case.
+ * Before JATOS 3.11 the marker was 'n'.
  * - The new release might need a new Java version. The asset's filename determines the release's Java version
  * (see newJavaVersion).
  * - The current state of the update process (UpdateState) is stored in 'state'.
@@ -180,36 +181,14 @@ public class JatosUpdater {
         ReleaseInfo(JsonNode jsonNode, boolean isLatest) {
             this.isLatest = isLatest;
             versionFull = jsonNode.get("tag_name").asText();
-            version = versionFull.replaceAll("[^\\d.]", "");
+            version = JatosVersion.normalize(versionFull);
             currentVersionFull = Common.getJatosVersion();
-            currentVersion = currentVersionFull.replaceAll("[^\\d.]", "");
+            currentVersion = JatosVersion.normalize(currentVersionFull);
             isPrerelease = jsonNode.get("prerelease").asBoolean();
             releaseNotes = jsonNode.get("body").asText();
-            isNewerVersion = compareVersions(version, currentVersion) == 1;
+            isNewerVersion = JatosVersion.compare(version, currentVersion) > 0;
             isUpdateAllowed = isOsUx() && !versionFull.toLowerCase(Locale.ROOT).contains("nau");
             jsonNode.get("assets").forEach(this::getFieldsFromAsset);
-        }
-
-        /**
-         * Compare two JATOS versions (major.minor.patch)
-         *
-         * Returns -1 if version1 is older than version2 Returns 0 if version1 is equal to version2 Returns 1 if
-         * version1 is newer than version2
-         */
-        private int compareVersions(String version1, String version2) {
-            String[] p1 = version1.split("\\.");
-            String[] p2 = version2.split("\\.");
-            int major1 = Integer.parseInt(p1[0]);
-            int major2 = Integer.parseInt(p2[0]);
-            if (major1 < major2) return -1;
-            if (major1 > major2) return 1;
-            int minor1 = Integer.parseInt(p1[1]);
-            int minor2 = Integer.parseInt(p2[1]);
-            if (minor1 < minor2) return -1;
-            if (minor1 > minor2) return 1;
-            int patch1 = Integer.parseInt(p1[2]);
-            int patch2 = Integer.parseInt(p2[2]);
-            return Integer.compare(patch1, patch2);
         }
 
         /**
