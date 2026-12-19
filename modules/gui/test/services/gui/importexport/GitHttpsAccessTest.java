@@ -8,11 +8,8 @@ import http.common.HttpUtils;
 import models.common.User;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.lib.Repository;
-import org.eclipse.jgit.transport.Transport;
-import org.eclipse.jgit.transport.TransportHttp;
+import org.eclipse.jgit.transport.*;
 import org.eclipse.jgit.transport.http.HttpConnection;
-import org.eclipse.jgit.transport.http.HttpConnectionFactory;
-import org.eclipse.jgit.transport.http.JDKHttpConnectionFactory;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
@@ -24,6 +21,8 @@ import javax.net.ssl.KeyManagerFactory;
 import javax.net.ssl.SSLContext;
 import javax.net.ssl.TrustManager;
 import javax.net.ssl.TrustManagerFactory;
+import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.net.InetSocketAddress;
 import java.net.Proxy;
@@ -34,16 +33,19 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.KeyStore;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.Assert.*;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 public class GitHttpsAccessTest {
 
     @Rule
     public TemporaryFolder temporary = new TemporaryFolder();
     private HttpsServer server;
+    private volatile boolean legacy;
     private Git git;
     private Path tmp;
     private String url;
@@ -106,13 +108,26 @@ public class GitHttpsAccessTest {
                     exchange.sendResponseHeaders(404, -1);
                     return;
                 }
-                Path file = repository.resolve(path.substring("/repo.git/".length())).normalize();
-                if (!file.startsWith(repository) || !Files.isRegularFile(file)) {
-                    exchange.sendResponseHeaders(404, -1);
-                    return;
+                var output = new ByteArrayOutputStream();
+                try (UploadPack pack = new UploadPack(git.getRepository())) {
+                    pack.setBiDirectionalPipe(false);
+                    if (legacy) {
+                        output.write(Files.readAllBytes(repository.resolve("info/refs")));
+                    } else if (path.endsWith("/info/refs")) {
+                        exchange.getResponseHeaders().set("Content-Type", "application/x-git-upload-pack-advertisement");
+                        var lines = new PacketLineOut(output);
+                        lines.writeString("# service=git-upload-pack\n");
+                        lines.end();
+                        pack.sendAdvertisedRefs(new RefAdvertiser.PacketLineOutRefAdvertiser(lines));
+                    } else {
+                        exchange.getResponseHeaders().set("Content-Type", "application/x-git-upload-pack-result");
+                        var input = exchange.getRequestBody();
+                        if ("gzip".equals(exchange.getRequestHeaders().getFirst("Content-Encoding")))
+                            input = new java.util.zip.GZIPInputStream(input);
+                        pack.upload(input, output, null);
+                    }
                 }
-                byte[] bytes = Files.readAllBytes(file);
-                exchange.getResponseHeaders().set("Content-Type", "application/octet-stream");
+                byte[] bytes = output.toByteArray();
                 exchange.sendResponseHeaders(200, bytes.length);
                 exchange.getResponseBody().write(bytes);
             }
@@ -136,8 +151,13 @@ public class GitHttpsAccessTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private org.mockito.MockedStatic<Common> configuration(int timeout) {
         var common = mockStatic(Common.class);
+        common.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(1000000L);
+        common.when(Common::getStudyArchiveMaxEntries).thenReturn(50000);
+        common.when(Common::getStudyArchiveMaxSize).thenReturn(2000000000L);
         common.when(Common::getTmpPath).thenReturn(tmp.toString());
         common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(timeout));
+        common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(1000000L);
+        common.when(Common::getStudyConnectionsGitMaxObjectSize).thenReturn(1000000L);
         return common;
     }
 
@@ -148,27 +168,16 @@ public class GitHttpsAccessTest {
                 TransportHttp http = (TransportHttp) super.openTransport(repository, url);
                 assertEquals("false", repository.getConfig().getString("http", null, "followRedirects"));
                 assertTrue(repository.getConfig().getBoolean("http", null, "sslVerify", false));
-                HttpConnectionFactory delegate = new HttpConnectionFactory() {
-                    private final JDKHttpConnectionFactory jdk = new JDKHttpConnectionFactory();
-
-                    @Override
-                    public HttpConnection create(URL url) throws IOException {
-                        return configure(jdk.create(url));
-                    }
-
+                http.setHttpConnectionFactory(new OriginConnectionFactory(HttpUtils.getGitOriginFromRepositoryUrl(url)) {
                     @Override
                     public HttpConnection create(URL url, Proxy proxy) throws IOException {
-                        return configure(jdk.create(url, proxy));
-                    }
-
-                    private HttpConnection configure(HttpConnection connection) throws IOException {
+                        HttpConnection connection = super.create(url, proxy);
                         try {
                             connection.configure(null, trust, null);
                             return connection;
                         } catch (java.security.GeneralSecurityException e) {throw new IOException(e);}
                     }
-                };
-                http.setHttpConnectionFactory(new GitStudyRepositoryIO.OriginConnectionFactory(HttpUtils.getGitOriginFromRepositoryUrl(url), delegate));
+                });
                 return http;
             }
         };
@@ -176,6 +185,24 @@ public class GitHttpsAccessTest {
 
     private void noStaging() throws IOException {
         try (var files = Files.list(tmp)) {assertEquals(0, files.count());}
+    }
+
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @Test
+    public void checksOriginIncludingPortBeforeFetchAndPushPreparation() throws Exception {
+        try (var common = configuration(15); var access = credentials("token")) {
+            common.when(Common::getStudyConnectionsGitAllowedOrigins).thenReturn(List.of("https://localhost"));
+            assertThrows(GitStudyRepositoryIO.GitStudyException.class, () -> trustedIO().stage(url, "main", access));
+            assertThrows(GitStudyRepositoryIO.GitStudyException.class, () -> trustedIO().preparePush(url, "main", access));
+            assertEquals(0, requests.get());
+            noStaging();
+
+            common.when(Common::getStudyConnectionsGitAllowedOrigins).thenReturn(List.of(HttpUtils.getGitOriginFromRepositoryUrl(url)));
+            try (var fetched = trustedIO().stage(url, "main", access)) {
+                assertTrue(fetched.content().getAssets().isPresent());
+            }
+            noStaging();
+        }
     }
 
     @Test
@@ -216,13 +243,51 @@ public class GitHttpsAccessTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @Test
+    public void countsResponseBodiesTogetherAndAcceptsExactLimit() throws Exception {
+        try (var common = configuration(15)) {
+            common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(5L);
+            var factory = new GitStudyRepositoryIO.OriginConnectionFactory("https://localhost");
+            assertEquals(3, factory.limit(new ByteArrayInputStream(new byte[3])).readAllBytes().length);
+            var second = factory.limit(new ByteArrayInputStream(new byte[2]));
+            assertEquals(0, second.read());
+            assertEquals(1, second.readAllBytes().length);
+            assertThrows(IOException.class, () -> factory.limit(new ByteArrayInputStream(new byte[1])).read());
+        }
+    }
+
+    @SuppressWarnings("ResultOfMethodCallIgnored")
+    @Test
+    public void rejectsOversizedDownloadsAndObjectsAndCleansUp() throws Exception {
+        try (var common = configuration(15); var access = credentials("token")) {
+            common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(32L);
+            var download = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));
+            assertTrue(download.getMessage(), download.getMessage().contains("download exceeds"));
+            noStaging();
+            common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(1000000L);
+            common.when(Common::getStudyConnectionsGitMaxObjectSize).thenReturn(10L);
+            var object = assertThrows(BadRequestException.class, () -> trustedIO().preparePush(url, "main", access));
+            assertTrue(object.getMessage(), object.getMessage().contains("object exceeds"));
+            noStaging();
+        }
+    }
+
+    @Test
+    public void rejectsLooseObjectFetches() throws Exception {
+        try (var ignored = configuration(15); var access = credentials("token")) {
+            legacy = true;
+            var error = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));
+            assertTrue(error.getMessage(), error.getMessage().contains("Smart HTTP"));
+            noStaging();
+        }
+    }
+
     @Test
     public void secondaryRequestsCannotSendHeadersToAnotherOrigin() {
-        var delegate = mock(HttpConnectionFactory.class);
-        var factory = new GitStudyRepositoryIO.OriginConnectionFactory("https://example.org", delegate);
+        var factory = new GitStudyRepositoryIO.OriginConnectionFactory("https://example.org");
         assertThrows(IOException.class, () -> factory.create(URI.create("https://other.example.org/objects/info/alternates").toURL()));
         assertThrows(IOException.class, () -> factory.create(URI.create("https://example.org:8443/objects/abc").toURL()));
         assertThrows(IOException.class, () -> factory.create(URI.create("http://example.org/objects/abc").toURL()));
-        verifyNoInteractions(delegate);
     }
 }

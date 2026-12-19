@@ -72,6 +72,10 @@ public class GitStudyRepositoryIOTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     private org.mockito.MockedStatic<Common> configuration() {
         var common = mockStatic(Common.class);
+        common.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(1000000L);
+        common.when(Common::getStudyArchiveMaxEntries).thenReturn(50000);
+        common.when(Common::getStudyArchiveMaxSize).thenReturn(2000000000L);
+        common.when(Common::getStudyConnectionsGitMaxObjectSize).thenReturn(1000000L);
         common.when(Common::getTmpPath).thenReturn(tmp.toString());
         common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(30));
         common.when(Common::getStudyConnectionsGitIdentityName).thenReturn("JATOS");
@@ -269,6 +273,72 @@ public class GitStudyRepositoryIOTest {
     }
 
     @Test
+    public void rejectsOversizedPushAndCanStillPushAndFetchAtTheLimit() throws Exception {
+        try (var common = configuration(); var access = anonymous()) {
+            common.when(Common::getStudyConnectionsGitMaxObjectSize).thenReturn(1024L);
+            String before = git.getRepository().resolve("main").name();
+            try (var destination = io.preparePush(url, "main", access)) {
+                Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
+                Path asset = Files.createDirectory(staged.resolve("assets")).resolve("file");
+                Files.write(asset, new byte[1025]);
+                assertThrows(GitStudyRepositoryIO.GitStudyException.class,
+                        () -> io.push(destination, url, access, staged, false, true, null));
+                Files.write(asset, new byte[1024]);
+                // A partial push retains the existing ten bytes of study properties.
+                common.when(Common::getStudyArchiveMaxSize).thenReturn(1033L);
+                assertThrows(GitStudyRepositoryIO.GitStudyException.class,
+                        () -> io.push(destination, url, access, staged, false, true, null));
+                assertEquals(before, git.getRepository().resolve("main").name());
+                common.when(Common::getStudyArchiveMaxSize).thenReturn(1034L);
+                io.push(destination, url, access, staged, false, true, null);
+            }
+            try (var fetched = io.stage(url, "main", access)) {
+                assertEquals(1024, Files.size(fetched.content().getAssets().orElseThrow().resolve("file")));
+            }
+            noStaging();
+        }
+    }
+
+    @Test
+    public void limitsRootStudyPropertiesOnFetchAndPushOnly() throws Exception {
+        Files.writeString(repository.resolve("assets/example.jas"), "longer than ten bytes");
+        commit();
+        try (var common = configuration(); var access = anonymous()) {
+            common.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(9L);
+            var error = assertThrows(GitStudyRepositoryIO.GitStudyException.class, () -> io.stage(url, "main", access));
+            assertTrue(error.getMessage().contains(".jas"));
+            noStaging();
+            common.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(10L);
+            try (var destination = io.preparePush(url, "main", access)) {
+                Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
+                Files.writeString(staged.resolve("study.jas"), "elevenbytes");
+                assertThrows(GitStudyRepositoryIO.GitStudyException.class,
+                        () -> io.push(destination, url, access, staged, true, false, null));
+            }
+        }
+    }
+
+    @Test
+    public void countsEveryExtractedPathEvenForIdenticalBlobs() throws Exception {
+        Files.writeString(repository.resolve("assets/second.html"), "first");
+        commit();
+        try (var common = configuration(); var access = anonymous()) {
+            // One directory, two five-byte assets and ten bytes of study properties.
+            common.when(Common::getStudyArchiveMaxEntries).thenReturn(4);
+            common.when(Common::getStudyArchiveMaxSize).thenReturn(20L);
+            try (var fetched = io.stage(url, "main", access)) {
+                assertTrue(fetched.content().getProperties().isPresent());
+            }
+            common.when(Common::getStudyArchiveMaxSize).thenReturn(19L);
+            assertThrows(BadRequestException.class, () -> io.stage(url, "main", access));
+            common.when(Common::getStudyArchiveMaxSize).thenReturn(20L);
+            common.when(Common::getStudyArchiveMaxEntries).thenReturn(3);
+            assertThrows(BadRequestException.class, () -> io.stage(url, "main", access));
+            noStaging();
+        }
+    }
+
+    @Test
     public void stagesDefaultBranchNamedBranchAndAnnotatedTag() throws Exception {
         String first = git.getRepository().resolve("HEAD").name();
         git.tag().setName("release").setAnnotated(true).setMessage("Release").setTagger(new org.eclipse.jgit.lib.PersonIdent("Test", "test@example.org")).call();
@@ -331,7 +401,7 @@ public class GitStudyRepositoryIOTest {
                                 timeout ? new java.net.SocketTimeoutException("timeout") : new IOException("unavailable"));
                     }
                 };
-                var error = assertThrows(BadRequestException.class, () -> failing.stage(url, "", access));
+                var error = assertThrows(GitStudyRepositoryIO.GitStudyException.class, () -> failing.stage(url, "", access));
                 assertFalse(error.getMessage().contains("remote-secret-marker"));
                 assertEquals(timeout, error.getMessage().contains("timed out"));
                 noStaging();

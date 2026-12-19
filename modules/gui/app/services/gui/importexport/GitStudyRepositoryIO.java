@@ -3,11 +3,13 @@ package services.gui.importexport;
 import exceptions.common.BadRequestException;
 import exceptions.common.ConflictException;
 import exceptions.common.FieldValidationException;
+import general.common.Common;
 import http.common.HttpUtils;
 import models.common.User;
 import models.gui.StagedStudySource;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.errors.TooLargeObjectInPackException;
 import org.eclipse.jgit.errors.TransportException;
 import org.eclipse.jgit.internal.storage.file.FileRepository;
 import org.eclipse.jgit.lib.*;
@@ -18,13 +20,14 @@ import org.eclipse.jgit.storage.file.FileRepositoryBuilder;
 import org.eclipse.jgit.transport.*;
 import org.eclipse.jgit.transport.http.HttpConnection;
 import org.eclipse.jgit.transport.http.HttpConnectionFactory;
-import org.eclipse.jgit.transport.http.JDKHttpConnectionFactory;
+import org.eclipse.jgit.transport.http.JDKHttpConnection;
 import org.eclipse.jgit.treewalk.TreeWalk;
 import services.gui.importexport.GitCredentialsResolver.ResolvedCredentials;
 import utils.common.IOUtils;
 
 import javax.inject.Singleton;
 import java.io.IOException;
+import java.io.InputStream;
 import java.io.InterruptedIOException;
 import java.net.Proxy;
 import java.net.URISyntaxException;
@@ -115,8 +118,9 @@ public class GitStudyRepositoryIO {
             } catch (IOException cleanup) {
                 e.addSuppressed(cleanup);
             }
+            checkSizeLimit(e);
             if (e instanceof TransportException)
-                throw new BadRequestException("Could not fetch the Git destination. Check repository access, credentials, and the HTTPS connection.");
+                throw new GitStudyException("Could not fetch the Git destination. Check repository access, credentials, and the HTTPS connection.");
             throw e;
         }
     }
@@ -131,6 +135,7 @@ public class GitStudyRepositoryIO {
             transport.setTimeout(credentials.timeout());
             transport.setCheckFetchedObjects(true);
             try (FetchConnection connection = transport.openFetch()) {
+                requirePackFetch(connection);
                 return prepareDestination(repository, work, connection, ref);
             }
         }
@@ -191,6 +196,7 @@ public class GitStudyRepositoryIO {
                 commit = inserter.insert(commitBuilder);
             }
             inserter.flush();
+            if (changed) checkPushLimits(repository, commit, tree);
             pushCommit(repository, url, credentials, destination.branch(), base, commit);
             return new PushResult(commit.name(), changed);
         }
@@ -221,8 +227,10 @@ public class GitStudyRepositoryIO {
             for (Path file : files.filter(Files::isRegularFile).toList()) {
                 var entry = new DirCacheEntry(staged.relativize(file).toString().replace('\\', '/'));
                 entry.setFileMode(FileMode.REGULAR_FILE);
+                long size = Files.size(file);
+                checkObjectSize(size);
                 try (var input = Files.newInputStream(file)) {
-                    entry.setObjectId(inserter.insert(Constants.OBJ_BLOB, Files.size(file), input));
+                    entry.setObjectId(inserter.insert(Constants.OBJ_BLOB, size, input));
                 }
                 entries.add(entry);
             }
@@ -235,6 +243,34 @@ public class GitStudyRepositoryIO {
         entries.forEach(builder::add);
         builder.finish();
         return cache.writeTree(inserter);
+    }
+
+    /**
+     * Check the final snapshot, including study files retained by a partial push, before updating the branch.
+     */
+    private void checkPushLimits(Repository repository, ObjectId commit, ObjectId root) throws IOException {
+        var limits = new ExtractionLimits();
+        try (var reader = repository.newObjectReader(); var tree = new TreeWalk(reader)) {
+            checkObjectSize(reader.getObjectSize(commit, Constants.OBJ_COMMIT));
+            checkObjectSize(reader.getObjectSize(root, Constants.OBJ_TREE));
+            tree.addTree(root);
+            while (tree.next()) {
+                boolean properties = tree.getDepth() == 0 && tree.getNameString().endsWith(".jas");
+                if (tree.getDepth() == 0 && !properties && !tree.getNameString().equals("assets")) continue;
+                long size = reader.getObjectSize(tree.getObjectId(0), tree.getFileMode(0).getObjectType());
+                checkObjectSize(size);
+                limits.addEntry(tree.isSubtree() ? 0 : size, properties);
+                if (tree.isSubtree()) tree.enterSubtree();
+            }
+        }
+    }
+
+    /**
+     * Reject objects that JATOS could not fetch again.
+     */
+    private void checkObjectSize(long size) {
+        if (size > Common.getStudyConnectionsGitMaxObjectSize())
+            throw new GitStudyException("A Git object exceeds the configured size limit.");
     }
 
     /**
@@ -258,6 +294,7 @@ public class GitStudyRepositoryIO {
                         throw new BadRequestException("Git push was rejected. Check write permissions, credentials, and branch protection rules.");
             }
         } catch (TransportException e) {
+            checkSizeLimit(e);
             // Remote errors may contain credentials or private response bodies; do not return them to clients.
             throw new BadRequestException("Could not push to Git. Check write permissions, credentials, and the HTTPS connection. If the connection was lost, check the remote branch before retrying.");
         }
@@ -275,14 +312,16 @@ public class GitStudyRepositoryIO {
             transport.setTimeout(timeout);
             transport.setCheckFetchedObjects(true);
             try (FetchConnection connection = transport.openFetch()) {
+                requirePackFetch(connection);
                 Ref selected = selectRef(connection.getRefsMap(), ref);
                 connection.fetch(NullProgressMonitor.INSTANCE, List.of(selected), Set.of());
                 return selected.getObjectId();
             }
         } catch (TransportException e) {
+            checkSizeLimit(e);
             if (timedOut(e))
-                throw new BadRequestException("Git fetch timed out. Retry or increase the configured Git timeout.");
-            throw new BadRequestException("Could not fetch the Git repository using " + credentials.source()
+                throw new GitStudyException("Git fetch timed out. Retry or increase the configured Git timeout.");
+            throw new GitStudyException("Could not fetch the Git repository using " + credentials.source()
                     + " access. Check the repository URL, access permissions, credentials, and HTTPS connection. Redirects are not followed.");
         }
     }
@@ -294,8 +333,9 @@ public class GitStudyRepositoryIO {
         try (RevWalk walk = new RevWalk(repository)) {
             var revision = walk.peel(walk.parseAny(object));
             if (!(revision instanceof RevCommit commit))
-                throw new BadRequestException("The selected Git ref does not point to a commit.");
+                throw new GitStudyException("The selected Git ref does not point to a commit.");
 
+            var limits = new ExtractionLimits();
             Path snapshot = Files.createDirectory(tmpWorkDir.resolve("content"));
             Path properties = null;
             Path assets = null;
@@ -306,19 +346,20 @@ public class GitStudyRepositoryIO {
                     String name = tree.getNameString();
                     if (name.endsWith(".jas")) {
                         if (properties != null)
-                            throw new BadRequestException("The Git source contains more than one .jas file.");
+                            throw new GitStudyException("The Git source contains more than one .jas file.");
                         properties = child(snapshot, name);
-                        copyBlob(repository, tree, properties);
+                        copyBlob(repository, tree, properties, limits, true);
                     } else if (name.equals("assets")) {
                         if (!tree.getFileMode(0).equals(FileMode.TREE))
-                            throw new BadRequestException("Git source assets must be a directory, not a link or submodule.");
+                            throw new GitStudyException("Git source assets must be a directory, not a link or submodule.");
+                        limits.addEntry(0, false);
                         assets = Files.createDirectory(snapshot.resolve("assets"));
-                        copyTree(repository, tree.getObjectId(0), assets);
+                        copyTree(repository, tree.getObjectId(0), assets, limits);
                     }
                 }
             }
             if (!allowEmpty && properties == null && assets == null)
-                throw new BadRequestException("The Git source must contain a .jas file or an assets/ directory, or both.");
+                throw new GitStudyException("The Git source must contain a .jas file or an assets/ directory, or both.");
             return new FetchedStudy(new StagedStudySource(tmpWorkDir, properties, assets), commit.name());
         }
     }
@@ -328,14 +369,14 @@ public class GitStudyRepositoryIO {
      * closes the transport. Tests may use local repositories.
      */
     protected Transport openTransport(Repository repository, String url) throws IOException {
-        HttpUtils.getGitOriginFromRepositoryUrl(url);
+        String origin = HttpUtils.getGitOriginFromRepositoryUrl(url);
+        List<String> allowedOrigins = Common.getStudyConnectionsGitAllowedOrigins();
+        if (!allowedOrigins.isEmpty() && !allowedOrigins.contains(origin))
+            throw new GitStudyException("This Git origin is not allowed by the JATOS administrator.");
         try {
             Transport transport = Transport.open(repository, new URIish(url));
             if (transport instanceof TransportHttp http)
-                http.setHttpConnectionFactory(
-                        new OriginConnectionFactory(
-                                HttpUtils.getGitOriginFromRepositoryUrl(url),
-                                new JDKHttpConnectionFactory()));
+                http.setHttpConnectionFactory(new OriginConnectionFactory(origin));
             return transport;
         } catch (URISyntaxException e) {
             throw new IOException("Invalid Git repository URL.");
@@ -348,15 +389,20 @@ public class GitStudyRepositoryIO {
      * Checks each URL before delegating connection creation, preventing authentication headers or cookies from being
      * sent to another origin.
      */
-    static final class OriginConnectionFactory implements HttpConnectionFactory {
-        private final String origin;
-        private final HttpConnectionFactory delegate;
+    static class OriginConnectionFactory implements HttpConnectionFactory {
 
-        OriginConnectionFactory(String origin, HttpConnectionFactory delegate) {
+        private final String origin;
+        // Number of bytes JGit may still read from HTTP response bodies across all requests in this transport.
+        // Opening another connection does not reset the limit. Each new transport gets its own counter.
+        private long remaining = Common.getStudyConnectionsGitMaxDownloadSize();
+
+        OriginConnectionFactory(String origin) {
             this.origin = origin;
-            this.delegate = delegate;
         }
 
+        /**
+         * Checks that each request uses the repository's HTTPS host and port before opening a connection.
+         */
         private void check(URL url) throws IOException {
             String destination;
             try {
@@ -370,14 +416,49 @@ public class GitStudyRepositoryIO {
 
         @Override
         public HttpConnection create(URL url) throws IOException {
-            check(url);
-            return delegate.create(url);
+            return create(url, Proxy.NO_PROXY);
         }
 
         @Override
         public HttpConnection create(URL url, Proxy proxy) throws IOException {
             check(url);
-            return delegate.create(url, proxy);
+            return new JDKHttpConnection(url, proxy) {
+                @Override
+                public InputStream getInputStream() throws IOException {
+                    return limit(super.getInputStream());
+                }
+            };
+        }
+
+        /**
+         * Counts the bytes JGit reads from this HTTP response and aborts the download if the cumulative limit for this
+         * transport is exceeded.
+         */
+        InputStream limit(InputStream body) {
+            return new InputStream() {
+                @Override
+                public int read() throws IOException {
+                    int value = body.read();
+                    if (value != -1) {
+                        if (remaining == 0) throw new DownloadLimitException();
+                        remaining--;
+                    }
+                    return value;
+                }
+
+                @Override
+                public int read(byte[] bytes, int offset, int length) throws IOException {
+                    if (remaining == 0 && length > 0) return read(); // EOF or limit exceeded
+                    int count = body.read(bytes, offset, (int) Math.min(length, remaining));
+                    if (count > 0) remaining -= count;
+                    return count;
+                }
+
+                @Override
+                public void close() throws IOException {
+                    body.close();
+                }
+            };
         }
     }
 
@@ -422,9 +503,31 @@ public class GitStudyRepositoryIO {
     }
 
     /**
+     * Limits the number of extracted entries and their total size. Many paths can reference the same Git object, so
+     * even a small download can expand into a large study on disk.
+     */
+    private static final class ExtractionLimits {
+        private int entries = Common.getStudyArchiveMaxEntries();
+        private long bytes = Common.getStudyArchiveMaxSize();
+
+        /**
+         * Checks both limits before writing an entry, then deducts one entry and its size in bytes. Pass zero for
+         * directories.
+         */
+        void addEntry(long size, boolean properties) {
+            if (properties && size > Common.getStudyArchiveMaxPropertiesSize())
+                throw new GitStudyException("The .jas study properties file exceeds the server's size limit.");
+            if (entries <= 0 || size > bytes)
+                throw new GitStudyException("The Git study exceeds the extracted size or entry limit.");
+            entries--;
+            bytes -= size;
+        }
+    }
+
+    /**
      * Recursively extracts a Git directory, skipping .git entries and checking each destination filename.
      */
-    private void copyTree(Repository repository, ObjectId id, Path destination) throws IOException {
+    private void copyTree(Repository repository, ObjectId id, Path destination, ExtractionLimits limits) throws IOException {
         try (TreeWalk tree = new TreeWalk(repository)) {
             tree.addTree(id);
             while (tree.next()) {
@@ -432,9 +535,10 @@ public class GitStudyRepositoryIO {
                 if (name.equalsIgnoreCase(".git")) continue;
                 Path target = child(destination, name);
                 if (tree.getFileMode(0).equals(FileMode.TREE)) {
+                    limits.addEntry(0, false);
                     Files.createDirectory(target);
-                    copyTree(repository, tree.getObjectId(0), target);
-                } else copyBlob(repository, tree, target);
+                    copyTree(repository, tree.getObjectId(0), target, limits);
+                } else copyBlob(repository, tree, target, limits, false);
             }
         }
     }
@@ -450,25 +554,57 @@ public class GitStudyRepositoryIO {
                 || name.contains("\\")
                 || name.contains(":")
                 || !parent.equals(target.getParent()))
-            throw new BadRequestException("The Git source contains an unsafe filename.");
+            throw new GitStudyException("The Git source contains an unsafe filename.");
         return target;
     }
 
     /**
      * Writes a regular Git file to a new destination file; rejects symlinks, submodules, and other entry types.
      */
-    private void copyBlob(Repository repository, TreeWalk tree, Path destination) throws IOException {
+    private void copyBlob(Repository repository, TreeWalk tree, Path destination,
+                          ExtractionLimits limits, boolean properties) throws IOException {
         FileMode mode = tree.getFileMode(0);
         if (!mode.equals(FileMode.REGULAR_FILE) && !mode.equals(FileMode.EXECUTABLE_FILE))
-            throw new BadRequestException("Git source content must contain regular files and directories, without links or submodules.");
+            throw new GitStudyException("Git source content must contain regular files and directories, without links or submodules.");
+        ObjectLoader blob = repository.open(tree.getObjectId(0), Constants.OBJ_BLOB);
+        limits.addEntry(blob.getSize(), properties);
         try (var output = Files.newOutputStream(destination, StandardOpenOption.CREATE_NEW)) {
-            repository.open(tree.getObjectId(0), Constants.OBJ_BLOB).copyTo(output);
+            blob.copyTo(output);
         }
     }
 
     /**
-     * Checks whether an exception was caused by a timeout.
+     * Requires Smart HTTP so JGit's pack parser can enforce the size limit on each fetched object. Static HTTP mirrors
+     * can serve loose objects that bypass the parser.
      */
+    private void requirePackFetch(FetchConnection connection) {
+        if (!(connection instanceof BasePackFetchConnection))
+            throw new GitStudyException("Git study connections require a server supporting Git Smart HTTP.");
+    }
+
+    /**
+     * Only user-facing messages and credential source labels, never raw transport errors.
+     */
+    public static final class GitStudyException extends BadRequestException {
+        private GitStudyException(String message) {
+            super(message);
+        }
+    }
+
+    private static class DownloadLimitException extends IOException {}
+
+    /**
+     * Searches the exception chain for a download or object size limit error and reports which limit was exceeded.
+     */
+    private void checkSizeLimit(Throwable error) {
+        for (Throwable cause = error; cause != null; cause = cause.getCause()) {
+            if (cause instanceof DownloadLimitException)
+                throw new GitStudyException("The Git download exceeds the configured size limit.");
+            if (cause instanceof TooLargeObjectInPackException)
+                throw new GitStudyException("A Git object exceeds the configured size limit.");
+        }
+    }
+
     private boolean timedOut(Throwable error) {
         for (Throwable cause = error; cause != null; cause = cause.getCause())
             if (cause instanceof InterruptedIOException) return true;
@@ -486,6 +622,25 @@ public class GitStudyRepositoryIO {
 
         IsolatedRepository(Path directory) throws IOException {
             super(new FileRepositoryBuilder().setGitDir(directory.toFile()).setBare().setup());
+        }
+
+        // JGit creates the pack parser through the repository's inserter for every fetch.
+        @Override
+        public ObjectInserter newObjectInserter() {
+            ObjectInserter inserter = super.newObjectInserter();
+            return new ObjectInserter.Filter() {
+                @Override
+                protected ObjectInserter delegate() {
+                    return inserter;
+                }
+
+                @Override
+                public PackParser newPackParser(InputStream input) throws IOException {
+                    PackParser parser = super.newPackParser(input);
+                    parser.setMaxObjectSizeLimit(Common.getStudyConnectionsGitMaxObjectSize());
+                    return parser;
+                }
+            };
         }
 
         @Override
