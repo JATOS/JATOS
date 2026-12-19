@@ -18,6 +18,24 @@ import static org.mockito.Mockito.mock;
 public class CommonTest {
 
     @Test
+    public void normalizesGitOriginsAndRestrictsCatalogToInstallationOrigins() {
+        Config config = ConfigFactory.parseString("origins = [\"https://GitHub.com:443/\", \"https://git.example:8443\"]");
+        assertEquals(List.of("https://github.com", "https://git.example:8443"),
+                Common.getGitOrigins(config, "origins", List.of()));
+        assertEquals(List.of("https://github.com"),
+                Common.getGitOrigins(config, "origins", List.of("https://github.com", "https://git.example")));
+        assertTrue(Common.getGitOrigins(ConfigFactory.parseString("origins = []"), "origins", List.of()).isEmpty());
+    }
+
+    @Test
+    public void readsGitOriginsFromEnvironmentArraysAndRejectsRepositoryPaths() {
+        Config config = ConfigFactory.parseMap(java.util.Map.of("origins", "[\"https://GitHub.com\"]"));
+        assertEquals(List.of("https://github.com"), Common.getGitOrigins(config, "origins", List.of()));
+        Config invalid = ConfigFactory.parseString("origins = [\"https://github.com/repo\"]");
+        assertThrows(ConfigException.BadValue.class, () -> Common.getGitOrigins(invalid, "origins", List.of()));
+    }
+
+    @Test
     public void parsesBareDurationsUsingTheRequestedDefaultUnit() {
         assertEquals(Duration.ofMinutes(12), duration("12", ChronoUnit.MINUTES));
         assertEquals(Duration.ofSeconds(12), duration("\" 12 \"", ChronoUnit.SECONDS));
@@ -58,8 +76,8 @@ public class CommonTest {
         for (String mode : List.of("off", "auto", "required")) {
             assertEquals(mode, parse("readPkceMode", mode));
         }
-        assertThrows(IllegalArgumentException.class, () -> parse("readPkceMode", "disabled"));
-        assertThrows(IllegalArgumentException.class, () -> parse("readPkceMode", "AUTO"));
+        assertThrows(ConfigException.BadValue.class, () -> parse("readPkceMode", "disabled"));
+        assertThrows(ConfigException.BadValue.class, () -> parse("readPkceMode", "AUTO"));
     }
 
     @Test

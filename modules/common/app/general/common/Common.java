@@ -2,8 +2,12 @@ package general.common;
 
 import com.google.common.base.Strings;
 import com.typesafe.config.Config;
+import com.typesafe.config.ConfigException;
 import com.typesafe.config.ConfigFactory;
 import com.typesafe.config.ConfigValueType;
+import configuration.common.AiProvider;
+import configuration.common.AiProxyConfigurationResolver;
+import configuration.common.GitCredentials;
 import http.common.HttpUtils;
 import org.apache.commons.lang3.tuple.Pair;
 import play.Logger;
@@ -14,11 +18,14 @@ import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.net.NetworkInterface;
 import java.net.SocketException;
+import java.net.URI;
+import java.nio.file.InvalidPathException;
 import java.nio.file.Path;
 import java.time.Duration;
+import java.time.LocalDate;
+import java.time.format.DateTimeParseException;
 import java.time.temporal.ChronoUnit;
 import java.util.Arrays;
-import java.util.Collections;
 import java.util.Enumeration;
 import java.util.List;
 
@@ -183,6 +190,9 @@ public class Common {
     private static int openAiProxyCallLimit;
     private static Duration openAiProxyTimeout;
     private static List<String> studyConnectionsLocalFolderAllowedRoots;
+    private static List<String> studyConnectionsGitAllowedOrigins;
+    private static long studyConnectionsGitMaxDownloadSize;
+    private static long studyConnectionsGitMaxObjectSize;
     private static Duration studyConnectionsGitTimeout;
     private static String studyConnectionsGitCredentialsOrigin;
     private static String studyConnectionsGitCredentialsUsername;
@@ -197,6 +207,7 @@ public class Common {
     private static long studyCatalogMaxDownloadSize;
     private static Duration studyCatalogDownloadTimeout;
     private static List<String> studyCatalogAllowedPrivateHosts;
+    private static List<String> studyCatalogAllowedGitOrigins = List.of();
 
     /**
      * List of regular expressions and their description as Pairs that define password restrictions (the regexes are
@@ -216,58 +227,62 @@ public class Common {
         jatosVersion = BuildInfo.version();
         isServer = config.getBoolean("jatos.isServer");
         applicationSecret = config.hasPath("play.http.secret.key") ? config.getString("play.http.secret.key") : null;
-        basepath = config.getString("play.server.dir");
+        basepath = filePath(nonBlank(config, "play.server.dir"), "play.server.dir").toString();
         studyAssetsRootPath = obtainPath(config, config.hasPath("jatos.studyAssets.rootPath")
                 ? "jatos.studyAssets.rootPath" : "jatos.studyAssetsRootPath");
-        studyAssetsMaxFileSize = config.getBytes("jatos.studyAssets.maxFileSize");
+        studyAssetsMaxFileSize = positiveBytes(config, "jatos.studyAssets.maxFileSize");
         LOGGER.info("Path to study assets directory is " + studyAssetsRootPath);
         studyLogsEnabled = config.getBoolean("jatos.studyLogs.enabled");
-        studyLogsPath = obtainPath(config, "jatos.studyLogs.path");
+        studyLogsPath = obtainPath(config, "jatos.studyLogs.path", studyLogsEnabled);
         LOGGER.info("Path to study logs directory is " + studyLogsPath);
         resultUploadsEnabled = config.getBoolean("jatos.resultUploads.enabled");
-        resultUploadsPath = obtainPath(config, "jatos.resultUploads.path");
+        resultUploadsPath = obtainPath(config, "jatos.resultUploads.path", resultUploadsEnabled);
         LOGGER.info("Path to uploads directory is " + resultUploadsPath);
         resultUploadsMaxFileSize = config.getBytes("jatos.resultUploads.maxFileSize");
         resultUploadsLimitPerStudyRun = config.getBytes("jatos.resultUploads.limitPerStudyRun");
-        resultDataMaxSize = config.getBytes("jatos.resultData.maxSize");
-        httpMaxMemoryBuffer = config.getBytes("jatos.http.parser.maxMemoryBuffer");
-        studyArchiveMaxSize = config.getBytes("jatos.studyArchive.maxSize");
-        studyArchiveMaxEntries = config.getInt("jatos.studyArchive.maxEntries");
-        studyArchiveMaxPropertiesSize = config.getBytes("jatos.studyArchive.maxPropertiesSize");
+        if (resultUploadsEnabled) {
+            require(resultUploadsMaxFileSize > 0, "jatos.resultUploads.maxFileSize", "Expected a positive size.");
+            require(resultUploadsLimitPerStudyRun > 0, "jatos.resultUploads.limitPerStudyRun", "Expected a positive size.");
+        }
+        resultDataMaxSize = positiveBytes(config, "jatos.resultData.maxSize");
+        httpMaxMemoryBuffer = positiveBytes(config, "jatos.http.parser.maxMemoryBuffer");
+        studyArchiveMaxSize = positiveBytes(config, "jatos.studyArchive.maxSize");
+        studyArchiveMaxEntries = positiveInt(config, "jatos.studyArchive.maxEntries");
+        studyArchiveMaxPropertiesSize = positiveBytes(config, "jatos.studyArchive.maxPropertiesSize");
         studyArchiveMaxMemoryBuffer = config.getBytes("jatos.studyArchive.maxMemoryBuffer");
-        maxResultsDbQuerySize = config.getInt("jatos.maxResultsDbQuerySize");
+        maxResultsDbQuerySize = positiveInt(config, "jatos.maxResultsDbQuerySize");
         userSessionTimeout = getDurationWithDefaultUnit(config, "jatos.userSession.timeout", ChronoUnit.MINUTES);
         userSessionInactivity = getDurationWithDefaultUnit(config, "jatos.userSession.inactivity", ChronoUnit.MINUTES);
+        checkDuration("jatos.userSession.timeout", userSessionTimeout, Duration.ofMillis(1));
+        checkDuration("jatos.userSession.inactivity", userSessionInactivity, Duration.ofMillis(1));
         userSessionAllowKeepSignedin = config.getBoolean("jatos.userSession.allowKeepSignedin");
-        dbUrl = config.getString("db.default.url"); // Also jatos.db.url
-        dbDriver = config.getString("db.default.driver"); // Also jatos.db.driver
-        dbConnectionPoolSize = config.getString("jatos.db.connectionPool.size");
+        dbUrl = nonBlank(config, "db.default.url"); // Also jatos.db.url
+        dbDriver = nonBlank(config, "db.default.driver"); // Also jatos.db.driver
+        dbConnectionPoolSize = Integer.toString(positiveInt(config, "jatos.db.connectionPool.size"));
         mac = fillMac();
-        userPasswordLength = config.getInt("jatos.user.password.length");
-        userPasswordStrength = config.getInt("jatos.user.password.strength");
-        if (userPasswordStrength > userPasswordStrengthRegexList.size()) {
-            userPasswordStrength = 0;
-        }
+        userPasswordLength = integer(config, "jatos.user.password.length");
+        userPasswordStrength = integer(config, "jatos.user.password.strength");
+        require(userPasswordLength >= 0, "jatos.user.password.length", "Expected a non-negative length.");
+        require(userPasswordStrength >= 0 && userPasswordStrength < userPasswordStrengthRegexList.size(),
+                "jatos.user.password.strength", "Expected a strength from 0 to 3.");
         userAdminPassword = !config.getIsNull("jatos.user.admin.password")
                 ? config.getString("jatos.user.admin.password")
                 : null;
         jatosUrlBasePath = config.getString("play.http.context"); // Also jatos.urlBasePath
+        require(jatosUrlBasePath.startsWith("/") && jatosUrlBasePath.endsWith("/"),
+                "play.http.context", "The JATOS URL base path must start and end with /.");
         jatosUpdateMsg = !config.getIsNull("jatos.update.msg") ? config.getString("jatos.update.msg") : null;
-        jatosHttpAddress = config.getString("play.server.http.address"); // Also jatos.http.address
-        jatosHttpPort = config.getInt("play.server.http.port"); // Also jatos.http.port
+        jatosHttpAddress = nonBlank(config, "play.server.http.address"); // Also jatos.http.address
+        jatosHttpPort = integer(config, "play.server.http.port"); // Also jatos.http.port
+        // Port zero lets the server choose an available port.
+        require(jatosHttpPort >= 0 && jatosHttpPort <= 65535, "play.server.http.port", "Expected a port from 0 to 65535.");
         ldapUrl = config.getString("jatos.user.authentication.ldap.url");
         ldapUserAttribute = config.getString("jatos.user.authentication.ldap.userAttribute");
-        if (config.getValue("jatos.user.authentication.ldap.basedn").valueType() == ConfigValueType.STRING) {
-            String baseDn = config.getString("jatos.user.authentication.ldap.basedn");
-            ldapBaseDn = baseDn.stripLeading().startsWith("[")
-                    ? getStringList(config, "jatos.user.authentication.ldap.basedn")
-                    : Collections.singletonList(baseDn);
-        } else if (config.getValue("jatos.user.authentication.ldap.basedn").valueType() == ConfigValueType.LIST) {
-            ldapBaseDn = config.getStringList("jatos.user.authentication.ldap.basedn");
-        }
+        ldapBaseDn = getBaseDns(config, "jatos.user.authentication.ldap.basedn");
         ldapAdminDn = config.getString("jatos.user.authentication.ldap.admin.dn");
         ldapAdminPassword = config.getString("jatos.user.authentication.ldap.admin.password");
         ldapTimeout = getDurationWithDefaultUnit(config, "jatos.user.authentication.ldap.timeout", ChronoUnit.MILLIS);
+        if (isLdapAllowed()) validateLdap();
         oauthGoogleClientId = config.getString("jatos.user.authentication.oauth.googleClientId");
         oidcDiscoveryUrl = config.getString("jatos.user.authentication.oidc.discoveryUrl");
         oidcClientId = config.getString("jatos.user.authentication.oidc.clientId");
@@ -280,6 +295,7 @@ public class Common {
         oidcSigninButtonText = config.getString("jatos.user.authentication.oidc.signInButtonText");
         oidcSigninButtonLogoUrl = config.getString("jatos.user.authentication.oidc.signInButtonLogoUrl");
         oidcSuccessFeedback = config.getString("jatos.user.authentication.oidc.successFeedback");
+        if (isOidcAllowed()) validateOidc(config, "oidc");
         orcidDiscoveryUrl = config.getString("jatos.user.authentication.orcid.discoveryUrl");
         orcidClientId = config.getString("jatos.user.authentication.orcid.clientId");
         orcidClientSecret = config.getString("jatos.user.authentication.orcid.clientSecret");
@@ -291,6 +307,7 @@ public class Common {
         orcidSigninButtonText = config.getString("jatos.user.authentication.orcid.signInButtonText");
         orcidSigninButtonLogoUrl = config.getString("jatos.user.authentication.orcid.signInButtonLogoUrl");
         orcidSuccessFeedback = config.getString("jatos.user.authentication.orcid.successFeedback");
+        if (isOrcidAllowed()) validateOidc(config, "orcid");
         sramDiscoveryUrl = config.getString("jatos.user.authentication.sram.discoveryUrl");
         sramClientId = config.getString("jatos.user.authentication.sram.clientId");
         sramClientSecret = config.getString("jatos.user.authentication.sram.clientSecret");
@@ -302,6 +319,7 @@ public class Common {
         sramSigninButtonText = config.getString("jatos.user.authentication.sram.signInButtonText");
         sramSigninButtonLogoUrl = config.getString("jatos.user.authentication.sram.signInButtonLogoUrl");
         sramSuccessFeedback = config.getString("jatos.user.authentication.sram.successFeedback");
+        if (isSramAllowed()) validateOidc(config, "sram");
         conextDiscoveryUrl = config.getString("jatos.user.authentication.conext.discoveryUrl");
         conextClientId = config.getString("jatos.user.authentication.conext.clientId");
         conextClientSecret = config.getString("jatos.user.authentication.conext.clientSecret");
@@ -313,13 +331,14 @@ public class Common {
         conextSigninButtonText = config.getString("jatos.user.authentication.conext.signInButtonText");
         conextSigninButtonLogoUrl = config.getString("jatos.user.authentication.conext.signInButtonLogoUrl");
         conextSuccessFeedback = config.getString("jatos.user.authentication.conext.successFeedback");
+        if (isConextAllowed()) validateOidc(config, "conext");
         termsOfUseUrl = config.getString("jatos.termsOfUseUrl");
         brandingUrl = config.getString("jatos.brandingUrl");
         locale = config.getString("jatos.locale");
         studyOwnerAllowedToAddAllUsers = config.getBoolean("jatos.studyOwner.allowAddAllUsers");
         idCookiesSecure = config.getBoolean("jatos.idCookies.secure");
         idCookiesSameSite = fillIdCookiesSameSite(config);
-        idCookiesLimit = config.getInt("jatos.idCookies.limit");
+        idCookiesLimit = positiveInt(config, "jatos.idCookies.limit");
         showStudyAssetsSizeInStudyManager = config.getBoolean("jatos.studyAdmin.showStudyAssetsSize");
         showResultDataSizeInStudyManager = config.getBoolean("jatos.studyAdmin.showResultDataSize");
         showResultFileSizeInStudyManager = config.getBoolean("jatos.studyAdmin.showResultFileSize");
@@ -329,48 +348,59 @@ public class Common {
         jatosMcpApiTimeout = config.getDuration("jatos.mcp.apiTimeout");
         jatosMcpMaxResponseSize = config.getBytes("jatos.mcp.maxResponseSize");
         jatosMcpMaxRequestSize = config.getBytes("jatos.mcp.maxRequestSize");
+        if (jatosMcpEnabled) validateMcp();
         jatosApiAllowed = config.getBoolean("jatos.api.allowed");
         jatosApiTokensApiGenerationAllowed = config.getBoolean("jatos.api.tokens.apiGeneration.allowed");
         jatosApiTokensApiGenerationExpiresAfter = getDurationWithDefaultUnit(config, "jatos.api.tokens.apiGeneration.expiresAfter", ChronoUnit.SECONDS);
+        if (jatosApiAllowed && jatosApiTokensApiGenerationAllowed)
+            checkSeconds("jatos.api.tokens.apiGeneration.expiresAfter", jatosApiTokensApiGenerationExpiresAfter);
         logsPath = obtainPath(config, "jatos.logs.path");
         LOGGER.info("Path to logs directory is " + logsPath);
-        logsFilename = config.getString("jatos.logs.filename");
-        logsAppender = config.getString("jatos.logs.appender");
+        logsFilename = nonBlank(config, "jatos.logs.filename");
+        logsAppender = nonBlank(config, "jatos.logs.appender");
         logsRequestCategories = getStringList(config, "jatos.logs.requestCategories");
+        require(List.of("api", "gui", "publix", "assets", "all").containsAll(logsRequestCategories),
+                "jatos.logs.requestCategories", "Expected api, gui, publix, assets or all.");
         multiNode = config.getBoolean("jatos.multiNode");
         groupMessageAckTimeout = getDurationWithDefaultUnit(config, "jatos.groupMessageAckTimeout", ChronoUnit.SECONDS);
+        checkDuration("jatos.groupMessageAckTimeout", groupMessageAckTimeout, Duration.ofNanos(1));
         tmpPath = config.getIsNull("jatos.tmpPath")
                 ? Path.of(System.getProperty("java.io.tmpdir"), "jatos").toString()
                 : obtainPath(config, "jatos.tmpPath");
         LOGGER.info("Path to tmp directory is " + tmpPath);
-        threadPoolSize = config.getString("jatos.threadPool.size");
-        studyAssetsThreadPoolSize = config.getString("jatos.studyAssets.threadPool.size");
-        studyArchiveSuffix = config.getString("jatos.studyArchive.suffix");
-        resultsArchiveSuffix = config.getString("jatos.resultsArchive.suffix");
+        threadPoolSize = Integer.toString(positiveInt(config, "jatos.threadPool.size"));
+        studyAssetsThreadPoolSize = Integer.toString(positiveInt(config, "jatos.studyAssets.threadPool.size"));
+        studyArchiveSuffix = archiveSuffix(config, "jatos.studyArchive.suffix");
+        resultsArchiveSuffix = archiveSuffix(config, "jatos.resultsArchive.suffix");
         groupsCleaningAllowed = config.getBoolean("jatos.groups.cleaning.allowed");
         groupsCleaningInterval = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.interval", ChronoUnit.SECONDS);
         groupsCleaningMemberIdleAfter = getDurationWithDefaultUnit(config, "jatos.groups.cleaning.memberIdleAfter", ChronoUnit.SECONDS);
         lastSeenDateUpdateThreshold = getDurationWithDefaultUnit(config, "jatos.studyResult.lastSeenDate.updateThreshold", ChronoUnit.SECONDS);
+        if (groupsCleaningAllowed) {
+            checkDuration("jatos.groups.cleaning.interval", groupsCleaningInterval, Duration.ofMillis(1));
+            checkDuration("jatos.groups.cleaning.memberIdleAfter", groupsCleaningMemberIdleAfter, Duration.ZERO);
+        }
+        checkDuration("jatos.studyResult.lastSeenDate.updateThreshold", lastSeenDateUpdateThreshold, Duration.ZERO);
         openaiCompatibleProxyApiKey = config.getString("jatos.ai.openaiCompatible.proxy.apiKey");
         openaiCompatibleProxyAllowed = config.getBoolean("jatos.ai.openaiCompatible.proxy.allowed");
         openaiCompatibleProxyServerUrl = readOpenAiCompatibleServerUrl(config, "jatos.ai.openaiCompatible.proxy.serverUrl");
         openaiCompatibleProxyAllowedPaths = getStringList(config, "jatos.ai.openaiCompatible.proxy.allowedPaths");
-        openaiCompatibleProxyCallLimit = config.getInt("jatos.ai.openaiCompatible.proxy.callLimit");
+        openaiCompatibleProxyCallLimit = integer(config, "jatos.ai.openaiCompatible.proxy.callLimit");
         openaiCompatibleProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.openaiCompatible.proxy.timeout", ChronoUnit.SECONDS);
         geminiProxyAllowed = config.getBoolean("jatos.ai.gemini.proxy.allowed");
         geminiProxyApiKey = config.getString("jatos.ai.gemini.proxy.apiKey");
         geminiProxyAllowedPaths = getStringList(config, "jatos.ai.gemini.proxy.allowedPaths");
-        geminiProxyCallLimit = config.getInt("jatos.ai.gemini.proxy.callLimit");
+        geminiProxyCallLimit = integer(config, "jatos.ai.gemini.proxy.callLimit");
         geminiProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.gemini.proxy.timeout", ChronoUnit.SECONDS);
         mistralProxyAllowed = config.getBoolean("jatos.ai.mistral.proxy.allowed");
         mistralProxyApiKey = config.getString("jatos.ai.mistral.proxy.apiKey");
         mistralProxyAllowedPaths = getStringList(config, "jatos.ai.mistral.proxy.allowedPaths");
-        mistralProxyCallLimit = config.getInt("jatos.ai.mistral.proxy.callLimit");
+        mistralProxyCallLimit = integer(config, "jatos.ai.mistral.proxy.callLimit");
         mistralProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.mistral.proxy.timeout", ChronoUnit.SECONDS);
         anthropicProxyAllowed = config.getBoolean("jatos.ai.anthropic.proxy.allowed");
         anthropicProxyApiKey = config.getString("jatos.ai.anthropic.proxy.apiKey");
         anthropicProxyAllowedPaths = getStringList(config, "jatos.ai.anthropic.proxy.allowedPaths");
-        anthropicProxyCallLimit = config.getInt("jatos.ai.anthropic.proxy.callLimit");
+        anthropicProxyCallLimit = integer(config, "jatos.ai.anthropic.proxy.callLimit");
         anthropicProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.anthropic.proxy.timeout", ChronoUnit.SECONDS);
         anthropicProxyApiVersion = config.getString("jatos.ai.anthropic.proxy.apiVersion");
         anthropicProxyWorkspaceId = config.getString("jatos.ai.anthropic.proxy.workspaceId");
@@ -379,15 +409,27 @@ public class Common {
         openAiProxyAllowed = config.getBoolean("jatos.ai.openai.proxy.allowed");
         openAiProxyApiKey = config.getString("jatos.ai.openai.proxy.apiKey");
         openAiProxyAllowedPaths = getStringList(config, "jatos.ai.openai.proxy.allowedPaths");
-        openAiProxyCallLimit = config.getInt("jatos.ai.openai.proxy.callLimit");
+        openAiProxyCallLimit = integer(config, "jatos.ai.openai.proxy.callLimit");
         openAiProxyTimeout = getDurationWithDefaultUnit(config, "jatos.ai.openai.proxy.timeout", ChronoUnit.SECONDS);
+        validateProxies();
         studyConnectionsLocalFolderAllowedRoots = getStringList(config, "jatos.studyConnections.localFolder.allowedRoots");
+        for (String root : studyConnectionsLocalFolderAllowedRoots) {
+            String path = "jatos.studyConnections.localFolder.allowedRoots";
+            require(filePath(root, path).isAbsolute(), path, "Expected absolute directory paths.");
+        }
+        studyConnectionsGitAllowedOrigins = getGitOrigins(config, "jatos.studyConnections.git.allowedOrigins", List.of());
+        studyConnectionsGitMaxDownloadSize = positiveBytes(config, "jatos.studyConnections.git.maxDownloadSize");
+        studyConnectionsGitMaxObjectSize = positiveBytes(config, "jatos.studyConnections.git.maxObjectSize");
         studyConnectionsGitTimeout = getDurationWithDefaultUnit(config, "jatos.studyConnections.git.timeout", ChronoUnit.SECONDS);
         studyConnectionsGitCredentialsOrigin = config.getString("jatos.studyConnections.git.credentials.origin");
         studyConnectionsGitCredentialsUsername = config.getString("jatos.studyConnections.git.credentials.username");
         studyConnectionsGitCredentialsSecret = config.getString("jatos.studyConnections.git.credentials.secret");
-        studyConnectionsGitIdentityName = config.getString("jatos.studyConnections.git.identity.name");
-        studyConnectionsGitIdentityEmail = config.getString("jatos.studyConnections.git.identity.email");
+        // JGit converts seconds to milliseconds using integer multiplication.
+        require(studyConnectionsGitTimeout.getSeconds() > 0 && studyConnectionsGitTimeout.getSeconds() <= Integer.MAX_VALUE / 1000,
+                "jatos.studyConnections.git.timeout", "Expected between 1 and 2147483 whole seconds.");
+        validateGitCredentials();
+        studyConnectionsGitIdentityName = nonBlank(config, "jatos.studyConnections.git.identity.name");
+        studyConnectionsGitIdentityEmail = nonBlank(config, "jatos.studyConnections.git.identity.email");
         studyConnectionsGitIdentityUseUserDetails = config.getBoolean("jatos.studyConnections.git.identity.useUserDetails");
         studyCatalogEnabled = config.getBoolean("jatos.studyCatalog.enabled");
         studyCatalogUrl = config.getString("jatos.studyCatalog.url");
@@ -395,7 +437,232 @@ public class Common {
         studyCatalogMaxFeedSize = config.getBytes("jatos.studyCatalog.maxFeedSize");
         studyCatalogMaxDownloadSize = config.getBytes("jatos.studyCatalog.maxDownloadSize");
         studyCatalogDownloadTimeout = config.getDuration("jatos.studyCatalog.downloadTimeout");
+        studyCatalogAllowedGitOrigins = studyCatalogEnabled
+                ? getGitOrigins(config, "jatos.studyCatalog.allowedGitOrigins", studyConnectionsGitAllowedOrigins)
+                : List.of();
         studyCatalogAllowedPrivateHosts = List.copyOf(getStringList(config, "jatos.studyCatalog.allowedPrivateHosts"));
+        if (studyCatalogEnabled) validateCatalog();
+    }
+
+    /**
+     * Reports a failed check by property name. Keep sensitive values out of the message.
+     */
+    private static void require(boolean valid, String path, String message) {
+        if (!valid) throw new ConfigException.BadValue(path, message);
+    }
+
+    /**
+     * Reads a required string and rejects empty or whitespace-only values.
+     */
+    private static String nonBlank(Config config, String path) {
+        String value = config.getString(path);
+        require(!value.isBlank(), path, "Expected a non-blank value.");
+        return value;
+    }
+
+    /**
+     * Reads a file extension and rejects path separators and control characters.
+     */
+    private static String archiveSuffix(Config config, String path) {
+        String suffix = nonBlank(config, path);
+        require(!suffix.contains("/") && !suffix.contains("\\") && suffix.chars().noneMatch(Character::isISOControl),
+                path, "Expected a file extension without path separators or control characters.");
+        return suffix;
+    }
+
+    /**
+     * Parses a filesystem path without checking whether it exists.
+     */
+    private static Path filePath(String value, String path) {
+        try {
+            return Path.of(value);
+        } catch (InvalidPathException e) {
+            throw new ConfigException.BadValue(path, "Expected a valid filesystem path.");
+        }
+    }
+
+    /**
+     * Reads a 32-bit integer without the silent truncation of fractions by {@code Config.getInt()}.
+     */
+    private static int integer(Config config, String path) {
+        Number value = config.getNumber(path);
+        require(value.doubleValue() == value.intValue(), path, "Expected a whole number in the 32-bit integer range.");
+        return value.intValue();
+    }
+
+    /**
+     * Reads an integer greater than zero.
+     */
+    private static int positiveInt(Config config, String path) {
+        int value = integer(config, path);
+        require(value > 0, path, "Expected a positive integer.");
+        return value;
+    }
+
+    /**
+     * Checks the minimum duration and ensures the value fits in a long when converted to nanoseconds.
+     */
+    private static void checkDuration(String path, Duration value, Duration minimum) {
+        require(value.compareTo(minimum) >= 0, path, minimum.isZero() ? "Expected a non-negative duration."
+                : minimum.toMillis() == 1 ? "Expected at least one millisecond." : "Expected a positive duration.");
+        require(value.compareTo(Duration.ofNanos(Long.MAX_VALUE)) <= 0, path, "Duration exceeds the nanosecond range.");
+    }
+
+    /**
+     * Checks that API token generation can use the duration as a positive integer in seconds.
+     */
+    private static void checkSeconds(String path, Duration value) {
+        require(value.getSeconds() > 0 && value.getSeconds() <= Integer.MAX_VALUE,
+                path, "Expected at least one second and at most 2147483647 whole seconds.");
+    }
+
+    /**
+     * Reads LDAP base DNs as a list or a single DN, including the empty root DN.
+     */
+    @SuppressWarnings("SameParameterValue")
+    private static List<String> getBaseDns(Config config, String path) {
+        if (config.getValue(path).valueType() == ConfigValueType.STRING) {
+            String dn = config.getString(path);
+            if (!dn.stripLeading().startsWith("[")) return List.of(dn);
+        }
+        return getStringList(config, path);
+    }
+
+    /**
+     * Checks LDAP server URLs, user lookup settings, optional admin credentials and timeout.
+     */
+    private static void validateLdap() {
+        String prefix = "jatos.user.authentication.ldap.";
+        // JNDI accepts a space-separated list of provider URLs.
+        for (String url : ldapUrl.trim().split("\\s+"))
+            require(HttpUtils.isValidUrl(url, "ldap", "ldaps"), prefix + "url", "Expected an LDAP or LDAPS URL.");
+        require(!ldapUserAttribute.isBlank(), prefix + "userAttribute", "Expected a user attribute.");
+        require(!ldapBaseDn.isEmpty(), prefix + "basedn", "Expected at least one base DN.");
+        require(ldapAdminDn.isEmpty() == ldapAdminPassword.isEmpty(),
+                prefix + (ldapAdminDn.isEmpty() ? "admin.dn" : "admin.password"),
+                "Set both the admin DN and password or leave both empty.");
+        checkMillis(prefix + "timeout", ldapTimeout);
+    }
+
+    /**
+     * Checks the discovery URL, client ID, signing algorithm setting and username claim for an enabled provider.
+     */
+    private static void validateOidc(Config config, String provider) {
+        String prefix = "jatos.user.authentication." + provider + ".";
+        require(HttpUtils.isValidUrl(config.getString(prefix + "discoveryUrl"), "https", "http"),
+                prefix + "discoveryUrl", "Expected an HTTP or HTTPS discovery URL.");
+        nonBlank(config, prefix + "clientId");
+        nonBlank(config, prefix + "idTokenSigningAlgorithm");
+        String claim = config.getString(prefix + "usernameFrom");
+        boolean edu = provider.equals("sram") || provider.equals("conext");
+        require(claim.equals("email") || claim.equals("subject") || (edu && claim.equals("eduperson_principal_name")),
+                prefix + "usernameFrom", edu ? "Expected subject, email or eduperson_principal_name." : "Expected subject or email.");
+    }
+
+    /**
+     * Checks the paths, call limits, timeouts and provider-specific settings of enabled AI proxies.
+     */
+    private static void validateProxies() {
+        for (AiProvider provider : AiProvider.values()) {
+            var proxy = AiProxyConfigurationResolver.globalConfiguration(provider);
+            if (!proxy.allowed() || (provider == AiProvider.OPENAI_COMPATIBLE && openaiCompatibleProxyServerUrl.isEmpty()))
+                continue;
+            String prefix = "jatos.ai." + provider.key() + ".proxy.";
+            require(proxy.allowedPaths().stream().allMatch(provider::isValidAllowedPath), prefix + "allowedPaths",
+                    "Expected absolute API paths with optional single * wildcards.");
+            require(proxy.callLimit() >= -1, prefix + "callLimit", "Expected -1 for unlimited calls or a non-negative limit.");
+            checkMillis(prefix + "timeout", proxy.timeout());
+            if (provider == AiProvider.ANTHROPIC) {
+                try {
+                    LocalDate.parse(proxy.apiVersion());
+                } catch (DateTimeParseException e) {
+                    throw new ConfigException.BadValue(prefix + "apiVersion", "Expected a date in YYYY-MM-DD format.");
+                }
+            }
+        }
+    }
+
+    /**
+     * Checks the MCP timeout, request and response size limits and allowed browser origins.
+     */
+    private static void validateMcp() {
+        checkMillis("jatos.mcp.apiTimeout", jatosMcpApiTimeout);
+        require(jatosMcpMaxRequestSize > 0, "jatos.mcp.maxRequestSize", "Expected a positive size.");
+        require(jatosMcpMaxResponseSize > 0, "jatos.mcp.maxResponseSize", "Expected a positive size.");
+        try {
+            jatosMcpAllowedOrigins = jatosMcpAllowedOrigins.stream().map(HttpUtils::normalizeHttpOrigin).toList();
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException.BadValue("jatos.mcp.allowedOrigins", "Expected HTTP or HTTPS origins.");
+        }
+    }
+
+    /**
+     * Requires a valid HTTPS origin, username and secret if any global Git credential is set.
+     */
+    private static void validateGitCredentials() {
+        String prefix = "jatos.studyConnections.git.credentials.";
+        if (studyConnectionsGitCredentialsOrigin.isEmpty() && studyConnectionsGitCredentialsUsername.isEmpty()
+                && studyConnectionsGitCredentialsSecret.isEmpty()) return;
+        try {
+            HttpUtils.normalizeGitOrigin(studyConnectionsGitCredentialsOrigin);
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException.BadValue(prefix + "origin", "Expected an HTTPS origin without a repository path.");
+        }
+        require(GitCredentials.validUsername(studyConnectionsGitCredentialsUsername), prefix + "username",
+                "Expected a Git username of at most 255 characters without colons or control characters.");
+        require(!studyConnectionsGitCredentialsSecret.isEmpty(), prefix + "secret", "Expected a password or token.");
+    }
+
+    /**
+     * Checks the catalog URL, cache duration, download limits and trusted private hosts.
+     */
+    private static void validateCatalog() {
+        String prefix = "jatos.studyCatalog.";
+        require(HttpUtils.isValidUrl(studyCatalogUrl, "https"), prefix + "url", "Expected an HTTPS catalog URL.");
+        checkDuration(prefix + "cacheDuration", studyCatalogCacheDuration, Duration.ZERO);
+        checkMillis(prefix + "downloadTimeout", studyCatalogDownloadTimeout);
+        require(studyCatalogMaxFeedSize > 0, prefix + "maxFeedSize", "Expected a positive size.");
+        require(studyCatalogMaxDownloadSize > 0, prefix + "maxDownloadSize", "Expected a positive size.");
+        for (String host : studyCatalogAllowedPrivateHosts) {
+            String path = prefix + "allowedPrivateHosts";
+            try {
+                if (host.equals(URI.create("https://" + host).getHost())) continue;
+            } catch (IllegalArgumentException ignored) {
+                // Report the property name without the supplied hostname.
+            }
+            throw new ConfigException.BadValue(path, "Expected hostnames without schemes, ports or paths.");
+        }
+    }
+
+    /**
+     * Checks that the timeout fits in the positive integer milliseconds accepted by network clients.
+     */
+    private static void checkMillis(String path, Duration value) {
+        require(value.compareTo(Duration.ofMillis(1)) >= 0 && value.compareTo(Duration.ofMillis(Integer.MAX_VALUE)) <= 0,
+                path, "Expected a timeout from 1 to 2147483647 milliseconds.");
+    }
+
+    /**
+     * Reads a size in bytes and rejects zero or negative values.
+     */
+    private static long positiveBytes(Config config, String path) {
+        long bytes = config.getBytes(path);
+        require(bytes > 0, path, "Expected a positive size.");
+        return bytes;
+    }
+
+    /**
+     * Normalizes Git origins, removes duplicates and applies any installation-wide restrictions.
+     */
+    static List<String> getGitOrigins(Config config, String path, List<String> installationOrigins) {
+        try {
+            return getStringList(config, path).stream()
+                    .map(HttpUtils::normalizeGitOrigin)
+                    .filter(origin -> installationOrigins.isEmpty() || installationOrigins.contains(origin))
+                    .distinct().toList();
+        } catch (IllegalArgumentException e) {
+            throw new ConfigException.BadValue(path, "Expected HTTPS origins with an optional port and no repository path.");
+        }
     }
 
     /**
@@ -403,7 +670,11 @@ public class Common {
      */
     private static List<String> getStringList(Config config, String path) {
         if (config.getValue(path).valueType() == ConfigValueType.STRING) {
-            return ConfigFactory.parseString("value = " + config.getString(path)).getStringList("value");
+            try {
+                return ConfigFactory.parseString("value = " + config.getString(path)).getStringList("value");
+            } catch (ConfigException e) {
+                throw new ConfigException.BadValue(path, "Expected a list of strings.");
+            }
         }
         return config.getStringList(path);
     }
@@ -413,11 +684,18 @@ public class Common {
      * is always absolute and normalized for the host operating system.
      */
     private String obtainPath(Config config, String property) {
-        String pathStr = config.getString(property);
+        return obtainPath(config, property, true);
+    }
+
+    /**
+     * Resolves the configured directory relative to JATOS and permits a blank value for disabled features.
+     */
+    private String obtainPath(Config config, String property, boolean enabled) {
+        String pathStr = enabled ? nonBlank(config, property) : config.getString(property);
         // Replace ~ with actual home directory
         pathStr = pathStr.replace("~", System.getProperty("user.home"));
         // Replace Unix-like file separator with the actual system's one
-        Path path = Path.of(pathStr);
+        Path path = filePath(pathStr, property);
         // If it is a relative path, add JATOS' base path as a prefix
         if (!(path.isAbsolute())) {
             path = Path.of(basepath, path.toString());
@@ -468,7 +746,11 @@ public class Common {
     public static Duration getDurationWithDefaultUnit(Config config, String path, ChronoUnit defaultUnit) {
         String value = config.getString(path).trim();
         if (value.matches("[+-]?[0-9]+")) {
-            return Duration.of(Long.parseLong(value), defaultUnit);
+            try {
+                return Duration.of(Long.parseLong(value), defaultUnit);
+            } catch (NumberFormatException | ArithmeticException e) {
+                throw new ConfigException.BadValue(path, "Duration is out of range.");
+            }
         }
         return config.getDuration(path);
     }
@@ -497,7 +779,7 @@ public class Common {
     private String readPkceMode(Config config, String path) {
         String pkceMode = config.getString(path);
         if (!List.of("off", "auto", "required").contains(pkceMode)) {
-            throw new IllegalArgumentException("Invalid OIDC pkceMode at " + path + ": " + pkceMode);
+            throw new ConfigException.BadValue(path, "Expected off, auto or required.");
         }
         return pkceMode;
     }
@@ -1461,6 +1743,27 @@ public class Common {
     }
 
     /**
+     * Returns the Git origins allowed across JATOS. An empty list permits all HTTPS origins.
+     */
+    public static List<String> getStudyConnectionsGitAllowedOrigins() {
+        return studyConnectionsGitAllowedOrigins;
+    }
+
+    /**
+     * Returns the total response body limit in bytes across all requests in one Git transport.
+     */
+    public static long getStudyConnectionsGitMaxDownloadSize() {
+        return studyConnectionsGitMaxDownloadSize;
+    }
+
+    /**
+     * Returns the maximum uncompressed size in bytes of a single fetched or pushed Git object.
+     */
+    public static long getStudyConnectionsGitMaxObjectSize() {
+        return studyConnectionsGitMaxObjectSize;
+    }
+
+    /**
      * The git network timeout
      */
     public static Duration getStudyConnectionsGitTimeout() {
@@ -1684,30 +1987,58 @@ public class Common {
         return openAiProxyProjectId;
     }
 
+    /**
+     * Whether users can browse the Study Catalog and import studies from it.
+     */
     public static boolean isStudyCatalogEnabled() {
         return studyCatalogEnabled;
     }
 
+    /**
+     * HTTPS URL of the Study Catalog feed.
+     */
     public static String getStudyCatalogUrl() {
         return studyCatalogUrl;
     }
 
+    /**
+     * How long each JATOS node considers its cached catalog fresh.
+     */
     public static Duration getStudyCatalogCacheDuration() {
         return studyCatalogCacheDuration;
     }
 
+    /**
+     * Maximum size of the catalog feed in bytes.
+     */
     public static long getStudyCatalogMaxFeedSize() {
         return studyCatalogMaxFeedSize;
     }
 
+    /**
+     * Maximum download size in bytes for a catalog study archive. The study archive size limit also applies.
+     */
     public static long getStudyCatalogMaxDownloadSize() {
         return studyCatalogMaxDownloadSize;
     }
 
+    /**
+     * Time limit for downloading a catalog feed or study archive, including redirects.
+     */
     public static Duration getStudyCatalogDownloadTimeout() {
         return studyCatalogDownloadTimeout;
     }
 
+    /**
+     * Returns catalog Git origins permitted by both allowlists. An empty result disables Git imports from the catalog.
+     */
+    public static List<String> getStudyCatalogAllowedGitOrigins() {
+        return studyCatalogAllowedGitOrigins;
+    }
+
+    /**
+     * Hostnames trusted to serve the catalog feed or study archives from private network addresses.
+     */
     public static List<String> getStudyCatalogAllowedPrivateHosts() {
         return studyCatalogAllowedPrivateHosts;
     }
