@@ -2,15 +2,20 @@ package services.gui.catalog;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import exceptions.common.FieldValidationException;
 import exceptions.common.ImportExportException;
 import exceptions.common.JatosException;
 import general.common.Common;
 import general.common.JatosVersion;
+import http.common.HttpUtils;
 import models.common.Study;
 import models.gui.StagedStudySource;
+import models.gui.StudyConnectionsProperties;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import play.libs.Json;
+import services.gui.importexport.GitCredentialsResolver;
+import services.gui.importexport.GitStudyRepositoryIO;
 import services.gui.importexport.StudyArchiveImportExport;
 import services.gui.importexport.StudyImportService;
 import utils.common.IOUtils;
@@ -22,6 +27,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.HashSet;
+import java.util.List;
 import java.util.concurrent.TimeUnit;
 
 import static services.gui.catalog.CatalogException.Reason.*;
@@ -30,10 +36,12 @@ import static services.gui.catalog.CatalogException.Reason.*;
 public class StudyCatalogService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(StudyCatalogService.class);
-    private static final long RETRY_DELAY_NANOS = TimeUnit.MINUTES.toNanos(1);
+    private static final long RETRY_DELAY_NANOS = TimeUnit.MINUTES.toNanos(1); // 1 min
+    private static final List<String> OPTIONAL_LIST_FIELDS = List.of("tags", "badges", "authors");
 
     private final CatalogDownload catalogDownload;
     private final StudyImportService studyImportService;
+    private final GitStudyRepositoryIO gitStudyRepositoryIO;
     private final IOUtils ioUtils;
 
     // Last successfully validated catalog, retained if a refresh fails. Null until the first successful fetch.
@@ -43,14 +51,25 @@ public class StudyCatalogService {
     // Automatic requests share a retry delay after a failure, even before the first successful fetch.
     private Long failedAt;
 
+    /**
+     * Creates the service with its download, import, Git and file handling dependencies.
+     */
     @Inject
-    public StudyCatalogService(CatalogDownload catalogDownload, StudyImportService studyImportService, IOUtils ioUtils) {
+    public StudyCatalogService(CatalogDownload catalogDownload,
+                               StudyImportService studyImportService,
+                               GitStudyRepositoryIO gitStudyRepositoryIO,
+                               IOUtils ioUtils) {
         this.catalogDownload = catalogDownload;
         this.studyImportService = studyImportService;
+        this.gitStudyRepositoryIO = gitStudyRepositoryIO;
         this.ioUtils = ioUtils;
     }
 
-    public synchronized ObjectNode catalog(boolean refresh) throws IOException {
+    /**
+     * Refreshes the catalog when requested or due. If the refresh fails, returns the last valid catalog when
+     * available.
+     */
+    public synchronized ObjectNode catalog(boolean refresh) {
         if (refresh || (!cacheIsFresh() && !retryDelayed())) {
             try {
                 var bytes = new ByteArrayOutputStream();
@@ -74,14 +93,26 @@ public class StudyCatalogService {
         return Json.newObject().put("stale", failedAt != null).set("studies", cached.get("studies"));
     }
 
+    /**
+     * Checks whether automatic refreshes are paused after a failed download or validation. Prevents JATOS from
+     * repeatedly trying to download the Study Catalog when the previous attempt failed.
+     */
     private boolean retryDelayed() {
         return failedAt != null && System.nanoTime() - failedAt < RETRY_DELAY_NANOS;
     }
 
+    /**
+     * Checks whether the last refresh succeeded and the cached catalog is still within its lifetime.
+     */
     private boolean cacheIsFresh() {
-        return cached != null && failedAt == null && System.nanoTime() - fetchedAt < Common.getStudyCatalogCacheDuration().toNanos();
+        return cached != null
+                && failedAt == null
+                && System.nanoTime() - fetchedAt < Common.getStudyCatalogCacheDuration().toNanos();
     }
 
+    /**
+     * Validates the feed structure and keeps the first valid listing for each study ID.
+     */
     static ObjectNode validate(JsonNode feed, String version) {
         JsonNode studies = feed.path("studies");
         if (!feed.path("schemaVersion").isInt() || feed.path("schemaVersion").intValue() != 2
@@ -91,9 +122,12 @@ public class StudyCatalogService {
         String currentVersion = JatosVersion.normalize(version);
         var valid = Json.newArray();
         var ids = new HashSet<String>();
-        for (JsonNode study : studies) {
+        for (JsonNode node : studies) {
+            if (!(node instanceof ObjectNode study)) continue;
             try {
-                validateStudy(study, currentVersion);
+                validateStudy(study);
+                normalizeStudy(study);
+                enrichStudy(study, currentVersion);
                 if (ids.add(study.get("id").asText())) valid.add(study);
             } catch (IllegalArgumentException ignored) {
                 // Report skipped entries together to avoid flooding the log on a malformed feed.
@@ -108,36 +142,68 @@ public class StudyCatalogService {
     }
 
     /**
-     * Simple study entry validation. A faulty entry is excluded.
+     * Checks the listing and its distribution without changing the supplied fields.
      */
-    private static void validateStudy(JsonNode study, String version) {
+    private static void validateStudy(JsonNode study) {
         String id = study.path("id").textValue();
         var source = study.path("distribution");
         String type = source.path("type").asText();
-        if (id == null || !id.matches("[a-z0-9]+(?:-[a-z0-9]+)*+")
-                || !study.path("title").isTextual() || study.path("title").asText().isBlank()
-                || !study.path("description").isTextual() || !(type.equals("archive") || type.equals("git")))
+        if (id == null
+                || !id.matches("[a-z0-9]+(?:-[a-z0-9]+)*+")
+                || !study.path("title").isTextual()
+                || study.path("title").asText().isBlank()
+                || !study.path("description").isTextual()
+                || !(type.equals("archive") || type.equals("git")))
             throw new IllegalArgumentException("Invalid study listing");
         CatalogDownload.https(source.path("url").asText());
 
-        ObjectNode entry = (ObjectNode) study;
-        for (String field : new String[]{"tags", "badges", "authors"}) {
-            if (!study.has(field)) entry.putArray(field);
-            if (!entry.path(field).isArray()) throw new IllegalArgumentException("Invalid " + field);
-            for (JsonNode item : entry.path(field)) {
+        if (type.equals("git")) {
+            var location = new StudyConnectionsProperties.Git();
+            location.setUrl(source.get("url").asText());
+            location.setRef(source.path("ref").textValue());
+            if ((source.has("ref") && !source.get("ref").isTextual()) || !location.validate().isEmpty())
+                throw new IllegalArgumentException("Invalid Git location");
+        }
+        for (String field : OPTIONAL_LIST_FIELDS) {
+            if (!study.has(field)) continue;
+            if (!study.get(field).isArray()) throw new IllegalArgumentException("Invalid " + field);
+            for (JsonNode item : study.get(field)) {
                 if (field.equals("authors") ? !item.path("name").isTextual() : !item.isTextual())
                     throw new IllegalArgumentException("Invalid " + field);
             }
         }
-        if (!study.path("screenshot").path("url").isTextual()) entry.remove("screenshot");
-        String minimum = study.path("minJatosVersion").asText("");
-        if (study.has("minJatosVersion") && !JatosVersion.isNormalized(minimum))
+        if (study.has("minJatosVersion") && !JatosVersion.isNormalized(study.get("minJatosVersion").asText("")))
             throw new IllegalArgumentException("Invalid minimum version");
-        entry.put("compatible", minimum.isEmpty() || JatosVersion.compare(version, minimum) >= 0);
     }
 
-    private synchronized JsonNode listing(String id) throws IOException {
-        // Another node may have shown a newer catalog. Refresh once on a cache miss.
+    /**
+     * Supplies empty lists for missing fields and removes screenshots without a text URL.
+     */
+    private static void normalizeStudy(ObjectNode study) {
+        for (String field : OPTIONAL_LIST_FIELDS) {
+            if (!study.has(field)) study.putArray(field);
+        }
+        if (!study.path("screenshot").path("url").isTextual()) study.remove("screenshot");
+    }
+
+    /**
+     * Adds version compatibility and Git access flags for this JATOS installation.
+     */
+    private static void enrichStudy(ObjectNode study, String currentVersion) {
+        var source = study.get("distribution");
+        if (source.get("type").asText().equals("git")) {
+            String origin = HttpUtils.getGitOriginFromRepositoryUrl(source.get("url").asText());
+            study.put("gitOriginAllowed", Common.getStudyCatalogAllowedGitOrigins().contains(origin));
+        }
+        String minimum = study.path("minJatosVersion").asText("");
+        study.put("compatible", minimum.isEmpty() || JatosVersion.compare(currentVersion, minimum) >= 0);
+    }
+
+    /**
+     * Looks up a study for import. In a multi-node installation, another node may have shown the user a newer catalog.
+     * If this node cannot find the study ID, it refreshes once even if its cache has not expired.
+     */
+    private synchronized JsonNode listing(String id) {
         boolean refreshOnMiss = cacheIsFresh();
         if (refreshOnMiss) {
             JsonNode study = findStudy(cached, id);
@@ -148,6 +214,9 @@ public class StudyCatalogService {
         return study;
     }
 
+    /**
+     * Returns the listing with the given ID, or null if the catalog has no match.
+     */
     private static JsonNode findStudy(JsonNode catalog, String id) {
         for (JsonNode study : catalog.get("studies")) {
             if (study.get("id").asText().equals(id)) return study;
@@ -155,15 +224,48 @@ public class StudyCatalogService {
         return null;
     }
 
+    /**
+     * Imports a compatible catalog study as an independent clone from Git or an archive.
+     */
     public Study importStudy(String id) throws IOException {
         JsonNode study = listing(id);
         if (!study.get("compatible").asBoolean()) throw new CatalogException(INCOMPATIBLE);
         JsonNode source = study.get("distribution");
-        if (!source.get("type").asText().equals("archive")) throw new CatalogException(GIT);
-        return importArchive(source.get("url").asText());
+        String url = source.get("url").asText();
+        if (source.get("type").asText().equals("git"))
+            return importStudyFromGit(url, source.path("ref").asText(""));
+        return importStudyArchive(url);
     }
 
-    private Study importArchive(String archiveUrl) throws IOException {
+    /**
+     * Fetches the selected revision anonymously from an allowed origin and imports it without a Git connection.
+     */
+    private Study importStudyFromGit(String url, String ref) {
+        String origin = HttpUtils.getGitOriginFromRepositoryUrl(url);
+        if (!Common.getStudyCatalogAllowedGitOrigins().contains(origin)) throw new CatalogException(GIT_BLOCKED);
+
+        StagedStudySource content;
+        try (var credentials = GitCredentialsResolver.resolveForCatalog(origin)) {
+            content = gitStudyRepositoryIO.stage(url, ref, credentials).content();
+        } catch (FieldValidationException e) {
+            throw new CatalogException(GIT_REF, e);
+        } catch (IOException e) {
+            throw new CatalogException(GIT_FETCH, e);
+        }
+        try {
+            if (content.getProperties().isEmpty()) throw new CatalogException(INVALID_GIT_STUDY);
+            return studyImportService.importAsClone(content);
+        } catch (ImportExportException e) {
+            throw new CatalogException(INVALID_GIT_STUDY, e);
+        } finally {
+            cleanup(content.getDirectory());
+        }
+    }
+
+    /**
+     * Downloads and extracts the archive within the configured limits and checks its layout before cloning.
+     */
+    private Study importStudyArchive(String archiveUrl) throws IOException {
         Path work = Files.createTempDirectory(IOUtils.tmpDir(), "study-catalog-");
         try {
             Path archive = work.resolve("study.zip");
@@ -188,12 +290,18 @@ public class StudyCatalogService {
         } catch (ImportExportException e) {
             throw new CatalogException(INVALID_ARCHIVE, e);
         } finally {
-            // The import may already have committed. Cleanup must not change its outcome.
-            try {
-                IOUtils.deleteRecursivelyIfExists(work);
-            } catch (IOException | RuntimeException e) {
-                LOGGER.warn("Could not remove temporary study catalog directory {}", work, e);
-            }
+            cleanup(work);
+        }
+    }
+
+    /**
+     * Removes temporary files and logs cleanup failures so they cannot mask the import outcome.
+     */
+    private void cleanup(Path work) {
+        try {
+            IOUtils.deleteRecursivelyIfExists(work);
+        } catch (IOException | RuntimeException e) {
+            LOGGER.warn("Could not remove temporary study catalog directory {}", work, e);
         }
     }
 }

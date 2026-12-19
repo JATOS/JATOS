@@ -4,14 +4,22 @@ import general.common.Common;
 import general.common.JpaTransactions;
 import models.common.Study;
 import models.common.User;
+import org.eclipse.jgit.api.Git;
+import org.eclipse.jgit.lib.Repository;
+import org.eclipse.jgit.transport.Transport;
+import org.eclipse.jgit.transport.URIish;
 import org.junit.Before;
+import org.junit.Rule;
 import org.junit.Test;
+import org.junit.rules.TemporaryFolder;
 import play.inject.guice.GuiceApplicationBuilder;
 import play.libs.Json;
 import play.mvc.Http;
 import play.test.Helpers;
 import services.gui.catalog.CatalogDownload;
 import services.gui.catalog.StudyCatalogService;
+import services.gui.importexport.GitCredentialsResolver.ResolvedCredentials;
+import services.gui.importexport.GitStudyRepositoryIO;
 import services.gui.importexport.StudyImportService;
 import testutils.JatosTest;
 import utils.common.IOUtils;
@@ -36,6 +44,30 @@ public class StudyCatalogTest extends JatosTest {
     private boolean initiallyEmpty;
     private CatalogDownload downloader;
     private String csrf;
+    @Rule
+    public TemporaryFolder temporary = new TemporaryFolder();
+    private Path repository;
+    private Path stagedDirectory;
+
+    private final GitStudyRepositoryIO gitIO = new GitStudyRepositoryIO() {
+        @Override
+        public FetchedStudy stage(String url, String ref, ResolvedCredentials credentials) throws IOException {
+            assertEquals("anonymous", credentials.source());
+            assertEquals("https://github.com/example/study.git", url);
+            var fetched = super.stage(url, ref, credentials);
+            stagedDirectory = fetched.content().getDirectory();
+            return fetched;
+        }
+
+        @Override
+        protected Transport openTransport(Repository local, String url) throws IOException {
+            try {
+                return Transport.open(local, new URIish(repository.toUri().toString()));
+            } catch (java.net.URISyntaxException e) {
+                throw new IOException(e);
+            }
+        }
+    };
 
     @Override
     @Before
@@ -56,7 +88,13 @@ public class StudyCatalogTest extends JatosTest {
                             {"schemaVersion":2,"studies":[{"id":"template","title":"Template","tags":[],"badges":[],
                             "screenshot":{"url":"https://example.org/study.png","alt":"Study preview"},
                             "description":"A study","testedWithJatosVersion":"99.0.0",
-                            "distribution":{"type":"archive","url":"https://example.org/template.jzip"}}]}
+                            "distribution":{"type":"archive","url":"https://example.org/template.jzip"}},
+                            {"id":"git","title":"Git","description":"Example","distribution":{"type":"git",
+                            "url":"https://github.com/example/study.git","ref":"v1","anonymous":false}},
+                            {"id":"blocked","title":"Blocked","description":"Example","gitOriginAllowed":true,
+                            "distribution":{"type":"git","url":"https://example.org/study.git"}},
+                            {"id":"latest","title":"Latest","description":"Example",
+                            "distribution":{"type":"git","url":"https://github.com/example/study.git"}}]}
                             """.getBytes());
                 } else {
                     assertEquals(ARCHIVE, url);
@@ -70,6 +108,7 @@ public class StudyCatalogTest extends JatosTest {
         }
         application = new GuiceApplicationBuilder().configure("jatos.studyCatalog.url", FEED)
                 .configure("jatos.studyCatalog.maxFeedSize", "1 MiB")
+                .overrides(bind(GitStudyRepositoryIO.class).toInstance(gitIO))
                 .overrides(bind(CatalogDownload.class).toInstance(downloader)).build();
         Helpers.start(application);
         jpaApi = application.injector().instanceOf(JpaTransactions.class);
@@ -90,6 +129,71 @@ public class StudyCatalogTest extends JatosTest {
         var response = route(application, request(user, POST, CATALOG + "/template").header("Csrf-Token", csrf));
         assertEquals(contentAsString(response), OK, response.status());
         return Json.parse(contentAsString(response)).get("id").asLong();
+    }
+
+    @Test
+    public void reportsMissingTagAndInvalidGitLayoutWithoutExposingFilenames() throws Exception {
+        repository = temporary.newFolder("repo").toPath();
+        try (Git git = Git.init().setDirectory(repository.toFile()).setInitialBranch("main").call()) {
+            Files.writeString(repository.resolve("private-name.jas"), "{}");
+            Files.writeString(repository.resolve("study.jas"), "{}");
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("First").setAuthor("Test", "test@example.org").setCommitter("Test", "test@example.org").call();
+        }
+        var missing = route(application, request(admin, POST, CATALOG + "/git").header("Csrf-Token", csrf));
+        assertEquals(BAD_REQUEST, missing.status());
+        assertTrue(Json.parse(contentAsString(missing)).get("catalogError").asText().contains("branch or tag"));
+        var response = route(application, request(admin, POST, CATALOG + "/latest").header("Csrf-Token", csrf));
+        assertEquals(BAD_REQUEST, response.status());
+        assertEquals("The Git source contains more than one .jas file.",
+                Json.parse(contentAsString(response)).get("catalogError").asText());
+    }
+
+    @Test
+    public void importsPublicGitTagAsDisconnectedCloneAndRejectsBlockedOrigin() throws Exception {
+        var listing = Json.parse(contentAsString(route(application, request(admin, GET, CATALOG))));
+        assertTrue(listing.at("/studies/1/gitOriginAllowed").asBoolean());
+        assertFalse(listing.at("/studies/2/gitOriginAllowed").asBoolean(true));
+        var blocked = route(application, request(admin, POST, CATALOG + "/blocked").header("Csrf-Token", csrf));
+        assertEquals(BAD_REQUEST, blocked.status());
+        assertNull(stagedDirectory);
+
+        repository = temporary.newFolder("repo").toPath();
+        String uuid = java.util.UUID.randomUUID().toString();
+        try (Git git = Git.init().setDirectory(repository.toFile()).setInitialBranch("main").call()) {
+            Files.writeString(repository.resolve("study.jas"), Json.newObject().put("version", "3")
+                    .set("data", Json.newObject().put("uuid", uuid).put("title", "Tagged study").put("dirName", "tagged")).toString());
+            Path asset = Files.createDirectory(repository.resolve("assets")).resolve("index.html");
+            Files.writeString(asset, "tagged");
+            git.add().addFilepattern(".").call();
+            git.commit().setMessage("First").setAuthor("Test", "test@example.org").setCommitter("Test", "test@example.org").call();
+            git.tag().setName("v1").setAnnotated(false).call();
+            Files.writeString(asset, "latest");
+            Files.delete(repository.resolve("study.jas"));
+            git.commit().setAll(true).setMessage("Next").setAuthor("Test", "test@example.org").setCommitter("Test", "test@example.org").call();
+        }
+
+        var response = route(application, request(admin, POST, CATALOG + "/git").header("Csrf-Token", csrf));
+        assertEquals(contentAsString(response), OK, response.status());
+        long id = Json.parse(contentAsString(response)).get("id").asLong();
+        String directory = jpaApi.forReadOnly(em -> {
+            Study study = em.find(Study.class, id);
+            assertNotEquals(uuid, study.getUuid());
+            assertEquals("Tagged study", study.getTitle());
+            assertFalse(study.getConfiguration().has("connections"));
+            assertEquals(admin.getUsername(), study.getOwner().getUsername());
+            return study.getDirName();
+        });
+        assertEquals("tagged", Files.readString(Path.of(Common.getStudyAssetsRootPath(), directory, "index.html")));
+        assertFalse(Files.exists(stagedDirectory));
+        assertEquals(0, archives);
+
+        // The default branch now has assets only. Don't create an empty study from it.
+        stagedDirectory = null;
+        var latest = route(application, request(admin, POST, CATALOG + "/latest").header("Csrf-Token", csrf));
+        assertEquals(BAD_REQUEST, latest.status());
+        assertTrue(Json.parse(contentAsString(latest)).get("catalogError").asText().contains(".jas"));
+        assertFalse(Files.exists(stagedDirectory));
     }
 
     @Test
@@ -143,7 +247,7 @@ public class StudyCatalogTest extends JatosTest {
         var imports = mock(StudyImportService.class);
         var study = new Study();
         when(imports.importAsClone(any())).thenReturn(study);
-        var service = new StudyCatalogService(downloader, imports, application.injector().instanceOf(IOUtils.class));
+        var service = new StudyCatalogService(downloader, imports, gitIO, application.injector().instanceOf(IOUtils.class));
         try (var files = mockStatic(IOUtils.class, CALLS_REAL_METHODS)) {
             files.when(() -> IOUtils.deleteRecursivelyIfExists(argThat(path ->
                     path.getFileName().toString().startsWith("study-catalog-")))).thenAnswer(call -> {

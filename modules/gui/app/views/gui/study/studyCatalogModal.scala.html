@@ -101,8 +101,8 @@
                         <dt class="col-sm-3">Archived materials</dt>
                         <dd class="col-sm-9" data-field="archiveUrl"></dd>
                     </dl>
-                    <p class="catalog-git-hint">Use Clone from Git with the repository and branch or tag above.</p>
-                    <p class="catalog-archive-hint">You can edit the clone without affecting the original study. Only import studies you trust.</p>
+                    <p class="catalog-git-hint">JATOS will download the selected revision anonymously. The clone will have no Git connection.</p>
+                    <p class="catalog-import-hint">You can edit the clone without affecting the original study. Only import studies you trust.</p>
                 </template>
                 <template id="catalogLinkTemplate"><a target="_blank" rel="noopener noreferrer"></a></template>
                 <template id="catalogTagTemplate"><span class="badge bg-secondary text-wrap"></span></template>
@@ -246,8 +246,8 @@
             const summary = study.description;
             card.find(".catalog-summary").text(summary.length > 160 ? summary.slice(0, 157) + "…" : summary);
             addTags(card.find(".catalog-tags"), study.tags);
-            const git = study.distribution.type === "git";
-            const label = study.compatible ? (git ? "Git" : "Archive") : "Requires JATOS " + study.minJatosVersion;
+            const isGit = study.distribution.type === "git";
+            const label = study.compatible ? (isGit ? "Git" : "Archive") : "Requires JATOS " + study.minJatosVersion;
             card.find(".catalog-source").text(label);
             card.find("button").on("click", event => showDetails(study, authors, event.currentTarget));
             cards.append(card);
@@ -283,7 +283,7 @@
         } else preview.remove();
 
         const source = study.distribution;
-        const git = source.type === "git";
+        const isGit = source.type === "git";
         const fields = {
             authors,
             license: study.license?.name,
@@ -291,9 +291,9 @@
             minJatosVersion: study.minJatosVersion,
             testedWithJatosVersion: study.testedWithJatosVersion,
             tags: study.tags.length && study.tags,
-            repository: git && source.url,
-            archive: !git && source.url,
-            ref: git && (source.ref || "Default branch"),
+            repository: isGit && source.url,
+            archive: !isGit && source.url,
+            ref: isGit && (source.ref || "Default branch"),
             sourceUrl: study.sourceUrl,
             publicationUrl: study.publicationUrl,
             archiveUrl: study.archiveUrl
@@ -308,11 +308,14 @@
                 Helpers.cloneTemplate("catalogLinkTemplate").attr("href", value).text(value).appendTo(dd);
             } else dd.text(value);
         });
-        details.find(".catalog-git-hint").prop("hidden", !git || !study.compatible);
-        details.find(".catalog-archive-hint").prop("hidden", git || !study.compatible);
-        importButton.prop("hidden", git || !study.compatible);
+        const canImport = study.compatible && (!isGit || study.gitOriginAllowed);
+        details.find(".catalog-git-hint").prop("hidden", !isGit || !canImport);
+        details.find(".catalog-import-hint").prop("hidden", !canImport);
+        importButton.prop("hidden", !canImport);
         if (!study.compatible) {
             entryAlerts.warning("Requires JATOS " + study.minJatosVersion + " or newer.", 0, true);
+        } else if (!canImport) {
+            entryAlerts.warning("This Git origin is not enabled for catalog imports.", 0, true);
         }
         modal.prop("inert", true);
         entryModal.modal("show");

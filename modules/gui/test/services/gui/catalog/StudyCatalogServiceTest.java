@@ -12,9 +12,12 @@ public class StudyCatalogServiceTest {
     @Test
     public void restrictDestinations() throws Exception {
         for (String url : new String[]{"file:///tmp/study", "http://example.org", "https://user@example.org/path",
-                "https:///missing-host", "https://example.org/#fragment"}) {
+                "https:///missing-host", "https://example.org/#fragment", "https://[fe80::1%25eth0]/",
+                "https://example.org:/", "https://example.org:0/", "https://example.org:65536/"}) {
             assertThrows(IllegalArgumentException.class, () -> CatalogDownload.https(url));
         }
+        String feed = "https://example.org:8443/studies.json?version=2";
+        assertEquals(feed, CatalogDownload.https(feed).toString());
         for (String ip : new String[]{"0.0.0.0", "127.0.0.1", "::ffff:127.0.0.1", "169.254.169.254",
                 "100.100.100.200", "::1", "fe80::1", "2002::1", "ff02::1", "64:ff9b::1"}) {
             assertFalse(ip, CatalogDownload.allowed(InetAddress.getByName(ip), true));
@@ -61,6 +64,20 @@ public class StudyCatalogServiceTest {
     }
 
     @Test
+    public void skipsInvalidGitRefsInsteadOfFallingBackToDefaultBranch() {
+        var feed = Json.parse("""
+                {"schemaVersion":2,"studies":[
+                  {"id":"bad","title":"Bad","description":"","distribution":{"type":"git","url":"https://example.org/r","ref":42}},
+                  {"id":"expr","title":"Expr","description":"","distribution":{"type":"git","url":"https://example.org/r","ref":"main~1"}},
+                  {"id":"valid","title":"Valid","description":"","distribution":{"type":"git","url":"https://example.org/r"}}
+                ]}
+                """);
+        var studies = StudyCatalogService.validate(feed, "3.12.0").get("studies");
+        assertEquals(1, studies.size());
+        assertEquals("valid", studies.get(0).get("id").asText());
+    }
+
+    @Test
     public void keepsFirstValidListingPerId() {
         var feed = Json.newObject().put("schemaVersion", 2);
         var studies = feed.putArray("studies");
@@ -73,10 +90,12 @@ public class StudyCatalogServiceTest {
         var invalid = study.deepCopy().put("id", "bad-author");
         invalid.putArray("authors").addNull();
         studies.add(invalid);
+        var original = invalid.deepCopy();
         studies.add(study.deepCopy().put("id", "next").put("minJatosVersion", "4.0.0"));
 
         var result = StudyCatalogService.validate(feed, "3.12.0").get("studies");
         assertEquals(2, result.size());
+        assertEquals(original, invalid);
         assertEquals("First", result.get(0).get("title").asText());
         assertTrue(result.get(0).get("tags").isArray());
         assertFalse(result.get(1).get("compatible").asBoolean());

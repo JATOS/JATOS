@@ -10,6 +10,7 @@ import play.mvc.Controller;
 import play.mvc.Result;
 import services.gui.catalog.CatalogException;
 import services.gui.catalog.StudyCatalogService;
+import services.gui.importexport.GitStudyRepositoryIO.GitStudyException;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -35,7 +36,7 @@ public class StudyCatalog extends Controller {
         try {
             return ok(studyCatalogService.catalog(refresh))
                     .withHeader("Cache-Control", "no-store");
-        } catch (IOException | RuntimeException e) {
+        } catch (RuntimeException e) {
             String message = e instanceof CatalogException ? e.getMessage() : "Could not load the study catalog.";
             return status(503, Json.newObject().put("catalogError", message));
         }
@@ -48,9 +49,10 @@ public class StudyCatalog extends Controller {
         try {
             Study study = studyCatalogService.importStudy(id);
             return ok(Json.newObject().put("id", study.getId()));
+        } catch (CatalogException | GitStudyException e) {
+            return badRequest(Json.newObject().put("catalogError", e.getMessage()));
         } catch (IOException | RuntimeException e) {
-            String message = e instanceof CatalogException ? e.getMessage() : "Could not import this study.";
-            return badRequest(Json.newObject().put("catalogError", message));
+            return badRequest(Json.newObject().put("catalogError", "Could not import this study."));
         }
     }
 }

@@ -1,11 +1,11 @@
 package services.gui.catalog;
 
-import java.io.IOException;
+import exceptions.common.JatosException;
 
 /**
- * Only these fixed messages may be returned to catalog users.
+ * Provides fixed, user-facing messages for catalog errors.
  */
-public final class CatalogException extends IOException {
+public final class CatalogException extends JatosException {
 
     public enum Reason {
         UNAVAILABLE("Could not load the study catalog. Try refreshing it later."),
@@ -15,7 +15,10 @@ public final class CatalogException extends IOException {
         PROPERTIES_TOO_LARGE("The .jas study properties file exceeds the server's size limit."),
         UNKNOWN_STUDY("This study is no longer available in the catalog."),
         INCOMPATIBLE("This study requires a newer JATOS version."),
-        GIT("Use Clone from Git to import this study."),
+        GIT_BLOCKED("This Git origin is not enabled for catalog imports."),
+        GIT_REF("The requested Git branch or tag is missing or ambiguous. Check the catalog entry."),
+        GIT_FETCH("Could not fetch the Git study. Check that the repository is publicly accessible."),
+        INVALID_GIT_STUDY("The repository must contain one valid .jas study file at its root."),
         INVALID_ARCHIVE("The downloaded file is not a valid JATOS study archive.");
 
         private final String message;
