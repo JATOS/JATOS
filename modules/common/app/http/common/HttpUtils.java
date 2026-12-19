@@ -214,37 +214,48 @@ public class HttpUtils {
     }
 
     /**
-     * Parses an HTTP(S) URL with a host and optional port, without credentials, queries or fragments. Callers apply
-     * their own scheme and path restrictions.
+     * Checks a URL against the exact schemes supplied by the caller. Paths and queries are allowed.
+     */
+    public static boolean isValidUrl(String value, String... schemes) {
+        try {
+            return Arrays.asList(schemes).contains(parseUrl(value).getScheme());
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
+    }
+
+    /**
+     * HTTP origins and Git URLs also reject queries and accept either case for the scheme.
      */
     private static URI parseHttpUrl(String value) {
+        URI uri = parseUrl(value == null ? null : value.trim());
+        if (uri.getRawQuery() != null
+                || !("http".equalsIgnoreCase(uri.getScheme()) || "https".equalsIgnoreCase(uri.getScheme())))
+            throw new IllegalArgumentException();
+        return uri;
+    }
+
+    /**
+     * Requires a host and a valid optional port. Rejects embedded credentials and fragments. Callers must check the
+     * scheme and any destination restrictions before connecting.
+     */
+    public static URI parseUrl(String value) {
+        if (value == null) throw new IllegalArgumentException("Missing URL");
+        URI uri;
         try {
-            if (value == null || value.isBlank()) {
-                throw new IllegalArgumentException();
-            }
-
-            URI uri = URI.create(value.trim());
-            boolean httpScheme = "http".equalsIgnoreCase(uri.getScheme())
-                    || "https".equalsIgnoreCase(uri.getScheme());
-
-            if (!httpScheme
-                    || uri.getHost() == null
-                    || uri.getRawUserInfo() != null
-                    || uri.getRawQuery() != null
-                    || uri.getRawFragment() != null
-                    || uri.getPort() < -1
-                    || uri.getPort() == 0
-                    || uri.getPort() > 65535
-                    || uri.getRawAuthority().endsWith(":")) {
-                throw new IllegalArgumentException();
-            }
-
-            return uri;
-        } catch (IllegalArgumentException e) {
-            // Do not expose the supplied URL: it might contain credentials.
-            throw new IllegalArgumentException(
-                    "Expected an HTTP(S) URL with a hostname and optional port, without credentials, query or fragment.");
+            uri = new URI(value);
+        } catch (URISyntaxException e) {
+            // The parser's message may include credentials or query parameters.
+            throw new IllegalArgumentException("Invalid URL");
         }
+        if (uri.getHost() == null
+                || uri.getRawUserInfo() != null
+                || uri.getRawFragment() != null
+                || uri.getPort() == 0
+                || uri.getPort() > 65535
+                || uri.getRawAuthority().endsWith(":"))
+            throw new IllegalArgumentException("Invalid URL");
+        return uri;
     }
 
 }

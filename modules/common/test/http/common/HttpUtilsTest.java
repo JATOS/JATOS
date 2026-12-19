@@ -16,6 +16,19 @@ import static org.mockito.Mockito.mockStatic;
 public class HttpUtilsTest {
 
     @Test
+    public void validatesConfiguredUrlsWithoutApplyingOriginRestrictions() {
+        assertTrue(HttpUtils.isValidUrl("ldaps://example.org:636", "ldap", "ldaps"));
+        assertTrue(HttpUtils.isValidUrl("https://example.org/feed?version=2", "https"));
+        assertFalse(HttpUtils.isValidUrl(null, "https"));
+        for (String value : java.util.List.of("http://example.org", "HTTPS://example.org", " https://example.org",
+                "https:///feed", "https://user@host", "https://host#fragment", "https://host:", "https://host:0",
+                "https://host:65536", "https://bad host"))
+            assertFalse(value, HttpUtils.isValidUrl(value, "https"));
+        assertEquals("https://example.org", HttpUtils.getGitOriginFromRepositoryUrl(" HTTPS://Example.org/repo "));
+        assertThrows(IllegalArgumentException.class, () -> HttpUtils.getGitOriginFromRepositoryUrl("https://host/repo?q"));
+    }
+
+    @Test
     public void normalizesHttpOrigins() {
         for (String origin : java.util.List.of("http://localhost:11434", "https://models.example.org",
                 "http://127.0.0.1:1234", "http://[::1]:8080")) {

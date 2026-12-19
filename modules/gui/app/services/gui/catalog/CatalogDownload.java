@@ -2,6 +2,7 @@ package services.gui.catalog;
 
 import com.google.common.net.InetAddresses;
 import general.common.Common;
+import http.common.HttpUtils;
 import play.inject.ApplicationLifecycle;
 import play.shaded.ahc.io.netty.handler.codec.http.HttpHeaders;
 import play.shaded.ahc.org.asynchttpclient.*;
@@ -113,9 +114,8 @@ public class CatalogDownload {
      * Destination address checks happen in {@link #resolve(String)}.
      */
     static URI https(String url) {
-        URI uri = URI.create(url);
-        if (!"https".equals(uri.getScheme()) || uri.getHost() == null || uri.getRawUserInfo() != null
-                || uri.getFragment() != null || uri.getHost().contains("%"))
+        URI uri = HttpUtils.parseUrl(url);
+        if (!"https".equals(uri.getScheme()) || uri.getHost().contains("%"))
             throw new IllegalArgumentException("Invalid catalog URL");
         return uri;
     }
