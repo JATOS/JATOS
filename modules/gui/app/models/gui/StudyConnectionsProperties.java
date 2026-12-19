@@ -75,6 +75,9 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         return errors.isEmpty() ? null : errors;
     }
 
+    /**
+     * Specifies the Git repository, optional branch or tag, and authentication settings for a study.
+     */
     public static class Git {
 
         @JsonDeserialize(using = StrictStringDeserializer.class)
@@ -217,6 +220,9 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         }
     }
 
+    /**
+     * Supplies a Git username and a write-only password or access token.
+     */
     public static class Credentials {
 
         @JsonDeserialize(using = StrictStringDeserializer.class)
@@ -278,6 +284,9 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         }
     }
 
+    /**
+     * Specifies the study folder on the computer running JATOS.
+     */
     public static class LocalFolder {
 
         @JsonDeserialize(using = StrictStringDeserializer.class)
@@ -323,6 +332,9 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         }
     }
 
+    /**
+     * Combines saved study connections with the effective configuration and credential source.
+     */
     public static class Response {
         public GitResponse git;
         public LocalFolderResponse localFolder;
@@ -342,6 +354,9 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         }
     }
 
+    /**
+     * Describes the saved repository, selected branch or tag, and authentication settings.
+     */
     public static class GitResponse {
         public String url;
         public String ref;
@@ -359,6 +374,9 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         }
     }
 
+    /**
+     * Returns only the saved Git username, keeping the password or token private.
+     */
     public static class CredentialsResponse {
         public String username;
 
@@ -370,6 +388,9 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         }
     }
 
+    /**
+     * Returns the saved path of the study's local folder.
+     */
     public static class LocalFolderResponse {
         public String path;
 

@@ -21,6 +21,14 @@ public record GitCredentials(String username,
     public static final String SECRET = "secret";
     public static final String ENCRYPTED_SECRET = "encryptedSecret";
 
+    public static boolean validUsername(String username) {
+        return username != null
+                && !username.isBlank()
+                && username.length() <= 255
+                && username.indexOf(':') < 0
+                && username.chars().noneMatch(Character::isISOControl);
+    }
+
     public ObjectNode asJson() {
         return Json.newObject()
                 .put("origin", origin)

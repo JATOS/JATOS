@@ -1,24 +1,22 @@
 package services.gui.importexport;
 
-import configuration.common.UserGitCredentialsAccessor;
-
-import configuration.common.StudyConnectionsAccessor;
-
-import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.google.common.base.Strings;
+import configuration.common.ConfigurationService;
+import configuration.common.GitCredentials;
+import configuration.common.StudyConnectionsAccessor;
+import configuration.common.UserGitCredentialsAccessor;
 import exceptions.common.BadRequestException;
 import exceptions.common.FieldValidationException;
 import general.common.Common;
 import http.common.HttpUtils;
-import configuration.common.GitCredentials;
 import models.common.Study;
 import models.common.User;
 import org.eclipse.jgit.transport.CredentialItem;
 import org.eclipse.jgit.transport.CredentialsProvider;
 import org.eclipse.jgit.transport.URIish;
 import org.eclipse.jgit.transport.UsernamePasswordCredentialsProvider;
-import configuration.common.ConfigurationService;
 import utils.common.GitCredentialsEncryption;
 
 import javax.inject.Inject;
@@ -30,9 +28,9 @@ import static general.common.ApiEnvelope.ErrorCode.CONFIG_ERROR;
 /**
  * Selects one credentials before accessing Git. Callers authorize access and supply managed owners in a transaction. A
  * failed authentication never falls back to another credentials. Only the configured HTTPS origin receives it.
- * Credentials can be stored in the database for a study connection or a user, with encrypted secrets, or supplied globally
- * through jatos.conf. Selection order is study credentials, matching owner credentials, matching global credentials,
- * then anonymous access. Explicit anonymous access overrides all configured credentials.
+ * Credentials can be stored in the database for a study connection or a user, with encrypted secrets, or supplied
+ * globally through jatos.conf. Selection order is study credentials, matching owner credentials, matching global
+ * credentials, then anonymous access. Explicit anonymous access overrides all configured credentials.
  */
 @Singleton
 public class GitCredentialsResolver {
@@ -122,9 +120,7 @@ public class GitCredentialsResolver {
         } catch (IllegalArgumentException e) {
             throw new BadRequestException("Global Git credentials require a valid HTTPS origin without a repository path.", CONFIG_ERROR);
         }
-        if (username == null || username.isBlank() || username.length() > 255
-                || username.indexOf(':') >= 0 || username.chars().anyMatch(Character::isISOControl)
-                || Strings.isNullOrEmpty(secret))
+        if (!GitCredentials.validUsername(username) || Strings.isNullOrEmpty(secret))
             throw new BadRequestException("Global Git credentials require a valid username and password/token.", CONFIG_ERROR);
         if (origin.equals(normalizedOrigin)) return new ResolvedCredentials(origin, "global", username, secret);
         return resolveAnonymousCredentials(origin);
@@ -174,8 +170,17 @@ public class GitCredentialsResolver {
     /**
      * Creates a provider that supplies no credentials.
      */
-    private ResolvedCredentials resolveAnonymousCredentials(String origin) {
+    private static ResolvedCredentials resolveAnonymousCredentials(String origin) {
         return new ResolvedCredentials(origin, "anonymous", null, null);
+    }
+
+    /**
+     * Catalog entries must never select study, owner or installation credentials.
+     */
+    public static ResolvedCredentials resolveForCatalog(String origin) {
+        ResolvedCredentials credentials = resolveAnonymousCredentials(origin);
+        credentials.configuration = ConfigurationService.effective(null);
+        return credentials;
     }
 
     /**
@@ -185,10 +190,21 @@ public class GitCredentialsResolver {
 
         private ObjectNode configuration;
 
-        public int timeout() { return configuration.path("timeout").path("value").asInt(); }
-        public String identityName() { return configuration.path("name").path("value").asText(); }
-        public String identityEmail() { return configuration.path("email").path("value").asText(); }
-        public boolean useUserDetails() { return configuration.path("useUserDetails").path("value").asBoolean(); }
+        public int timeout() {
+            return configuration.path("timeout").path("value").asInt();
+        }
+
+        public String identityName() {
+            return configuration.path("name").path("value").asText();
+        }
+
+        public String identityEmail() {
+            return configuration.path("email").path("value").asText();
+        }
+
+        public boolean useUserDetails() {
+            return configuration.path("useUserDetails").path("value").asBoolean();
+        }
 
         private final String origin;
         private final String source;

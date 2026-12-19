@@ -371,8 +371,7 @@ public class GitCredentialsService {
      */
     private String validateUpdate(GitCredentials credentials, String username, String origin, String secret) {
         String normalized = origin(origin);
-        if (username == null || username.isBlank() || username.length() > 255
-                || username.indexOf(':') >= 0 || username.chars().anyMatch(Character::isISOControl)) {
+        if (!GitCredentials.validUsername(username)) {
             throw new FieldValidationException("username", "Use a Git username of at most 255 characters without colons or control characters.");
         }
         if (secret != null && secret.length() > 16384)
