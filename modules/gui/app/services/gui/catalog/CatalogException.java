@@ -2,10 +2,15 @@ package services.gui.catalog;
 
 import exceptions.common.JatosException;
 
+import java.io.Serial;
+
 /**
  * Provides fixed, user-facing messages for catalog errors.
  */
 public final class CatalogException extends JatosException {
+
+    @Serial
+    private static final long serialVersionUID = 1L;
 
     public enum Reason {
         UNAVAILABLE("Could not load the study catalog. Try refreshing it later."),

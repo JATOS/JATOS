@@ -168,10 +168,10 @@ public class User {
     }
 
     public User(String username, String name, String email, Role role) {
-        setUsername(username);
+        this.username = normalizeUsername(username);
         this.name = name;
         this.email = email;
-        updateRoles(role);
+        applyRole(role);
     }
 
     public User() {
@@ -225,6 +225,10 @@ public class User {
     }
 
     public void updateRoles(Role role) {
+        applyRole(role);
+    }
+
+    private void applyRole(Role role) {
         if (role == null) return;
         switch (role) {
             case NONE:

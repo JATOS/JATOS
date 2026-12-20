@@ -27,6 +27,7 @@ object SharedSettings {
   val jacksonVersion = "2.18.11"
   val lz4Version = "1.11.4"
   val protobufVersion = "3.25.9"
+  val spotbugsAnnotationsVersion = "4.10.3"
 
   // Play/Pekko still request Jackson 2.14.3. Keep core and all modules on the patched
   // 2.18 line together; the Scala module checks the databind minor version at runtime.

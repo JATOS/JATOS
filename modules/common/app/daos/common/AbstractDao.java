@@ -54,6 +54,7 @@ public abstract class AbstractDao {
         return transactions.forReadOnly(block);
     }
 
+    @SuppressWarnings("overloads")
     protected void forReadOnly(Consumer<EntityManager> block) {
         transactions.forReadOnly(block);
     }
@@ -62,6 +63,7 @@ public abstract class AbstractDao {
         return transactions.withTransaction(block);
     }
 
+    @SuppressWarnings("overloads")
     protected void withTransaction(Consumer<EntityManager> block) {
         transactions.withTransaction(block);
     }

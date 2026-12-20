@@ -13,6 +13,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.MockedStatic;
 import utils.common.GitCredentialsEncryption;
 
 import java.io.IOException;
@@ -30,6 +31,7 @@ public class GitStudyRepositoryIOTest {
     private Git git;
     private Path repository;
     private Path tmp;
+    private MockedStatic<Common> common;
     private GitStudyRepositoryIO io;
     private final String url = "https://example.org/repo.git";
 
@@ -50,10 +52,12 @@ public class GitStudyRepositoryIOTest {
                         java.net.URISyntaxException e) {throw new IOException(e);}
             }
         };
+        configureCommon();
     }
 
     @After
     public void close() {
+        if (common != null) common.close();
         if (git != null) git.close();
     }
 
@@ -70,8 +74,8 @@ public class GitStudyRepositoryIOTest {
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
-    private org.mockito.MockedStatic<Common> configuration() {
-        var common = mockStatic(Common.class);
+    private void configureCommon() {
+        common = mockStatic(Common.class);
         common.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(1000000L);
         common.when(Common::getStudyArchiveMaxEntries).thenReturn(50000);
         common.when(Common::getStudyArchiveMaxSize).thenReturn(2000000000L);
@@ -80,7 +84,6 @@ public class GitStudyRepositoryIOTest {
         common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(30));
         common.when(Common::getStudyConnectionsGitIdentityName).thenReturn("JATOS");
         common.when(Common::getStudyConnectionsGitIdentityEmail).thenReturn("noreply@jatos.org");
-        return common;
     }
 
     private void noStaging() throws IOException {
@@ -90,29 +93,27 @@ public class GitStudyRepositoryIOTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void usesConfiguredIdentityAndOptionalUserDetails() throws Exception {
-        try (var common = configuration()) {
-            common.when(Common::getStudyConnectionsGitIdentityName).thenReturn("Configured");
-            common.when(Common::getStudyConnectionsGitIdentityEmail).thenReturn("configured@example.org");
-            User[] users = {new User("user", "User", "u@example.org"),
-                    new User("user", "User", "u@example.org"),
-                    new User("user", " ", "u@example.org"),
-                    new User("user", "User", null), null};
-            String[] names = {"Configured", "User", "Configured", "User", "Configured"};
-            String[] emails = {"configured@example.org", "u@example.org", "u@example.org",
-                    "configured@example.org", "configured@example.org"};
-            for (int i = 0; i < users.length; i++) {
-                common.when(Common::isStudyConnectionsGitIdentityUseUserDetails).thenReturn(i != 0);
-                try (var access = anonymous(); var destination = io.preparePush(url, "main", access)) {
-                    Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
-                    Files.writeString(staged.resolve("study.jas"), "properties " + i);
-                    var result = io.push(destination, url, access, staged, true, false, users[i]);
-                    try (var walk = new org.eclipse.jgit.revwalk.RevWalk(git.getRepository())) {
-                        var commit = walk.parseCommit(org.eclipse.jgit.lib.ObjectId.fromString(result.commitId()));
-                        assertEquals(names[i], commit.getAuthorIdent().getName());
-                        assertEquals(emails[i], commit.getAuthorIdent().getEmailAddress());
-                        assertEquals(names[i], commit.getCommitterIdent().getName());
-                        assertEquals(emails[i], commit.getCommitterIdent().getEmailAddress());
-                    }
+        common.when(Common::getStudyConnectionsGitIdentityName).thenReturn("Configured");
+        common.when(Common::getStudyConnectionsGitIdentityEmail).thenReturn("configured@example.org");
+        User[] users = {new User("user", "User", "u@example.org"),
+                new User("user", "User", "u@example.org"),
+                new User("user", " ", "u@example.org"),
+                new User("user", "User", null), null};
+        String[] names = {"Configured", "User", "Configured", "User", "Configured"};
+        String[] emails = {"configured@example.org", "u@example.org", "u@example.org",
+                "configured@example.org", "configured@example.org"};
+        for (int i = 0; i < users.length; i++) {
+            common.when(Common::isStudyConnectionsGitIdentityUseUserDetails).thenReturn(i != 0);
+            try (var access = anonymous(); var destination = io.preparePush(url, "main", access)) {
+                Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
+                Files.writeString(staged.resolve("study.jas"), "properties " + i);
+                var result = io.push(destination, url, access, staged, true, false, users[i]);
+                try (var walk = new org.eclipse.jgit.revwalk.RevWalk(git.getRepository())) {
+                    var commit = walk.parseCommit(org.eclipse.jgit.lib.ObjectId.fromString(result.commitId()));
+                    assertEquals(names[i], commit.getAuthorIdent().getName());
+                    assertEquals(emails[i], commit.getAuthorIdent().getEmailAddress());
+                    assertEquals(names[i], commit.getCommitterIdent().getName());
+                    assertEquals(emails[i], commit.getCommitterIdent().getEmailAddress());
                 }
             }
         }
@@ -120,7 +121,7 @@ public class GitStudyRepositoryIOTest {
 
     @Test
     public void pushesSelectedContentPreservesOtherFilesAndUsesFixedIdentity() throws Exception {
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             for (String ref : new String[]{"", "main", "refs/heads/main"}) {
                 try (var destination = io.preparePush(url, ref, access)) {
                     Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
@@ -145,7 +146,7 @@ public class GitStudyRepositoryIOTest {
 
     @Test
     public void propertiesOnlyPreservesAssetsAndEmptyAssetsRemovesThem() throws Exception {
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             try (var destination = io.preparePush(url, "main", access)) {
                 Path staged = Files.createDirectory(destination.fetchedStudy().content().getDirectory().resolve("export"));
                 Files.writeString(staged.resolve("study.jas"), "updated properties");
@@ -177,7 +178,7 @@ public class GitStudyRepositoryIOTest {
     @Test
     public void pushesInitialCommitToEmptyRepository() throws Exception {
         emptyRemote();
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             try (var destination = io.preparePush(url, "main", access)) {
                 assertNull(destination.fetchedStudy().commitId());
                 assertEquals("refs/heads/main", destination.branch());
@@ -204,7 +205,7 @@ public class GitStudyRepositoryIOTest {
     @Test
     public void rejectsCompetingInitialPush() throws Exception {
         emptyRemote();
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             try (var first = io.preparePush(url, "main", access);
                  var second = io.preparePush(url, "main", access)) {
                 Path firstExport = Files.createDirectory(first.fetchedStudy().content().getDirectory().resolve("export"));
@@ -223,7 +224,7 @@ public class GitStudyRepositoryIOTest {
     @Test
     public void emptyRepositoryRejectsTagsAndPulls() throws Exception {
         emptyRemote();
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             assertTrue(assertThrows(FieldValidationException.class, () -> io.preparePush(url, "refs/tags/release", access)).getFieldErrors().containsKey("git.ref"));
             assertTrue(assertThrows(FieldValidationException.class, () -> io.stage(url, "main", access)).getFieldErrors().containsKey("git.ref"));
             noStaging();
@@ -233,7 +234,7 @@ public class GitStudyRepositoryIOTest {
     @Test
     public void rejectsTagAndConcurrentRemoteChangeWithoutForcePush() throws Exception {
         git.tag().setName("release").setAnnotated(false).call();
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             assertTrue(assertThrows(FieldValidationException.class, () -> io.preparePush(url, "release", access)).getFieldErrors().containsKey("git.ref"));
             assertTrue(assertThrows(FieldValidationException.class, () -> io.preparePush(url, "missing-branch", access)).getFieldErrors().containsKey("git.ref"));
             noStaging();
@@ -253,7 +254,7 @@ public class GitStudyRepositoryIOTest {
 
     @Test
     public void pushAuthenticationFailureIsSanitizedAndTemporaryFilesAreRemoved() throws Exception {
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             var failing = new GitStudyRepositoryIO() {
                 @Override
                 protected Transport openTransport(Repository local, String value) throws IOException {
@@ -272,9 +273,10 @@ public class GitStudyRepositoryIOTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void rejectsOversizedPushAndCanStillPushAndFetchAtTheLimit() throws Exception {
-        try (var common = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             common.when(Common::getStudyConnectionsGitMaxObjectSize).thenReturn(1024L);
             String before = git.getRepository().resolve("main").name();
             try (var destination = io.preparePush(url, "main", access)) {
@@ -299,11 +301,12 @@ public class GitStudyRepositoryIOTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void limitsRootStudyPropertiesOnFetchAndPushOnly() throws Exception {
         Files.writeString(repository.resolve("assets/example.jas"), "longer than ten bytes");
         commit();
-        try (var common = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             common.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(9L);
             var error = assertThrows(GitStudyRepositoryIO.GitStudyException.class, () -> io.stage(url, "main", access));
             assertTrue(error.getMessage().contains(".jas"));
@@ -318,11 +321,12 @@ public class GitStudyRepositoryIOTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void countsEveryExtractedPathEvenForIdenticalBlobs() throws Exception {
         Files.writeString(repository.resolve("assets/second.html"), "first");
         commit();
-        try (var common = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             // One directory, two five-byte assets and ten bytes of study properties.
             common.when(Common::getStudyArchiveMaxEntries).thenReturn(4);
             common.when(Common::getStudyArchiveMaxSize).thenReturn(20L);
@@ -345,7 +349,7 @@ public class GitStudyRepositoryIOTest {
         git.branchCreate().setName("feature").call();
         Files.writeString(repository.resolve("assets/index.html"), "second");
         String second = commit();
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             for (String ref : new String[]{"", "main", "refs/heads/main", "feature", "release", "refs/tags/release"}) {
                 try (var fetched = io.stage(url, ref, access)) {
                     boolean old = ref.equals("feature") || ref.contains("release");
@@ -363,7 +367,7 @@ public class GitStudyRepositoryIOTest {
     @Test
     public void rejectsMissingAmbiguousAndCommitRefs() throws Exception {
         git.tag().setName("main").setAnnotated(false).call();
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             for (String ref : new String[]{"missing", "main", git.getRepository().resolve("HEAD").name()})
                 assertTrue(assertThrows(FieldValidationException.class, () -> io.stage(url, ref, access)).getFieldErrors().containsKey("git.ref"));
             noStaging();
@@ -372,7 +376,7 @@ public class GitStudyRepositoryIOTest {
 
     @Test
     public void rejectsMultiplePropertiesMissingContentAndSymlinks() throws Exception {
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             Files.writeString(repository.resolve("second.jas"), "other");
             commit();
             assertThrows(BadRequestException.class, () -> io.stage(url, "", access));
@@ -392,7 +396,7 @@ public class GitStudyRepositoryIOTest {
 
     @Test
     public void transportFailuresAndTimeoutsCleanUpWithoutExposingServerDetails() throws Exception {
-        try (var ignored = configuration(); var access = anonymous()) {
+        try (var access = anonymous()) {
             for (boolean timeout : new boolean[]{false, true}) {
                 var failing = new GitStudyRepositoryIO() {
                     @Override

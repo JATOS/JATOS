@@ -2,13 +2,33 @@ package models.common;
 
 import org.junit.Test;
 
+import java.util.Set;
+
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertNull;
 
 /**
- * Tests for the User class, normalizeUsername method
+ * Tests for user initialization and username normalization.
  */
 public class UserTest {
+
+    @Test
+    public void initializesUsernameAndRolesWithoutCallingOverrides() {
+        User user = new User("  Élève ", "Test", null, User.Role.ADMIN) {
+            @Override
+            public void setUsername(String username) {
+                throw new AssertionError("Constructor called setUsername");
+            }
+
+            @Override
+            public void updateRoles(Role role) {
+                throw new AssertionError("Constructor called updateRoles");
+            }
+        };
+        assertEquals("eleve", user.getUsername());
+        assertEquals(Set.of(User.Role.ADMIN), user.getRoleList());
+        assertEquals(Set.of(User.Role.NONE), new User("test", "Test", null, null).getRoleList());
+    }
 
     @Test
     public void returnsNullForNullInput() {

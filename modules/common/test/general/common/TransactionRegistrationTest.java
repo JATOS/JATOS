@@ -5,6 +5,7 @@ import jakarta.transaction.Synchronization;
 import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.junit.Test;
+import org.mockito.ArgumentMatchers;
 import play.db.jpa.JPAApi;
 
 import java.util.function.Function;
@@ -33,9 +34,8 @@ public class TransactionRegistrationTest {
         when(em.unwrap(Session.class)).thenReturn(session);
         when(session.getTransaction()).thenReturn(transaction);
         JpaTransactions transactions = new JpaTransactions(jpa);
-        //noinspection unchecked
-        when(jpa.withTransaction(any(String.class), anyBoolean(), any(java.util.function.Function.class)))
-                .thenAnswer(call -> ((Function<EntityManager, ?>) call.getArgument(2)).apply(em));
+        when(jpa.withTransaction(any(String.class), anyBoolean(), ArgumentMatchers.<Function<EntityManager, Object>>any()))
+                .thenAnswer(call -> call.<Function<EntityManager, ?>>getArgument(2).apply(em));
         assertThrows(IllegalStateException.class, () -> transactions.withTransaction((java.util.function.Consumer<EntityManager>) ignored -> transactions.afterCommit("test", () -> {})));
         verify(transaction, never()).registerSynchronization(any(Synchronization.class));
 

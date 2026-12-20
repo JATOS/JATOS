@@ -15,6 +15,7 @@ import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
+import org.mockito.MockedStatic;
 import utils.common.GitCredentialsEncryption;
 
 import javax.net.ssl.KeyManagerFactory;
@@ -48,6 +49,7 @@ public class GitHttpsAccessTest {
     private volatile boolean legacy;
     private Git git;
     private Path tmp;
+    private MockedStatic<Common> common;
     private String url;
     private TrustManager[] trust;
     private final AtomicInteger authenticated = new AtomicInteger();
@@ -134,10 +136,12 @@ public class GitHttpsAccessTest {
         });
         server.start();
         url = "https://localhost:" + server.getAddress().getPort() + "/repo.git";
+        configureCommon();
     }
 
     @After
     public void stop() {
+        if (common != null) common.close();
         if (server != null) server.stop(0);
         if (git != null) git.close();
     }
@@ -149,16 +153,15 @@ public class GitHttpsAccessTest {
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
-    private org.mockito.MockedStatic<Common> configuration(int timeout) {
-        var common = mockStatic(Common.class);
+    private void configureCommon() {
+        common = mockStatic(Common.class);
         common.when(Common::getStudyArchiveMaxPropertiesSize).thenReturn(1000000L);
         common.when(Common::getStudyArchiveMaxEntries).thenReturn(50000);
         common.when(Common::getStudyArchiveMaxSize).thenReturn(2000000000L);
         common.when(Common::getTmpPath).thenReturn(tmp.toString());
-        common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(timeout));
+        common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(15));
         common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(1000000L);
         common.when(Common::getStudyConnectionsGitMaxObjectSize).thenReturn(1000000L);
-        return common;
     }
 
     private GitStudyRepositoryIO trustedIO() {
@@ -190,7 +193,7 @@ public class GitHttpsAccessTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void checksOriginIncludingPortBeforeFetchAndPushPreparation() throws Exception {
-        try (var common = configuration(15); var access = credentials("token")) {
+        try (var access = credentials("token")) {
             common.when(Common::getStudyConnectionsGitAllowedOrigins).thenReturn(List.of("https://localhost"));
             assertThrows(GitStudyRepositoryIO.GitStudyException.class, () -> trustedIO().stage(url, "main", access));
             assertThrows(GitStudyRepositoryIO.GitStudyException.class, () -> trustedIO().preparePush(url, "main", access));
@@ -207,7 +210,7 @@ public class GitHttpsAccessTest {
 
     @Test
     public void fetchesPrivateHttpsRepositoryAndRejectsWrongCredentials() throws Exception {
-        try (var ignored = configuration(15); var access = credentials("token")) {
+        try (var access = credentials("token")) {
             try (var fetched = trustedIO().stage(url, "", access)) {
                 assertEquals("HTTPS study", Files.readString(fetched.content().getAssets().orElseThrow().resolve("index.html")));
             }
@@ -215,7 +218,7 @@ public class GitHttpsAccessTest {
             noStaging();
         }
         authenticated.set(0);
-        try (var ignored = configuration(15); var access = credentials("wrong-private-secret")) {
+        try (var access = credentials("wrong-private-secret")) {
             var error = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));
             assertEquals(0, authenticated.get());
             assertFalse(error.getMessage().contains("wrong-private-secret"));
@@ -223,9 +226,10 @@ public class GitHttpsAccessTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void rejectsRedirectsAndUntrustedCertificatesAndTimesOut() throws Exception {
-        try (var ignored = configuration(15); var access = credentials("token")) {
+        try (var access = credentials("token")) {
             assertThrows(BadRequestException.class, () -> new GitStudyRepositoryIO().stage(url, "main", access));
             noStaging();
             redirect = true;
@@ -236,7 +240,8 @@ public class GitHttpsAccessTest {
         }
         redirect = false;
         slow = true;
-        try (var ignored = configuration(1); var access = credentials("token")) {
+        common.when(Common::getStudyConnectionsGitTimeout).thenReturn(java.time.Duration.ofSeconds(1));
+        try (var access = credentials("token")) {
             var error = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));
             assertTrue(error.getMessage(), error.getMessage().contains("timed out"));
             noStaging();
@@ -246,21 +251,19 @@ public class GitHttpsAccessTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void countsResponseBodiesTogetherAndAcceptsExactLimit() throws Exception {
-        try (var common = configuration(15)) {
-            common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(5L);
-            var factory = new GitStudyRepositoryIO.OriginConnectionFactory("https://localhost");
-            assertEquals(3, factory.limit(new ByteArrayInputStream(new byte[3])).readAllBytes().length);
-            var second = factory.limit(new ByteArrayInputStream(new byte[2]));
-            assertEquals(0, second.read());
-            assertEquals(1, second.readAllBytes().length);
-            assertThrows(IOException.class, () -> factory.limit(new ByteArrayInputStream(new byte[1])).read());
-        }
+        common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(5L);
+        var factory = new GitStudyRepositoryIO.OriginConnectionFactory("https://localhost");
+        assertEquals(3, factory.limit(new ByteArrayInputStream(new byte[3])).readAllBytes().length);
+        var second = factory.limit(new ByteArrayInputStream(new byte[2]));
+        assertEquals(0, second.read());
+        assertEquals(1, second.readAllBytes().length);
+        assertThrows(IOException.class, () -> factory.limit(new ByteArrayInputStream(new byte[1])).read());
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void rejectsOversizedDownloadsAndObjectsAndCleansUp() throws Exception {
-        try (var common = configuration(15); var access = credentials("token")) {
+        try (var access = credentials("token")) {
             common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(32L);
             var download = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));
             assertTrue(download.getMessage(), download.getMessage().contains("download exceeds"));
@@ -275,7 +278,7 @@ public class GitHttpsAccessTest {
 
     @Test
     public void rejectsLooseObjectFetches() throws Exception {
-        try (var ignored = configuration(15); var access = credentials("token")) {
+        try (var access = credentials("token")) {
             legacy = true;
             var error = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));
             assertTrue(error.getMessage(), error.getMessage().contains("Smart HTTP"));

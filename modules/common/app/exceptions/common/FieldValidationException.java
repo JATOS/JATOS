@@ -1,6 +1,7 @@
 package exceptions.common;
 
 import java.io.Serial;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -12,7 +13,7 @@ public class FieldValidationException extends ValidationException {
     @Serial
     private static final long serialVersionUID = 1L;
 
-    private final Map<String, List<String>> fieldErrors;
+    private final LinkedHashMap<String, List<String>> fieldErrors = new LinkedHashMap<>();
 
     public FieldValidationException(String field, String message) {
         this(message, Map.of(field, List.of(message)));
@@ -20,7 +21,7 @@ public class FieldValidationException extends ValidationException {
 
     public FieldValidationException(String message, Map<String, List<String>> fieldErrors) {
         super(message);
-        this.fieldErrors = fieldErrors;
+        fieldErrors.forEach((field, messages) -> this.fieldErrors.put(field, List.copyOf(messages)));
     }
 
     public Map<String, List<String>> getFieldErrors() {

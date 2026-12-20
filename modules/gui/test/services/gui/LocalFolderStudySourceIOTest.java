@@ -198,8 +198,12 @@ public class LocalFolderStudySourceIOTest {
     @Test
     public void stagesAreIndependentAndCloseIsIdempotent() throws IOException {
         Files.createDirectory(source.resolve("assets"));
-        try (var first = stageWithRoots(source.toString(), List.of()); var second = stage()) {
-            assertNotEquals(first.getDirectory(), second.getDirectory());
+        try (var second = stage()) {
+            var first = stageWithRoots(source.toString(), List.of());
+            try (first) {
+                assertNotEquals(first.getDirectory(), second.getDirectory());
+            }
+            assertFalse(Files.exists(first.getDirectory()));
             first.close();
             assertTrue(Files.exists(second.getDirectory()));
         }

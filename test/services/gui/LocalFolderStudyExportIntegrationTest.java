@@ -263,7 +263,8 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
             common.when(Common::getStudyConnectionsLocalFolderAllowedRoots).thenReturn(List.of(temporary.newFolder("other").toPath().toString()));
             assertThrows(BadRequestException.class, () -> sync.exportToFolder(studyId, selection(true, true)));
         }
-        try (var ignored = application.injector().instanceOf(StudyImportExportFileOperations.class).lock(studyId)) {
+        try (var held = application.injector().instanceOf(StudyImportExportFileOperations.class).lock(studyId)) {
+            assertTrue(held.lock().isValid());
             assertEquals(409, assertThrows(ConflictException.class, () -> sync.exportToFolder(studyId, selection(true, true))).getHttpStatus());
         }
         noTemporaryFiles();

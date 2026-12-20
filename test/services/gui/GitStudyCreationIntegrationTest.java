@@ -166,7 +166,8 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
         assertEquals(403, api(pushUrl(id)).token(outsider).get().getStatus());
         assertEquals(403, api(pushUrl(id)).token(outsider).post(selection).getStatus());
         assertEquals(before, fetches);
-        try (var lock = application.injector().instanceOf(services.gui.importexport.StudyImportExportFileOperations.class).lock(id)) {
+        try (var held = application.injector().instanceOf(services.gui.importexport.StudyImportExportFileOperations.class).lock(id)) {
+            assertTrue(held.lock().isValid());
             assertEquals(409, api(pushUrl(id)).post(selection).getStatus());
         }
         properties(UUID.randomUUID().toString(), "Different study");
@@ -300,7 +301,8 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
         assertEquals(403, api(pullUrl(id)).token(token).post(Json.newObject().put("assets", true)).getStatus());
         assertEquals(before, fetches);
         var io = application.injector().instanceOf(services.gui.importexport.StudyImportExportFileOperations.class);
-        try (var lock = io.lock(id)) {
+        try (var held = io.lock(id)) {
+            assertTrue(held.lock().isValid());
             assertEquals(409, api(pullUrl(id)).post(Json.newObject().put("assets", true)).getStatus());
         }
         jpaApi.withTransaction(em -> {

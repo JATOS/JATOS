@@ -141,7 +141,7 @@ public class SigninLdapTest {
     @SuppressWarnings("ResultOfMethodCallIgnored")
     public void authenticate_wrapsNamingExceptionInJatosException() {
         try (MockedStatic<Common> commonMocked = Mockito.mockStatic(Common.class);
-             MockedConstruction<InitialDirContext> ignored = Mockito.mockConstruction(InitialDirContext.class,
+             MockedConstruction<InitialDirContext> contexts = Mockito.mockConstruction(InitialDirContext.class,
                      (mock, context) -> when(mock.search(eq("ou=users,dc=example,dc=org"), eq("(uid=bob)"),
                              any(SearchControls.class))).thenThrow(new NamingException("ldap down")))) {
             commonMocked.when(Common::getLdapBaseDn).thenReturn(List.of("ou=users,dc=example,dc=org"));
@@ -158,6 +158,7 @@ public class SigninLdapTest {
                 assertThat(e.getErrorCode()).isEqualTo(ErrorCode.LDAP_ERROR);
                 assertThat(e.getCause().getMessage()).isEqualTo("ldap down");
             }
+            assertThat(contexts.constructed()).hasSize(1);
         }
     }
 }

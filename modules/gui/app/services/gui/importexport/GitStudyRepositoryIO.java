@@ -29,6 +29,7 @@ import javax.inject.Singleton;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InterruptedIOException;
+import java.io.Serial;
 import java.net.Proxy;
 import java.net.URISyntaxException;
 import java.net.URL;
@@ -586,12 +587,18 @@ public class GitStudyRepositoryIO {
      * Only user-facing messages and credential source labels, never raw transport errors.
      */
     public static final class GitStudyException extends BadRequestException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+
         private GitStudyException(String message) {
             super(message);
         }
     }
 
-    private static class DownloadLimitException extends IOException {}
+    private static class DownloadLimitException extends IOException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
 
     /**
      * Searches the exception chain for a download or object size limit error and reports which limit was exceeded.

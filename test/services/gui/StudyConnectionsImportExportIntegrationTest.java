@@ -324,7 +324,8 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
 
     @Test
     public void concurrentSyncIsRejectedWithoutTouchingAssets() throws Exception {
-        try (var ignored = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)).lock(studyId)) {
+        try (var held = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)).lock(studyId)) {
+            assertTrue(held.lock().isValid());
             assertEquals(409, assertThrows(ConflictException.class, () -> importExport.importFromFolder(studyId, selection(false, true))).getHttpStatus());
         }
         importExport.importFromFolder(studyId, selection(false, true));

@@ -145,6 +145,7 @@ public class JpaTransactions implements JPAApi {
         return withTransaction("default", false, propagation, block);
     }
 
+    @SuppressWarnings("overloads")
     public void withTransaction(Propagation propagation, Consumer<EntityManager> block) {
         withTransaction("default", false, propagation, em -> {
             block.accept(em);
@@ -159,6 +160,7 @@ public class JpaTransactions implements JPAApi {
         return withTransaction("default", true, block);
     }
 
+    @SuppressWarnings("overloads")
     public void forReadOnly(Consumer<EntityManager> block) {
         withTransaction("default", true, block);
     }
@@ -170,6 +172,7 @@ public class JpaTransactions implements JPAApi {
         return withTransaction(Propagation.REQUIRES_NEW, block);
     }
 
+    @SuppressWarnings("overloads")
     public void withNewTransaction(Consumer<EntityManager> block) {
         withTransaction(Propagation.REQUIRES_NEW, block);
     }

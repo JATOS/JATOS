@@ -7,6 +7,7 @@ import org.hibernate.Session;
 import org.hibernate.Transaction;
 import org.junit.Test;
 import org.mockito.ArgumentCaptor;
+import org.mockito.ArgumentMatchers;
 import play.db.jpa.JPAApi;
 
 import java.util.function.Function;
@@ -28,9 +29,8 @@ public class TransactionCallbacksTest {
         JpaTransactions api = new JpaTransactions(delegate);
         var committed = mock(JpaTransactions.Cleanup.class);
         var rolledBack = mock(JpaTransactions.Cleanup.class);
-        //noinspection unchecked
-        when(delegate.withTransaction(any(String.class), anyBoolean(), any(java.util.function.Function.class)))
-                .thenAnswer(call -> ((Function<EntityManager, ?>) call.getArgument(2)).apply(em));
+        when(delegate.withTransaction(any(String.class), anyBoolean(), ArgumentMatchers.<Function<EntityManager, Object>>any()))
+                .thenAnswer(call -> call.<Function<EntityManager, ?>>getArgument(2).apply(em));
         api.withTransaction((java.util.function.Consumer<EntityManager>) ignored -> api.afterCompletion("test", committed, rolledBack));
         var captor = ArgumentCaptor.forClass(Synchronization.class);
         verify(transaction).registerSynchronization(captor.capture());
