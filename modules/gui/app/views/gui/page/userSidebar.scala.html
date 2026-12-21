@@ -62,10 +62,10 @@
 
             @* Color theme *@
             <li class="nav-item" id="colorThemeDropdown">
-                <button class="nav-link w-100 text-start p-2 dropdown-toggle collapsed" type="button" data-bs-toggle="collapse" data-bs-target="#colorThemeDetails">
+                <details id="colorThemeDetails">
+                    <summary class="nav-link p-2">
                         <span class="pe-1 theme-icon-active"><i class="bi-sun-fill"></i></span><span id="colorThemeText">Color theme</span>
-                </button>
-                <div class="collapse" id="colorThemeDetails">
+                    </summary>
                     <button class="dropdown-item d-flex align-items-center ms-4 p-1" type="button"  data-bs-theme-value="light">
                         <i class="bi-check2 me-2"></i>
                         <span class="pe-1 theme-icon"><i class="bi-sun-fill"></i></span>
@@ -81,7 +81,7 @@
                         <span class="pe-1 theme-icon"><i class="bi-circle-half"></i></span>
                         System
                     </button>
-                </div>
+                </details>
             </li>
             <li class="nav-item"><hr></li>
 

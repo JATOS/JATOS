@@ -11,8 +11,8 @@
             </div>
             <div class="modal-body">
                 <div id="confirmStudyImportDescription"></div>
-                <button class="btn btn-outline-secondary dropdown-toggle collapsed" id="confirmStudyImportDetailsButton" type="button" data-bs-toggle="collapse" data-bs-target="#confirmStudyImportDetails">Details</button>
-                <div class="pt-3 collapse" id="confirmStudyImportDetails" >
+                <details class="mt-3" id="confirmStudyImportDetails">
+                    <summary class="mb-2">Details</summary>
                     <form id="studyImportForm" class="form-study">
                         <p>Select what to replace.</p>
                         <div class="row mb-2">
@@ -30,7 +30,7 @@
                             </label></div>
                         </div>
                     </form>
-                </div>
+                </details>
             </div>
             <div class="modal-footer">
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
@@ -110,8 +110,7 @@
             <p>But a study with this UUID and this study assets directory already exists in this JATOS.</p>
             <p>What do you want to do?</p>`;
         $('#confirmStudyImportDescription').html(description);
-        $('#confirmStudyImportDetailsButton').addClass('collapsed');
-        $('#confirmStudyImportDetails').removeClass('show');
+        $('#confirmStudyImportDetails').prop('open', false);
         $('#confirmStudyImportProperties').prop('checked', true);
         $('#confirmStudyImportDir').prop('checked', true);
         $('#confirmStudyImportModalConfirmed').attr("disabled", false);
@@ -146,8 +145,7 @@
             </p>
             <p>If you agree, the <b>current directory name will be kept</b>. What do you want to do?</p>`;
         $('#confirmStudyImportDescription').html(description);
-        $('#confirmStudyImportDetailsButton').addClass('collapsed');
-        $('#confirmStudyImportDetails').removeClass('show');
+        $('#confirmStudyImportDetails').prop('open', false);
         $('#confirmStudyImportProperties').prop('checked', true);
         $('#confirmStudyImportDir').prop('checked', true);
         $('#confirmStudyImportModalConfirmed').attr("disabled", false);

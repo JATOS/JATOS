@@ -10,6 +10,14 @@ minidenticon-svg svg {
     box-shadow: inset 0 0 0 9999px rgba(gray, 0.15);
 }
 
+#colorThemeDetails summary {
+    list-style: none;
+}
+
+#colorThemeDetails summary::-webkit-details-marker {
+    display: none;
+}
+
 #colorThemeDropdown .dropdown-item .bi-check2 {
     visibility: hidden;
 }
