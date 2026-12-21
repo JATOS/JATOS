@@ -99,6 +99,9 @@
                     <li class="study-owner-action d-none no-info-icon" data-bs-tooltip="Configure AI providers for this study">
                         <a class="dropdown-item" data-bs-toggle="modal" href="#aiProxiesModal" data-ai-scope="study"><i class="bi-stars pe-1"></i>AI providers</a>
                     </li>
+                    <li class="d-none" id="publishStudy">
+                        <a class="dropdown-item" data-bs-toggle="modal" href="#publishStudyModal"><i class="bi-collection pe-1"></i>Publish in Study Catalog</a>
+                    </li>
                     <li class="study-owner-action d-none"><hr class="dropdown-divider"></li>
                     <li class="study-owner-action d-none no-info-icon" data-bs-tooltip="Delete this study including its components, assets and results">
                         <a class="dropdown-item" id="removeStudy" href="#"><i class="bi-x-circle-fill pe-1"></i>Delete</a>
@@ -117,6 +120,7 @@
 
 @views.html.gui.study.studyPropertiesModal(request)
 @views.html.gui.study.studyConnectionsModal(request)
+@views.html.gui.study.publishStudyModal(request)
 @views.html.gui.study.studyImportExportModal(request)
 @views.html.gui.study.studyDescription(study)
 @views.html.gui.study.studyMemberUsersModal(request)
@@ -159,9 +163,11 @@
         $("#exportStudy").attr("data-bs-tooltip", `Download this study as a .${suffix} archive.`)
             .find("span").text(`Download archive (.${suffix})`);
 
-        const canManageStudy = window.study.ownerUsername === window.signedinUser.username
+        const isStudyOwner = window.study.ownerUsername === window.signedinUser.username;
+        const canManageStudy = isStudyOwner
             || (window.common.isUserRoleAllowSuperuser && window.signedinUser.isSuperuser);
         $(".study-owner-action").toggleClass("d-none", !canManageStudy);
+        $("#publishStudy").toggleClass("d-none", !isStudyOwner || !window.common.studyCatalogPublishUrl);
 
         drawLockButton();
     }
@@ -252,7 +258,7 @@
         $("#" + modalId).modal("show", this);
     });
 
-    $('#exportStudy').click(function() {
+    $('#exportStudy, #publishDownload').click(function() {
         const url = window.routes.Api.exportStudy(window.study.id);
         const filename = window.study.title + "." + window.common.studyArchiveSuffix;
         FileSystemAccess.downloadFileStream(url, null, filename);

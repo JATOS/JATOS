@@ -270,6 +270,7 @@
             data: JSON.stringify(jsonData),
             success: function(response) {
                 window.study.gitUrl = response.data.git?.url;
+                window.study.gitRef = response.data.git?.ref;
                 window.study.localFolderPath = response.data.localFolder?.path;
                 $(document).trigger('study-connections-changed');
                 connectionData = response.data;

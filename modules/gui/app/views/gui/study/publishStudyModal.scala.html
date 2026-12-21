@@ -1,0 +1,274 @@
+@import play.api.mvc.RequestHeader
+@(implicit request: RequestHeader)
+
+@* Publish to study catalog  modal *@
+<div class="modal fade" id="publishStudyModal" tabindex="-1">
+    <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
+        <form class="modal-content form-study" id="publishStudyForm" autocomplete="off" novalidate>
+            <div class="modal-header align-items-start">
+                <h5 class="modal-title text-truncate flex-grow-1" id="publishStudyTitle"><i class="bi-collection me-2"></i>Publish in Study Catalog</h5>
+                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>The <a class="external-link" id="publishCatalogWebsite" target="_blank" rel="noopener noreferrer">Study Catalog</a>
+                    is a collection of studies that other researchers can import into JATOS and reuse.
+                    <strong>The catalog does not host your study for participants.</strong> To invite participants, use
+                    <strong>Study Links</strong> on the JATOS server where you run the study.</p>
+
+                <div class="row mb-2">
+                    <label class="col-sm-3 col-form-label" for="publishDistribution" data-bs-tooltip="Choose how others can import your study from the catalog.">Distribution<span class="input-required" data-bs-tooltip="required"></span></label>
+                    <div class="col-sm-9">
+                        <select class="form-select" id="publishDistribution" required>
+                            <option value="git">Git repository</option>
+                            <option value="archive">Study archive</option>
+                        </select>
+                    </div>
+                </div>
+                <fieldset id="publishGit" hidden disabled>
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldGitRepositoryUrl" data-bs-tooltip="Use a public HTTPS repository that JATOS can clone without credentials. The repository must contain a .jas file at its root. Only files already pushed to Git will be available.">
+                            Git repository URL<span class="input-required" data-bs-tooltip="required"></span>
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" type="url" id="publishFieldGitRepositoryUrl" name="git-repository-url" required placeholder="https://github.com/example/study">
+                        </div>
+                    </div>
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldGitRef" data-bs-tooltip="Leave empty for the default branch. Prefer a release tag so others can import the version you tested.">
+                            Branch or tag
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" id="publishFieldGitRef" name="git-ref" maxlength="255" placeholder="Default branch">
+                        </div>
+                    </div>
+                </fieldset>
+                <fieldset id="publishArchive">
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldStudyArchiveUrl" data-bs-tooltip="Host the archive publicly, for example on Zenodo, OSF or GitHub Releases. Enter the direct HTTPS download link.">
+                            Study archive URL<span class="input-required" data-bs-tooltip="required"></span>
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" type="url" id="publishFieldStudyArchiveUrl" name="study-archive-url" required>
+                            <button class="btn btn-sm btn-study mt-2" id="publishDownload" type="button"><i class="bi-download me-1"></i>Download study archive</button>
+                        </div>
+                    </div>
+                </fieldset>
+
+                <hr>
+                <div class="row mb-2">
+                    <label class="col-sm-3 col-form-label" for="publishFieldStudyTitle">
+                        Study title<span class="input-required" data-bs-tooltip="required"></span>
+                    </label>
+                    <div class="col-sm-9">
+                        <input class="form-control" id="publishFieldStudyTitle" name="study-title" required>
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <label class="col-sm-3 col-form-label" for="publishFieldAuthors" data-bs-tooltip="List the people, teams or organizations who created the study and should receive credit. Separate multiple authors with commas.">
+                        Authors<span class="input-required" data-bs-tooltip="required"></span>
+                    </label>
+                    <div class="col-sm-9">
+                        <input class="form-control" id="publishFieldAuthors" name="authors" required placeholder="Separate names with commas">
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <label class="col-sm-3 col-form-label" for="publishFieldDescription" data-bs-tooltip="Describe what someone can do with the study after importing it. JATOS removes Markdown formatting and prefills up to 500 characters of your study description.">
+                        Short description<span class="input-required" data-bs-tooltip="required"></span>
+                    </label>
+                    <div class="col-sm-9">
+                        <textarea class="form-control" id="publishFieldDescription" name="description" rows="3" maxlength="500" required></textarea>
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <label class="col-sm-3 col-form-label" for="publishFieldTags" data-bs-tooltip="Tags help others find your study. Use keywords for the tools, topics or tasks it involves, such as jsPsych, reaction time or Stroop task. Separate tags with commas.">
+                        Tags
+                    </label>
+                    <div class="col-sm-9">
+                        <input class="form-control" id="publishFieldTags" name="tags">
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <label class="col-sm-3 col-form-label" for="publishFieldLicense" data-bs-tooltip="Explain how others may use, modify and share your study. Enter a link to the license terms or an SPDX identifier, a standard short name for a license, such as MIT, Apache-2.0 or CC-BY-4.0.">
+                        License<span class="input-required" data-bs-tooltip="required"></span>
+                    </label>
+                    <div class="col-sm-9">
+                        <input class="form-control" id="publishFieldLicense" name="license" required placeholder="SPDX identifier or license URL">
+                    </div>
+                </div>
+                <div class="row mb-2">
+                    <label class="col-sm-3 col-form-label" for="publishFieldTestedWithJatosVersions" data-bs-tooltip="List the JATOS versions on which you successfully tested this study, separated by commas, for example 3.10.1, 3.12.0. The current version is prefilled. Remove it if you haven’t tested the study on this version.">
+                        Tested with JATOS versions
+                    </label>
+                    <div class="col-sm-9">
+                        <input class="form-control" id="publishFieldTestedWithJatosVersions" name="tested-with-jatos-versions" placeholder="3.10.1, 3.12.0" pattern="\s*\d+\.\d+\.\d+(\s*,\s*\d+\.\d+\.\d+)*\s*" title="Enter versions separated by commas, for example 3.10.1, 3.12.0.">
+                    </div>
+                </div>
+
+                <details class="mt-3">
+                    <summary class="mb-2">Additional information (optional)</summary>
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldStudyVersion" data-bs-tooltip="Enter the study version as major.minor, for example 1.2. Leave blank if you do not version your study.">
+                            Study version
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" id="publishFieldStudyVersion" name="study-version" pattern="[0-9]+[.][0-9]+" title="Enter a version such as 1.2.">
+                        </div>
+                    </div>
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldMinJatosVersion" data-bs-tooltip="The earliest JATOS version required to run this study, for example 3.6.1. Leave blank if you are unsure.">
+                            Minimum JATOS version
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" id="publishFieldMinJatosVersion" name="min-jatos-version" pattern="[0-9]+[.][0-9]+[.][0-9]+" placeholder="3.6.1">
+                        </div>
+                    </div>
+                    <fieldset class="row mb-2" id="publishArchiveSource">
+                        <label class="col-sm-3 col-form-label" for="publishFieldSource" data-bs-tooltip="Link to a page where others can browse the study’s source code, such as a Git repository.">
+                            Source code URL
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" type="url" id="publishFieldSource" name="source">
+                        </div>
+                    </fieldset>
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldPublication" data-bs-tooltip="Link to a paper or preprint describing the study.">
+                            Publication URL
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" type="url" id="publishFieldPublication" name="publication">
+                        </div>
+                    </div>
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldArchive" data-bs-tooltip="Link to a page on Zenodo, OSF or a similar service where people can find a preserved copy of the study or supplementary materials. JATOS does not download files from this link during import.">
+                            Archived materials URL
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" type="url" id="publishFieldArchive" name="archive" placeholder="https://zenodo.org/records/1234567">
+                        </div>
+                    </div>
+                    <div class="row mb-2">
+                        <label class="col-sm-3 col-form-label" for="publishFieldScreenshot" data-bs-tooltip="Direct HTTPS link to a public image showing the study.">
+                            Screenshot URL
+                        </label>
+                        <div class="col-sm-9">
+                            <input class="form-control" type="url" id="publishFieldScreenshot" name="screenshot">
+                        </div>
+                    </div>
+                </details>
+
+                <hr>
+                <label class="form-check">
+                    <input class="form-check-input checkbox-study" type="checkbox" required>
+                    I have permission to publish this study. I checked the study files and listing for participant data,
+                    credentials and other sensitive information.
+                </label>
+                <div class="alert alert-info mt-3 mb-0" role="note">
+                    When you continue, JATOS sends these details to <strong class="publish-host"></strong> to prefill a new issue.
+                    No files are uploaded. You review the issue and decide whether to submit it.
+                    A catalog maintainer reviews your submission before publication.
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Cancel</button>
+                <button type="submit" class="btn btn-study external-link">Continue to <span class="publish-host"></span></button>
+            </div>
+        </form>
+    </div>
+</div>
+
+<script @{helper.CSPNonce.attr} type="module">
+    import * as FormValidation from "@routes.Assets.versioned("lib/jatos-gui/javascripts/formValidation.js")";
+    import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
+
+    const form = document.getElementById("publishStudyForm");
+    const fields = form.elements;
+    const distribution = document.getElementById("publishDistribution");
+    const website = $("#publishCatalogWebsite");
+
+    if (window.common.studyCatalogWebsiteUrl) {
+        website.attr("href", window.common.studyCatalogWebsiteUrl);
+    } else {
+        website.replaceWith(website.text());
+    }
+    if (window.common.studyCatalogPublishUrl) {
+        $(form).find(".publish-host").text(new URL(window.common.studyCatalogPublishUrl).host);
+    }
+
+    $("#publishStudyModal").on("show.bs.modal", function() {
+        form.reset();
+        FormValidation.clear("#publishStudyForm");
+        form.querySelector("details").open = false;
+        Helpers.generateModalSubtitles("#publishStudyModal", {"Study": window.study.title});
+        distribution.value = window.study.gitUrl ? "git" : "archive";
+        updateDistributionFields();
+        fields["git-repository-url"].value = window.study.gitUrl || "";
+        fields["git-ref"].value = window.study.gitRef || "";
+        fields["study-title"].value = window.study.title;
+        fields.authors.value = window.signedinUser.name || "";
+        const description = plainTextDescription();
+        // Avoid splitting a Unicode surrogate pair at the textarea limit.
+        const limit = fields.description.maxLength;
+        fields.description.value = description.slice(0, description.codePointAt(limit - 1) > 0xffff ? limit - 1 : limit);
+        fields["study-archive-url"].placeholder = `https://example.org/study.${window.common.studyArchiveSuffix}`;
+        fields["tested-with-jatos-versions"].value = window.common.jatosVersion.match(/\d+\.\d+\.\d+/)?.[0] || "";
+    });
+
+    function plainTextDescription() {
+        const markdown = String($("#studyDescription").data("markdown") ?? "");
+        // Parse in an inert template so embedded images and scripts stay inactive.
+        const template = document.createElement("template");
+        template.innerHTML = new showdown.Converter().makeHtml(markdown);
+        template.content.querySelectorAll("script, style").forEach(node => node.remove());
+        template.content.querySelectorAll("br, li, p").forEach(node => node.after(" "));
+        return template.content.textContent.replace(/\s+/g, " ").trim();
+    }
+
+    distribution.addEventListener("change", updateDistributionFields);
+
+    // Disabled fields are excluded from both browser validation and FormData.
+    function updateDistributionFields() {
+        const git = distribution.value === "git";
+        $("#publishGit").prop({disabled: !git, hidden: !git});
+        $("#publishArchive, #publishArchiveSource").prop({disabled: git, hidden: git});
+    }
+
+    form.addEventListener("submit", event => {
+        event.preventDefault();
+        if (!window.common.studyCatalogPublishUrl || !validate()) return;
+        const url = new URL(window.common.studyCatalogPublishUrl);
+        url.searchParams.set("title", "Study submission: " + fields["study-title"].value.trim());
+        for (const [name, value] of new FormData(form)) {
+            if (value.trim()) url.searchParams.set(name, value.trim());
+        }
+        window.open(url.href, "_blank", "noopener,noreferrer");
+    });
+
+    // Match the catalog schema's Git ref restrictions, including raw commit IDs.
+    function validGitRef(ref) {
+        return !/[\x00-\x20\x7f~^:?*\[\\]/.test(ref)
+            && !/^(-|\/|@@$)|[/.]$|\.\.|@@\x7b|\/\/|(^|\/)\.|\.lock(\/|$)/.test(ref)
+            && !/^([a-f0-9]{40}|[a-f0-9]{64})$/i.test(ref);
+    }
+
+    function validate() {
+        const ref = fields["git-ref"];
+        ref.setCustomValidity(validGitRef(ref.value) ? "" : "Enter a valid Git branch or tag, or leave blank for the default branch.");
+        for (const input of form.querySelectorAll('input[type="url"]')) {
+            let error = "";
+            if (!input.willValidate) continue;
+            if (input.value && !input.validity.typeMismatch) {
+                const url = new URL(input.value);
+                if (!input.value.startsWith("https://") || url.username || url.password)
+                    error = "Use a public HTTPS URL without credentials.";
+                else if (input.name === "git-repository-url" && /[?#]/.test(input.value))
+                    error = "Use a Git repository URL without a query or fragment.";
+                else if (input.name === "study-archive-url" && input.value.includes("#"))
+                    error = "Use a direct download URL without a fragment.";
+                else if (input.required && (url.pathname === "/" || !/^https:\/\/[^\/@@?#\s]+\/[^#\s]+$/.test(input.value)))
+                    error = "Include a path to the study archive or Git repository and encode any spaces.";
+            }
+            input.setCustomValidity(error);
+        }
+        return FormValidation.validate("#publishStudyForm");
+    }
+</script>

@@ -14,6 +14,8 @@
     window.common.jatosVersion = @StringUtils.javascriptValue(Common.getJatosVersion);
     window.common.isServer = @Common.isServer;
     window.common.isStudyCatalogEnabled = @Common.isStudyCatalogEnabled;
+    window.common.studyCatalogWebsiteUrl = @StringUtils.javascriptValue(Common.getStudyCatalogWebsiteUrl);
+    window.common.studyCatalogPublishUrl = @StringUtils.javascriptValue(Common.getStudyCatalogPublishUrl);
     window.common.realHostUrl = location.protocol + '//' + location.host;
     window.common.jatosUrlBasePath = @StringUtils.javascriptValue(Common.getJatosUrlBasePath);
     window.common.realBaseUrl = window.common.realHostUrl + window.common.jatosUrlBasePath;
@@ -82,6 +84,7 @@
     window.study.localFolderAllowed = @(!general.common.Common.isServer || !general.common.Common.getStudyConnectionsLocalFolderAllowedRoots.isEmpty);
     window.study.localFolderPath = @StringUtils.javascriptValue(Option(new StudyConnectionsAccessor(study.get.getConfiguration).getLocalFolderPath).getOrElse(""));
     window.study.gitUrl = @StringUtils.javascriptValue(Option(new StudyConnectionsAccessor(study.get.getConfiguration).getGitUrl).getOrElse(""));
+    window.study.gitRef = @StringUtils.javascriptValue(Option(new StudyConnectionsAccessor(study.get.getConfiguration).getGitRef).getOrElse(""));
     }
 
     @if(signedinUser.isDefined) {
