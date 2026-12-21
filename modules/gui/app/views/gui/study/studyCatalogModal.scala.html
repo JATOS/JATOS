@@ -274,7 +274,7 @@
         const preview = details.find(".catalog-screenshot");
         if (study.screenshot?.url?.startsWith("https://")) {
             const image = preview.find("img");
-            image.attr("alt", study.screenshot.alt || study.title)
+            image.attr("alt", study.title)
                 .on("load error", event => {
                     preview.find(".spinner-border").remove();
                     preview.find(event.type === "load" ? "img" : "span").prop("hidden", false);

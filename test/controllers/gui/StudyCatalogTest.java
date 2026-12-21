@@ -86,7 +86,7 @@ public class StudyCatalogTest extends JatosTest {
                     if (feeds > (initiallyEmpty ? 2 : 1)) throw new IOException("offline");
                     out.write("""
                             {"schemaVersion":2,"studies":[{"id":"template","title":"Template","tags":[],"badges":[],
-                            "screenshot":{"url":"https://example.org/study.png","alt":"Study preview"},
+                            "screenshot":{"url":"https://example.org/study.png"},
                             "description":"A study","testedWithJatosVersions":["99.0.0","99.1.0"],
                             "distribution":{"type":"archive","url":"https://example.org/template.jzip"}},
                             {"id":"git","title":"Git","description":"Example","distribution":{"type":"git",
