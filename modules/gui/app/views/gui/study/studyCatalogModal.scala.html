@@ -2,18 +2,18 @@
 @(implicit request: RequestHeader)
 
 @* Study catalog Modal *@
-<div class="modal fade" id="studyCatalogModal" tabindex="-1" aria-labelledby="catalogTitle">
+<div class="modal fade" id="studyCatalogModal" tabindex="-1">
     <div class="modal-dialog modal-xl modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content">
             <div class="modal-header">
                 <h5 class="modal-title flex-grow-1" id="catalogTitle"><i class="bi-collection me-2"></i>Study Catalog</h5>
-                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
             </div>
             <div id="catalogControls" class="px-3 pt-3 form-study">
                 <div class="d-flex gap-2 flex-wrap align-items-center">
                     <input type="search" class="form-control flex-fill w-auto" id="catalogSearch"
-                           placeholder="Search studies, authors or tags" aria-label="Search studies, authors or tags">
-                    <select class="form-select w-auto" id="catalogFilter" aria-label="Study type">
+                           placeholder="Search studies, authors or tags">
+                    <select class="form-select w-auto" id="catalogFilter">
                         <option value="">All studies</option>
                         <option value="example">Examples</option>
                         <option value="community">Community</option>
@@ -27,7 +27,7 @@
             <div class="modal-body">
                 <div id="catalogCards" class="row row-cols-1 row-cols-md-2 row-cols-xl-3 g-3"></div>
                 <div class="text-center mt-3" id="catalogMore" hidden>
-                    <button class="btn btn-outline-secondary" type="button" aria-controls="catalogCards">Show more studies</button>
+                    <button class="btn btn-outline-secondary" type="button">Show more studies</button>
                 </div>
             </div>
             <div class="modal-footer">
@@ -58,12 +58,12 @@
 </template>
 
 @* Study catalog entry Modal *@
-<div class="modal fade" id="studyCatalogEntryModal" tabindex="-1" aria-labelledby="catalogEntryTitle">
+<div class="modal fade" id="studyCatalogEntryModal" tabindex="-1">
     <div class="modal-dialog modal-lg modal-dialog-scrollable modal-fullscreen-md-down">
         <div class="modal-content">
             <div class="modal-header align-items-start">
                 <h5 class="modal-title flex-grow-1 text-break" id="catalogEntryTitle"></h5>
-                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+                <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
                 <template id="catalogDetailsTemplate">
