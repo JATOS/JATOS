@@ -305,7 +305,8 @@
             if (!value) dd.prev("dt").addBack().remove();
             else if (field === "tags") addTags(dd, value);
             else if (String(value).startsWith("https://")) {
-                Helpers.cloneTemplate("catalogLinkTemplate").attr("href", value).text(value).appendTo(dd);
+                Helpers.cloneTemplate("catalogLinkTemplate").attr("href", value)
+                    .addClass(field === "archive" ? "download-link" : "external-link").text(value).appendTo(dd);
             } else dd.text(value);
         });
         const canImport = study.compatible && (!isGit || study.gitOriginAllowed);

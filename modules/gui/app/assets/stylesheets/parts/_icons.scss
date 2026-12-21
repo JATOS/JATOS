@@ -9,6 +9,22 @@
     opacity: 0.4;
 }
 
+.external-link::after,
+.download-link::after {
+    display: inline-block;
+    font-family: 'bootstrap-icons';
+    font-synthesis: none;
+    margin-left: 0.25em;
+}
+
+.external-link::after {
+    content: "\f1c5"; // bi-box-arrow-up-right
+}
+
+.download-link::after {
+    content: "\f30a"; // bi-download
+}
+
 // Icon to indicate that this form field is required
 .input-required::after {
     font-family: 'bootstrap-icons';

@@ -45,7 +45,7 @@
     }
 
     if(window.common.termsOfUseUrl) {
-        Alerts.info(`By using this application you agree to the <a href="${Helpers.escapeHtml(window.common.termsOfUseUrl)}" target="_blank">Terms of Use</a>.`, 0, false);
+        Alerts.info(`By using this application you agree to the <a class="external-link" href="${Helpers.escapeHtml(window.common.termsOfUseUrl)}" target="_blank">Terms of Use</a>.`, 0, false);
     }
 
     $("#homeJatosVersion").text(window.common.jatosVersion);

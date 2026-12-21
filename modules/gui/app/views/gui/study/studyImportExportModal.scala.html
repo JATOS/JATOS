@@ -126,7 +126,7 @@
     function generateModalSubtitles(previewData) {
         const details = {"Study": window.study.title};
         if (operation.git) {
-            details.Repository = $("<a>").attr({
+            details.Repository = $("<a>").addClass("external-link").attr({
                 href: previewData.gitUrl,
                 target: "_blank",
                 rel: "noopener noreferrer"
