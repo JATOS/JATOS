@@ -13,7 +13,7 @@
             </div>
             <div class="modal-body">
                 <form id="aiProxyForm">
-                    <div class="row mb-3">
+                    <div class="row mb-2">
                         <label for="aiProvider" class="col-sm-3 col-form-label" data-bs-tooltip="Configure one provider at a time. Save changes before selecting another provider.">Provider</label>
                         <div class="col-sm-9">
                             <select id="aiProvider" class="form-select">
@@ -28,7 +28,7 @@
                     <div id="aiProxySourceInfo" class="alert alert-info" role="status">
                         <span id="aiProxySource"></span>
                     </div>
-                    <div class="row mb-3" id="aiRemoveRow">
+                    <div class="row mb-2" id="aiRemoveRow">
                         <label class="col-sm-3 col-form-label" for="aiRemove" data-bs-tooltip="Removes configuration at this scope when you save. Inherited properties then apply.">Remove configuration</label>
                         <div class="col-sm-9 pt-2">
                             <label class="switch no-info-icon">
@@ -38,7 +38,7 @@
                         </div>
                     </div>
                     <fieldset id="aiFields">
-                        <div class="row mb-3">
+                        <div class="row mb-2">
                             <label for="aiAllowed" class="col-sm-3 col-form-label">Enable OpenAI</label>
                             <div class="col-sm-9 pt-2">
                                 <label class="switch no-info-icon">
@@ -48,7 +48,7 @@
                             </div>
                         </div>
                         <p id="aiOpenAiCompatibleInfo" class="small d-none">An administrator must configure the server address for the OpenAI-compatible server (e.g. Ollama). An API key is optional.</p>
-                        <div class="row mb-3" id="aiSecretRow">
+                        <div class="row mb-2" id="aiSecretRow">
                             <label for="aiSecret" class="col-sm-3 col-form-label">API key</label>
                             <div class="col-sm-9">
                                 <div class="input-group">
@@ -60,43 +60,43 @@
                                 <p class="small mt-2 mb-0">Stored API keys are never displayed.</p>
                             </div>
                         </div>
-                        <div class="row mb-3">
+                        <div class="row mb-2">
                             <label for="aiPaths" class="col-sm-3 col-form-label" data-bs-tooltip="Comma-separated absolute API paths. * matches within one segment, e.g. /v1/models/*:generateContent. A trailing /* also allows nested paths; /* matches all paths. No ** or regex. Only supported endpoints can be allowed.">Allowed API paths</label>
                             <div class="col-sm-9">
                                 <input id="aiPaths" name="config.ai.openai.proxy.allowedPaths" class="form-control" required>
                             </div>
                         </div>
-                        <div class="row mb-3" id="aiOrganizationRow">
+                        <div class="row mb-2" id="aiOrganizationRow">
                             <label for="aiOrganization" class="col-sm-3 col-form-label" data-bs-tooltip="Optional OpenAI organization header. Leave blank to omit it.">Organization ID</label>
                             <div class="col-sm-9">
                                 <input id="aiOrganization" name="config.ai.openai.proxy.organizationId" class="form-control" maxlength="255">
                             </div>
                         </div>
-                        <div class="row mb-3" id="aiProjectRow">
+                        <div class="row mb-2" id="aiProjectRow">
                             <label for="aiProject" class="col-sm-3 col-form-label" data-bs-tooltip="Optional OpenAI project header. Leave blank to omit it.">Project ID</label>
                             <div class="col-sm-9">
                                 <input id="aiProject" name="config.ai.openai.proxy.projectId" class="form-control" maxlength="255">
                             </div>
                         </div>
-                        <div class="row mb-3 d-none" id="aiVersionRow">
+                        <div class="row mb-2 d-none" id="aiVersionRow">
                             <label for="aiVersion" class="col-sm-3 col-form-label">API version</label>
                             <div class="col-sm-9">
                                 <input id="aiVersion" name="config.ai.anthropic.proxy.apiVersion" class="form-control" maxlength="10" placeholder="YYYY-MM-DD">
                             </div>
                         </div>
-                        <div class="row mb-3 d-none" id="aiWorkspaceRow">
+                        <div class="row mb-2 d-none" id="aiWorkspaceRow">
                             <label for="aiWorkspace" class="col-sm-3 col-form-label" data-bs-tooltip="Required for organization-scoped Anthropic keys. Leave blank for workspace-scoped keys.">Workspace ID</label>
                             <div class="col-sm-9">
                                 <input id="aiWorkspace" name="config.ai.anthropic.proxy.workspaceId" class="form-control" maxlength="255">
                             </div>
                         </div>
-                        <div class="row mb-3">
+                        <div class="row mb-2">
                             <label for="aiLimit" class="col-sm-3 col-form-label" data-bs-tooltip="The maximum number of API calls allowed per study run. Set to -1 for unlimited calls.">Calls per study run</label>
                             <div class="col-sm-9">
                                 <input id="aiLimit" class="form-control" name="config.ai.openai.proxy.callLimit" type="number" min="-1" max="2147483647" required>
                             </div>
                         </div>
-                        <div class="row mb-3">
+                        <div class="row mb-2">
                             <label for="aiTimeout" class="col-sm-3 col-form-label" data-bs-tooltip="The time (in seconds) JATOS will wait for an answer from the API.">Timeout in seconds</label>
                             <div class="col-sm-9">
                                 <input id="aiTimeout" class="form-control" name="config.ai.openai.proxy.timeoutSeconds" type="number" min="1" max="86400" required>

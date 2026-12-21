@@ -11,7 +11,7 @@
             </div>
             <div class="modal-body">
                 <form id="studyConnectionsForm" class="form-study" autocomplete="off">
-                    <div class="row mb-3">
+                    <div class="row mb-2">
                         <label class="col-sm-3 col-form-label" for="studyConnectionType" data-bs-tooltip="Edit one connection at a time. Saving or disconnecting it leaves the other connection unchanged.">Connection<span class="input-required" data-bs-tooltip="required"></span></label>
                         <div class="col-sm-9">
                             <select class="form-select" id="studyConnectionType" name="type">
@@ -21,7 +21,7 @@
                             </select>
                         </div>
                     </div>
-                    <div class="row mb-3" id="studyConnectionDisconnectRow">
+                    <div class="row mb-2" id="studyConnectionDisconnectRow">
                         <label class="col-sm-3 col-form-label" for="studyConnectionDisconnect" data-bs-tooltip="Removes only the selected connection settings when you save. Other connections and study content are kept.">Remove connection</label>
                         <div class="col-sm-9 pt-2">
                             <label class="switch no-info-icon">
@@ -31,13 +31,13 @@
                         </div>
                     </div>
                     <div id="studyConnectionGit" class="d-none">
-                        <div class="row mb-3">
+                        <div class="row mb-2">
                             <label class="col-sm-3 col-form-label" for="studyConnectionGitUrl" data-bs-tooltip="HTTPS only. Do not put a username or token in the URL.">Repository URL<span class="input-required" data-bs-tooltip="required"></span></label>
                             <div class="col-sm-9">
                                 <input class="form-control" id="studyConnectionGitUrl" name="git.url" type="url" maxlength="2048" placeholder="https://github.com/your-account/your-study.git">
                             </div>
                         </div>
-                        <div class="row mb-3">
+                        <div class="row mb-2">
                             <label class="col-sm-3 col-form-label" for="studyConnectionGitRef" data-bs-tooltip="Leave empty for the default branch. Commit IDs are not supported.">Branch or tag</label>
                             <div class="col-sm-9">
                                 <input class="form-control" id="studyConnectionGitRef" name="git.ref" maxlength="255" placeholder="Default branch">
@@ -47,7 +47,7 @@
                             <div class="card-title px-2">
                                 <h5 data-bs-tooltip="JATOS selects Git credentials in this order: study credentials configured in Study Connections; the study owner's credentials from Git credentials in the user sidebar; then JATOS-wide credentials configured by the administrator. Owner and JATOS-wide credentials are used only when their Git origin matches the repository. If none apply, access is anonymous. Selecting Anonymous access skips all credentials. Failed authentication does not fall back to another source.">Git credentials</h5>
                             </div>
-                            <div class="row mb-3">
+                            <div class="row mb-2">
                                 <label class="col-sm-3 col-form-label" for="studyConnectionAnonymous" data-bs-tooltip="When checked, connect without credentials. When unchecked, use study, owner, or global credentials when available; otherwise connect anonymously.">Anonymous access</label>
                                 <div class="col-sm-9 pt-2">
                                     <label class="switch no-info-icon">
@@ -56,12 +56,12 @@
                                     </label>
                                 </div>
                             </div>
-                            <div class="row mb-3">
+                            <div class="row mb-2">
                                 <div class="col-sm-9 offset-sm-3">
                                     <span id="studyConnectionCredentialStatus" class="text-muted" role="status"></span>
                                 </div>
                             </div>
-                            <div id="studyConnectionRemoveCredentialsRow" class="row mb-3 d-none">
+                            <div id="studyConnectionRemoveCredentialsRow" class="row mb-2 d-none">
                                 <label class="col-sm-3 col-form-label" for="studyConnectionRemoveCredentials" data-bs-tooltip="Removes only this study's Git credentials. The connection, including the repository URL and branch, is kept.">Remove study credentials</label>
                                 <div class="col-sm-9 pt-2">
                                     <label class="switch no-info-icon">
@@ -71,13 +71,13 @@
                                 </div>
                             </div>
                             <div id="studyConnectionCredentials" class="d-none">
-                                <div class="row mb-3">
+                                <div class="row mb-2">
                                     <label class="col-sm-3 col-form-label" for="studyConnectionUsername">Git username</label>
                                     <div class="col-sm-9">
                                         <input class="form-control" id="studyConnectionUsername" name="git.credentials.username" maxlength="255" autocomplete="off">
                                     </div>
                                 </div>
-                                <div class="row mb-3">
+                                <div class="row mb-2">
                                     <label class="col-sm-3 col-form-label" for="studyConnectionSecret" data-bs-tooltip="Leave the password/token empty to keep the stored secret. Changing the username requires entering a password/token again.">Password or access token</label>
                                     <div class="col-sm-9">
                                         <div class="input-group">
@@ -92,7 +92,7 @@
                             </div>
                         </div>
                     </div>
-                    <div id="studyConnectionFolder" class="row d-none mb-3">
+                    <div id="studyConnectionFolder" class="row d-none mb-2">
                         <label class="col-sm-3 col-form-label" for="studyConnectionLocalFolderPath" data-bs-tooltip="An existing folder on the computer running JATOS. This is not necessarily this browser's computer. If allowed roots are configured, the folder must be within one of them.">Folder path<span class="input-required" data-bs-tooltip="required"></span></label>
                         <div class="col-sm-9">
                             <input class="form-control" id="studyConnectionLocalFolderPath" name="localFolder.path" maxlength="4096" placeholder="/absolute/path/to/study">

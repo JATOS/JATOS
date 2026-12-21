@@ -12,14 +12,14 @@
             <div class="modal-body">
                 <form id="studyImportExportForm" class="form-study">
                     <p id="studyImportExportExplanation"></p>
-                    <div class="row mb-3">
+                    <div class="row mb-2">
                         <label class="col-4 col-form-label" for="studyImportExportProperties" data-bs-tooltip="Replace properties in the destination. Import adds or updates included components and inactivates omitted components. Export writes the study properties and components to the .jas file.">Properties</label>
                         <div class="col-8 pt-2"><label class="switch no-info-icon">
                             <input class="form-check-input checkbox-study" id="studyImportExportProperties" name="properties" type="checkbox">
                             <span class="slider slider-study round"></span>
                         </label><div id="studyImportExportPropertiesAbsent" class="form-text d-none">No .jas file; existing properties are kept.</div></div>
                     </div>
-                    <div class="row mb-3">
+                    <div class="row mb-2">
                         <label class="col-4 col-form-label" for="studyImportExportAssets" data-bs-tooltip="Should the study assets directory be overwritten? This directory contains the study's files like HTML, CSS, and JavaScript files and images. Selected assets are replaced completely, never merged. An empty assets/ directory removes all existing assets.">Assets</label>
                         <div class="col-8 pt-2"><label class="switch no-info-icon">
                             <input class="form-check-input checkbox-study" id="studyImportExportAssets" name="assets" type="checkbox">
