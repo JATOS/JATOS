@@ -44,6 +44,8 @@
     Helpers.triggerButtonByEnter("#batchCreatorModal", "#batchCreatorConfirmed");
 
     $("#batchCreatorConfirmed").click(function(event) {
+        if (!FormValidation.validate("#batchCreatorForm")) return;
+
         $.ajax({
             type: 'POST',
             url: window.routes.Api.createBatch(window.study.id),

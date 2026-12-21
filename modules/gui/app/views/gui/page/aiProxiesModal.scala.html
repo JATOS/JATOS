@@ -12,7 +12,7 @@
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <form id="aiProxyForm">
+                <form id="aiProxyForm" novalidate>
                     <div class="row mb-2">
                         <label for="aiProvider" class="col-sm-3 col-form-label" data-bs-tooltip="Configure one provider at a time. Save changes before selecting another provider.">Provider</label>
                         <div class="col-sm-9">
@@ -274,8 +274,8 @@
     form.on("submit", function(event) {
         event.preventDefault();
         if (saveButtons.prop("disabled")) return;
-        FormValidation.clear("#aiProxyForm");
         alerts.hideAll();
+        if (!FormValidation.validate("#aiProxyForm")) return;
         form.find("input, select, button").prop("disabled", true);
         saveButtons.prop("disabled", true);
         $("#aiRemove").prop("disabled", true);

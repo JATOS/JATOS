@@ -10,7 +10,7 @@
                 <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
             </div>
             <div class="modal-body">
-                <form id="studyConnectionsForm" class="form-study" autocomplete="off">
+                <form id="studyConnectionsForm" class="form-study" autocomplete="off" novalidate>
                     <div class="row mb-2">
                         <label class="col-sm-3 col-form-label" for="studyConnectionType" data-bs-tooltip="Edit one connection at a time. Saving or disconnecting it leaves the other connection unchanged.">Connection<span class="input-required" data-bs-tooltip="required"></span></label>
                         <div class="col-sm-9">
@@ -34,7 +34,7 @@
                         <div class="row mb-2">
                             <label class="col-sm-3 col-form-label" for="studyConnectionGitUrl" data-bs-tooltip="HTTPS only. Do not put a username or token in the URL.">Repository URL<span class="input-required" data-bs-tooltip="required"></span></label>
                             <div class="col-sm-9">
-                                <input class="form-control" id="studyConnectionGitUrl" name="git.url" type="url" maxlength="2048" placeholder="https://github.com/your-account/your-study.git">
+                                <input class="form-control" id="studyConnectionGitUrl" name="git.url" type="url" required maxlength="2048" placeholder="https://github.com/your-account/your-study.git">
                             </div>
                         </div>
                         <div class="row mb-2">
@@ -95,7 +95,7 @@
                     <div id="studyConnectionFolder" class="row d-none mb-2">
                         <label class="col-sm-3 col-form-label" for="studyConnectionLocalFolderPath" data-bs-tooltip="An existing folder on the computer running JATOS. This is not necessarily this browser's computer. If allowed roots are configured, the folder must be within one of them.">Folder path<span class="input-required" data-bs-tooltip="required"></span></label>
                         <div class="col-sm-9">
-                            <input class="form-control" id="studyConnectionLocalFolderPath" name="localFolder.path" maxlength="4096" placeholder="/absolute/path/to/study">
+                            <input class="form-control" id="studyConnectionLocalFolderPath" name="localFolder.path" required maxlength="4096" placeholder="/absolute/path/to/study">
                         </div>
                     </div>
                 </form>
@@ -255,11 +255,11 @@
     form.on("submit", function(event) {
         event.preventDefault();
         if (save.prop("disabled")) return;
-        FormValidation.clear("#studyConnectionsForm");
+        alerts.hideAll();
+        if (!FormValidation.validate("#studyConnectionsForm")) return;
         $("#studyConnectionsModal button").prop("disabled", true);
         form.find("input, select").prop("disabled", true);
         save.prop("disabled", true);
-        alerts.hideAll();
 
         const jsonData = getStudyConnectionFormData();
         $.ajax({

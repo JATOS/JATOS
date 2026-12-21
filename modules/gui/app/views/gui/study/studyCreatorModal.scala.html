@@ -42,6 +42,8 @@
     Helpers.triggerButtonByEnter("#studyCreatorModal", "#studyCreatorConfirmed");
 
     $("#studyCreatorConfirmed").click(function(event) {
+        if (!FormValidation.validate("#studyCreatorForm")) return;
+
         $.ajax({
             type : 'POST',
             url : `${window.routes.Api.importOrCreateStudy}?renameAssets=false`,

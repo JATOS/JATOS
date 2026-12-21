@@ -29,7 +29,7 @@
                             Amount
                         </label>
                         <div class="col-sm-5 col-md-3">
-                            <input type="number" min="1" max="100" value="1" class="form-control" id="studyLinksCreatorAmount" name="amount">
+                            <input type="number" min="1" max="100" value="1" class="form-control" id="studyLinksCreatorAmount" name="amount" required>
                         </div>
                     </div>
                 </form>
@@ -83,6 +83,8 @@
     });
 
     $("#studyLinksCreatorConfirmed").click(function(event) {
+        if (!FormValidation.validate("#studyLinksCreatorForm")) return;
+
         const batch = $('#studyLinksCreatorModal').data('batch');
         const type = $('#studyLinksCreatorModal').data('type');
         const comment = $('#studyLinksCreatorComment').val();

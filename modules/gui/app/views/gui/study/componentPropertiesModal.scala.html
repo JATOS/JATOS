@@ -139,6 +139,8 @@
     }
 
     $("#componentPropertiesConfirmed").click(async function(event) {
+        if (!FormValidation.validate("#componentPropertiesForm")) return;
+
         const oldFileName = $('#componentPropertiesModal').data().htmlFilePath;
         const newFileName = $('#componentPropertiesFormHtmlFilePath').val().trim();
         if (!oldFileName || oldFileName == newFileName) {

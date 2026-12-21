@@ -9,7 +9,7 @@
                 <h5 class="modal-title text-truncate flex-grow-1">Import study from local folder</h5>
                 <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
             </div>
-            <form id="localFolderStudyForm" class="form-study">
+            <form id="localFolderStudyForm" class="form-study" novalidate>
                 <div class="modal-body">
                     <div class="row mb-2">
                         <label for="localFolderStudyPath" class="col-sm-3 col-form-label" data-bs-tooltip="An existing folder on the computer running JATOS. This is not necessarily this browser's computer. The allowed roots might be restrict in JATOS configuration.">Folder path<span class="input-required" data-bs-tooltip="required"></span></label>
@@ -46,8 +46,8 @@
     form.on("submit", function(event) {
         event.preventDefault();
         if (button.prop("disabled")) return;
-        FormValidation.clear("#localFolderStudyForm");
         alerts.hideAll();
+        if (!FormValidation.validate("#localFolderStudyForm")) return;
         const data = {connection: {localFolder: {path: $("#localFolderStudyPath").val()}}};
         form.find("input, button").prop("disabled", true);
         $.ajax({

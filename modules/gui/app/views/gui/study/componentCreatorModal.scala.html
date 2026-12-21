@@ -63,6 +63,8 @@
     });
 
     $("#componentCreatorConfirmed").click(function(event) {
+        if (!FormValidation.validate("#componentCreatorForm")) return;
+
         $.ajax({
             type : 'POST',
             url : window.routes.Api.createComponent(window.study.id),

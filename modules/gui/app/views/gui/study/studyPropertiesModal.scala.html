@@ -164,6 +164,8 @@
     });
 
     $("#studyPropertiesConfirmed").click(function() {
+        if (!FormValidation.validate("#studyPropertiesForm")) return;
+
         const studyId = $('#studyPropertiesModal').data().id;
 
         const properties = {
