@@ -7,7 +7,7 @@
         <div class="modal-content">
             <div class="modal-header align-items-start">
                 <h5 class="modal-title text-truncate flex-grow-1">
-                    <span data-bs-tooltip="JATOS sends requests on your study’s behalf, keeping your API key out of participant browsers."><i class="bi-stars me-2"></i>AI providers</span>
+                    <span data-bs-tooltip="JATOS sends requests on your study’s behalf, keeping your API key out of participant browsers."><i class="bi-stars me-2"></i><span id="aiProvidersTitle">AI providers</span></span>
                 </h5>
                 <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
             </div>
@@ -135,6 +135,7 @@
     $("#aiProxiesModal").on("show.bs.modal", function(event) {
         form[0].reset();
         isStudyScope = $(event.relatedTarget).data("ai-scope") === "study";
+        $("#aiProvidersTitle").text(isStudyScope ? "AI providers" : "My AI providers");
         Helpers.generateModalSubtitles("#aiProxiesModal", isStudyScope
             ? {"Study": window.study.title} : {"Username": window.signedinUser.username});
         form.toggleClass("form-study", isStudyScope).toggleClass("form-admin", !isStudyScope);
