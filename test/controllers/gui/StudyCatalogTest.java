@@ -106,7 +106,7 @@ public class StudyCatalogTest extends JatosTest {
         } catch (IOException e) {
             throw new AssertionError(e);
         }
-        application = new GuiceApplicationBuilder().configure("jatos.studyCatalog.url", FEED)
+        application = new GuiceApplicationBuilder().configure("jatos.studyCatalog.feedUrl", FEED)
                 .configure("jatos.studyCatalog.maxFeedSize", "1 MiB")
                 .overrides(bind(GitStudyRepositoryIO.class).toInstance(gitIO))
                 .overrides(bind(CatalogDownload.class).toInstance(downloader)).build();

@@ -35,6 +35,49 @@ public class CommonConfigurationTest {
     }
 
     @Test
+    public void catalogFeedDefaultsToOfficialFeed() {
+        configure(Map.of());
+        assertEquals("https://jatos.github.io/study-catalog/studies.json", Common.getStudyCatalogFeedUrl());
+    }
+
+    @Test
+    public void catalogWebsiteIsIndependentOfFeed() {
+        String website = "jatos.studyCatalog.websiteUrl";
+        String feed = "jatos.studyCatalog.feedUrl";
+        String privateFeed = "https://example.org/studies.json";
+        String privateWebsite = "https://example.org/catalog";
+        configure(Map.of(feed, privateFeed));
+        assertEquals("https://www.jatos.org/Study-Catalog", Common.getStudyCatalogWebsiteUrl());
+        configure(Map.of(feed, privateFeed, website, privateWebsite));
+        assertEquals(privateWebsite, Common.getStudyCatalogWebsiteUrl());
+        configure(Map.of(website, ""));
+        assertEquals("", Common.getStudyCatalogWebsiteUrl());
+        configure(Map.of("jatos.studyCatalog.enabled", false, website, privateWebsite));
+        assertEquals("", Common.getStudyCatalogWebsiteUrl());
+        rejects(website, "http://example.org/catalog");
+        rejects(website, "https://private-value@example.org/catalog");
+    }
+
+    @Test
+    public void catalogSubmissionFormIsIndependentOfFeed() {
+        String feed = "jatos.studyCatalog.feedUrl";
+        String form = "jatos.studyCatalog.publishUrl";
+        String privateFeed = "https://example.org/studies.json";
+        String privateForm = "https://example.org/issues/new?template=submit-study.yml";
+        configure(Map.of(feed, privateFeed));
+        assertEquals("https://github.com/JATOS/study-catalog/issues/new?template=submit-study.yml",
+                Common.getStudyCatalogPublishUrl());
+        configure(Map.of(feed, privateFeed, form, privateForm));
+        assertEquals(privateForm, Common.getStudyCatalogPublishUrl());
+        configure(Map.of(form, ""));
+        assertEquals("", Common.getStudyCatalogPublishUrl());
+        configure(Map.of("jatos.studyCatalog.enabled", false, form, privateForm));
+        assertEquals("", Common.getStudyCatalogPublishUrl());
+        rejects(form, "http://example.org/issues/new");
+        rejects(form, "https://private-value@example.org/issues/new");
+    }
+
+    @Test
     public void checksNumericBoundsAndRuntimePrecision() {
         rejects("jatos.studyArchive.maxEntries", 0);
         rejects("jatos.studyArchive.maxEntries", 1.5);
@@ -71,7 +114,7 @@ public class CommonConfigurationTest {
 
     @Test
     public void checksLocationsAndDoesNotEchoSecrets() {
-        rejects("jatos.studyCatalog.url", "https://private-value@example.org/feed");
+        rejects("jatos.studyCatalog.feedUrl", "https://private-value@example.org/feed");
         rejects("jatos.studyCatalog.allowedPrivateHosts", List.of("bad host"));
         rejects("jatos.mcp.allowedOrigins", List.of("https://example.org/path"));
         rejects("jatos.studyConnections.git.credentials.origin", "https://private-value@example.org");
@@ -132,7 +175,7 @@ public class CommonConfigurationTest {
                 Map.entry("jatos.studyResult.lastSeenDate.updateThreshold", 0),
                 Map.entry("jatos.studyCatalog.cacheDuration", "0s"),
                 Map.entry("jatos.studyCatalog.enabled", false),
-                Map.entry("jatos.studyCatalog.url", ""),
+                Map.entry("jatos.studyCatalog.feedUrl", ""),
                 Map.entry("jatos.studyCatalog.allowedGitOrigins", List.of("invalid")),
                 Map.entry("jatos.mcp.enabled", false),
                 Map.entry("jatos.mcp.apiTimeout", "0s")));

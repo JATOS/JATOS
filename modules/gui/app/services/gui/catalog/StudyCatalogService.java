@@ -73,7 +73,7 @@ public class StudyCatalogService {
         if (refresh || (!cacheIsFresh() && !retryDelayed())) {
             try {
                 var bytes = new ByteArrayOutputStream();
-                catalogDownload.download(Common.getStudyCatalogUrl(), bytes, Common.getStudyCatalogMaxFeedSize());
+                catalogDownload.download(Common.getStudyCatalogFeedUrl(), bytes, Common.getStudyCatalogMaxFeedSize());
                 try {
                     cached = validate(Json.parse(bytes.toByteArray()), Common.getJatosVersion());
                 } catch (RuntimeException e) {

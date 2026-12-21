@@ -201,7 +201,9 @@ public class Common {
     private static String studyConnectionsGitIdentityEmail;
     private static boolean studyConnectionsGitIdentityUseUserDetails;
     private static boolean studyCatalogEnabled;
-    private static String studyCatalogUrl;
+    private static String studyCatalogFeedUrl;
+    private static String studyCatalogWebsiteUrl;
+    private static String studyCatalogPublishUrl;
     private static Duration studyCatalogCacheDuration;
     private static long studyCatalogMaxFeedSize;
     private static long studyCatalogMaxDownloadSize;
@@ -432,7 +434,9 @@ public class Common {
         studyConnectionsGitIdentityEmail = nonBlank(config, "jatos.studyConnections.git.identity.email");
         studyConnectionsGitIdentityUseUserDetails = config.getBoolean("jatos.studyConnections.git.identity.useUserDetails");
         studyCatalogEnabled = config.getBoolean("jatos.studyCatalog.enabled");
-        studyCatalogUrl = config.getString("jatos.studyCatalog.url");
+        studyCatalogFeedUrl = config.getString("jatos.studyCatalog.feedUrl");
+        studyCatalogWebsiteUrl = catalogLink(config, "websiteUrl");
+        studyCatalogPublishUrl = catalogLink(config, "publishUrl");
         studyCatalogCacheDuration = config.getDuration("jatos.studyCatalog.cacheDuration");
         studyCatalogMaxFeedSize = config.getBytes("jatos.studyCatalog.maxFeedSize");
         studyCatalogMaxDownloadSize = config.getBytes("jatos.studyCatalog.maxDownloadSize");
@@ -615,11 +619,22 @@ public class Common {
     }
 
     /**
+     * Reads an optional HTTPS link. An empty URL disables the link.
+     */
+    private static String catalogLink(Config config, String key) {
+        if (!studyCatalogEnabled) return "";
+        String path = "jatos.studyCatalog." + key;
+        String url = config.getString(path).trim();
+        require(url.isEmpty() || HttpUtils.isValidUrl(url, "https"), path, "Expected an HTTPS URL or an empty string.");
+        return url;
+    }
+
+    /**
      * Checks the catalog URL, cache duration, download limits and trusted private hosts.
      */
     private static void validateCatalog() {
         String prefix = "jatos.studyCatalog.";
-        require(HttpUtils.isValidUrl(studyCatalogUrl, "https"), prefix + "url", "Expected an HTTPS catalog URL.");
+        require(HttpUtils.isValidUrl(studyCatalogFeedUrl, "https"), prefix + "feedUrl", "Expected an HTTPS catalog feed URL.");
         checkDuration(prefix + "cacheDuration", studyCatalogCacheDuration, Duration.ZERO);
         checkMillis(prefix + "downloadTimeout", studyCatalogDownloadTimeout);
         require(studyCatalogMaxFeedSize > 0, prefix + "maxFeedSize", "Expected a positive size.");
@@ -1998,8 +2013,22 @@ public class Common {
     /**
      * HTTPS URL of the Study Catalog feed.
      */
-    public static String getStudyCatalogUrl() {
-        return studyCatalogUrl;
+    public static String getStudyCatalogFeedUrl() {
+        return studyCatalogFeedUrl;
+    }
+
+    /**
+     * Returns the catalog website URL, or an empty string when no link should be shown.
+     */
+    public static String getStudyCatalogWebsiteUrl() {
+        return studyCatalogWebsiteUrl;
+    }
+
+    /**
+     * Returns the submission form URL, or an empty string when publishing is disabled.
+     */
+    public static String getStudyCatalogPublishUrl() {
+        return studyCatalogPublishUrl;
     }
 
     /**
