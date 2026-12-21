@@ -1,6 +1,8 @@
 package services.gui.mcp;
 
+import general.common.Common;
 import org.junit.Test;
+import org.mockito.Mockito;
 import play.libs.Json;
 
 import static org.assertj.core.api.Assertions.*;
@@ -9,6 +11,15 @@ import static org.assertj.core.api.Assertions.*;
  * Unit tests for the tool catalog's API mappings and argument validation.
  */
 public class McpToolsTest {
+    @Test
+    public void usesConfiguredArchiveSuffixInToolDescriptions() {
+        try (var common = Mockito.mockStatic(Common.class)) {
+            common.when(Common::getStudyArchiveSuffix).thenReturn("custom");
+            assertThat(McpTools.list().toString()).containsOnlyOnce("local study archive (.custom)")
+                    .containsOnlyOnce("as a study archive (.custom)");
+        }
+    }
+
     @Test
     public void resolvesTextAssetWrites() {
         var args = Json.newObject().put("study_id", 7).put("filepath", "js/my script.js").put("content", "你好\n");

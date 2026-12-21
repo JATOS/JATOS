@@ -23,7 +23,7 @@
                 <li class="study-catalog-action d-none"><hr class="dropdown-divider"></li>
                 <li data-bs-dismiss="offcanvas" data-bs-target="#studySidebar">
                     <button class="dropdown-item" id="importStudy" type="button">
-                        <i class="bi-file-zip pe-1"></i>Import Archive (jzip)
+                        <i class="bi-file-zip pe-1"></i>Import Archive (.<span id="importArchiveSuffix"></span>)
                     </button>
                 </li>
                 <li data-bs-dismiss="offcanvas" data-bs-target="#studySidebar">
@@ -64,6 +64,8 @@
 <script @{helper.CSPNonce.attr} type="module">
     import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
+
+    $("#importArchiveSuffix").text(window.common.studyArchiveSuffix);
 
     // Show both the sidebar and home page catalog actions to users who can import studies.
     if (window.common.isStudyCatalogEnabled && (window.signedinUser.isUser ||

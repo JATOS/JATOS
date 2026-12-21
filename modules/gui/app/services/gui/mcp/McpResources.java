@@ -55,11 +55,11 @@ public final class McpResources {
                 # Using the JATOS HTTP API
                 
                 Use the same public scheme and host as your MCP connection. The API base path on that host is:
-                `%s`
+                `%1$s`
                 Preserve the deployment prefix. Do not use the server's internal loopback address.
                 
                 ## OpenAPI specification
-                Fetch this installation's OpenAPI specification with GET `%s` on the same public
+                Fetch this installation's OpenAPI specification with GET `%2$s` on the same public
                 scheme and host as your MCP connection.
                 The YAML's paths already include `/jatos/api/v1`; prepend only the deployment prefix,
                 not the API base path again. This resource provides guidance, not the full specification.
@@ -80,12 +80,12 @@ public final class McpResources {
                 The following endpoint paths are relative to the API base path above:
                 
                 - Import a study: POST `/studies` with `Content-Type: application/zip` and the raw
-                  `.jzip` file body (for example curl's `--data-binary @study.jzip`). Multipart upload
-                  is also supported with file field `study`. A `.jzip` must be a valid JATOS study
+                  `.%3$s` file body (for example curl's `--data-binary @study.%3$s`). Multipart upload
+                  is also supported with file field `study`. A `.%3$s` must be a valid JATOS study
                   archive, not merely a ZIP of assets. Importing an existing study UUID can overwrite
                   data; consult the specification and choose `keepProperties`, `keepAssets`,
                   `keepCurrentAssetsName`, and `renameAssets` deliberately.
-                - Export a study: GET `/studies/{id}` and save the response bytes as a `.jzip` file.
+                - Export a study: GET `/studies/{id}` and save the response bytes as a `.%3$s` file.
                   Export requires USER permission. To inspect JSON properties instead, use
                   GET `/studies/{id}/properties`.
                 - Upload an asset: POST `/studies/{id}/assets/{filepath}` as multipart/form-data,
@@ -94,11 +94,12 @@ public final class McpResources {
                   path segment. Existing files are replaced. Binary assets are supported by this API.
                 - Download an asset: GET `/studies/{id}/assets/{filepath}` and save the raw response.
                 
-                Configured file limits on this installation: study archives %s; study assets %s.
+                Configured file limits on this installation: study archives %4$s; study assets %5$s.
                 Reverse proxies may impose additional limits. Direct API transfers do not pass through
                 the MCP request/response size limits. For other operations and exact schemas, consult OpenAPI.
                 """.formatted(Common.getJatosUrlBasePath() + "jatos/api/v1",
                 Common.getJatosUrlBasePath() + "openapi.yaml",
+                Common.getStudyArchiveSuffix(),
                 StringUtils.humanReadableByteCount(Common.getStudyArchiveMaxSize()),
                 StringUtils.humanReadableByteCount(Common.getStudyAssetsMaxFileSize()));
     }

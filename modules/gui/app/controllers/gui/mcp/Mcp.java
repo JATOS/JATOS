@@ -241,7 +241,7 @@ public class Mcp extends Controller {
             String url = (request.secure() ? "https://" : "http://") + request.host()
                     + general.common.Common.getJatosUrlBasePath() + "jatos/api/v1/studies/" + data.path("id").asLong();
             data = JsonNodeFactory.instance.objectNode().put("url", url).put("mimeType", "application/zip")
-                    .put("filename", "jatos_study_" + data.path("uuid").asText() + ".jzip")
+                    .put("filename", "jatos_study_" + data.path("uuid").asText() + "." + general.common.Common.getStudyArchiveSuffix())
                     .put("authentication", "Use an API Bearer token or a signed-in JATOS session. Export requires USER permission.");
         }
         return contentResult(call.postProcess().apply(data), version);

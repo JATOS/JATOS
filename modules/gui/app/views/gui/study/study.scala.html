@@ -47,8 +47,8 @@
                     </span>
                 </button>
                 <ul class="dropdown-menu dropdown-menu-study">
-                    <li><button class="dropdown-item" id="exportStudy" type="button" data-bs-tooltip="Export this study as a study archive (jzip).">
-                        <i class="bi-file-zip pe-1"></i>Export archive (.jzip)
+                    <li><button class="dropdown-item" id="exportStudy" type="button">
+                        <i class="bi-file-zip pe-1"></i><span>Download archive</span>
                     </button></li>
                     <li><button class="dropdown-item study-import-export" type="button" data-operation="EXPORT" data-bs-tooltip="Export this study to a local folder. The current study in the local folder will be replaced. The folder's location is configured in the study connection.">
                         <i class="bi-folder pe-1"></i>Export to local folder
@@ -154,6 +154,10 @@
             ? "This study has @studyResultsCount study result(s) so far. Click here to go to the study result page."
             : "This study has no study results yet. Maybe do a test run to generate one.";
         $("#studyResults").attr("data-bs-tooltip", studyResultButtonTooltip);
+
+        const suffix = window.common.studyArchiveSuffix;
+        $("#exportStudy").attr("data-bs-tooltip", `Download this study as a .${suffix} archive.`)
+            .find("span").text(`Download archive (.${suffix})`);
 
         const canManageStudy = window.study.ownerUsername === window.signedinUser.username
             || (window.common.isUserRoleAllowSuperuser && window.signedinUser.isSuperuser);

@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ArrayNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.fasterxml.jackson.databind.node.JsonNodeFactory;
+import general.common.Common;
 
 import java.util.List;
 import java.util.Map;
@@ -178,7 +179,7 @@ public final class McpTools {
             ),
             new Tool(
                     "study_import",
-                    "Return HTTP instructions to import a local .jzip archive. Does not upload or import it. "
+                    "Return HTTP instructions to import a local study archive{studyArchiveExtension}. Does not upload or import it. "
                             + "The client must send the binary file directly to the API with USER permission. "
                             + "Existing study properties and assets are overwritten unless the keep options are enabled.",
                     List.of(optionalBoolean("keep_properties", "Preserve existing study properties on overwrite."),
@@ -195,7 +196,7 @@ public final class McpTools {
             ),
             new Tool(
                     "export_study",
-                    "Return an authenticated API download link for a study and its assets (.jzip archive), not results. "
+                    "Return an authenticated API download link for a study and its assets as a study archive{studyArchiveExtension}, not results. "
                             + "Download with your API Bearer token or signed-in JATOS session; credentials are not "
                             + "included in the link.",
                     List.of(STUDY_ID),
@@ -447,7 +448,13 @@ public final class McpTools {
      */
     public static ArrayNode list() {
         ArrayNode result = JsonNodeFactory.instance.arrayNode();
-        for (Tool tool : TOOLS) result.add(tool.describe());
+        String suffix = Common.getStudyArchiveSuffix();
+        String extension = suffix == null ? "" : " (." + suffix + ")";
+        for (Tool tool : TOOLS) {
+            ObjectNode metadata = tool.describe();
+            metadata.put("description", tool.description().replace("{studyArchiveExtension}", extension));
+            result.add(metadata);
+        }
         return result;
     }
 
@@ -463,8 +470,9 @@ public final class McpTools {
     /** Adds raw archive upload requirements and the configured API file limit. */
     private static JsonNode studyImportInstructions(JsonNode request) {
         return ((ObjectNode) request).put("contentType", "application/zip")
-                .put("bodyInstructions", "Send the local .jzip file as the raw binary request body, not JSON or Base64. No import has been performed.")
-                .put("maxFileSizeBytes", general.common.Common.getStudyArchiveMaxSize())
+                .put("bodyInstructions", "Send the local ." + Common.getStudyArchiveSuffix()
+                        + " file as the raw binary request body, not JSON or Base64. No import has been performed.")
+                .put("maxFileSizeBytes", Common.getStudyArchiveMaxSize())
                 .put("overwriteBehavior", "An existing study is overwritten; keepProperties and keepAssets preserve the corresponding existing content.");
     }
 
@@ -473,7 +481,7 @@ public final class McpTools {
         return ((ObjectNode) request).put("contentType", "multipart/form-data")
                 .put("fileField", "studyAssetsFile")
                 .put("bodyInstructions", "Attach the local file to the studyAssetsFile multipart field. Let the HTTP client generate the Content-Type boundary. No upload has been performed.")
-                .put("maxFileSizeBytes", general.common.Common.getStudyAssetsMaxFileSize())
+                .put("maxFileSizeBytes", Common.getStudyAssetsMaxFileSize())
                 .put("overwriteBehavior", "Existing files at the destination are overwritten; missing parent directories are created.");
     }
 
