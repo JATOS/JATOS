@@ -37,7 +37,7 @@ public class StudyCatalogService {
 
     private static final Logger LOGGER = LoggerFactory.getLogger(StudyCatalogService.class);
     private static final long RETRY_DELAY_NANOS = TimeUnit.MINUTES.toNanos(1); // 1 min
-    private static final List<String> OPTIONAL_LIST_FIELDS = List.of("tags", "badges", "authors");
+    private static final List<String> OPTIONAL_LIST_FIELDS = List.of("tags", "badges", "authors", "testedWithJatosVersions");
 
     private final CatalogDownload catalogDownload;
     private final StudyImportService studyImportService;
@@ -168,8 +168,12 @@ public class StudyCatalogService {
             if (!study.has(field)) continue;
             if (!study.get(field).isArray()) throw new IllegalArgumentException("Invalid " + field);
             for (JsonNode item : study.get(field)) {
-                if (field.equals("authors") ? !item.path("name").isTextual() : !item.isTextual())
-                    throw new IllegalArgumentException("Invalid " + field);
+                boolean valid = switch (field) {
+                    case "authors" -> item.path("name").isTextual();
+                    case "testedWithJatosVersions" -> JatosVersion.isNormalized(item.asText(""));
+                    default -> item.isTextual();
+                };
+                if (!valid) throw new IllegalArgumentException("Invalid " + field);
             }
         }
         if (study.has("minJatosVersion") && !JatosVersion.isNormalized(study.get("minJatosVersion").asText("")))

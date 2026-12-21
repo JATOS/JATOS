@@ -87,7 +87,7 @@ public class StudyCatalogTest extends JatosTest {
                     out.write("""
                             {"schemaVersion":2,"studies":[{"id":"template","title":"Template","tags":[],"badges":[],
                             "screenshot":{"url":"https://example.org/study.png","alt":"Study preview"},
-                            "description":"A study","testedWithJatosVersion":"99.0.0",
+                            "description":"A study","testedWithJatosVersions":["99.0.0","99.1.0"],
                             "distribution":{"type":"archive","url":"https://example.org/template.jzip"}},
                             {"id":"git","title":"Git","description":"Example","distribution":{"type":"git",
                             "url":"https://github.com/example/study.git","ref":"v1","anonymous":false}},

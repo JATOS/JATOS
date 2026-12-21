@@ -57,10 +57,12 @@ public class StudyCatalogServiceTest {
     public void versionCompatibilityUsesNumericMinimumOnly() {
         var feed = Json.parse("""
                 {"schemaVersion":2,"studies":[{"id":"test","title":"Test","description":"Example",
-                "tags":[],"badges":[],"minJatosVersion":"3.12.0","testedWithJatosVersion":"4.0.0",
+                "tags":[],"badges":[],"minJatosVersion":"3.12.0","testedWithJatosVersions":["4.0.0","4.1.0"],
                 "distribution":{"type":"git","url":"https://example.org/test.git","ref":"v1"}}]}
                 """);
-        assertTrue(StudyCatalogService.validate(feed, "v3.12.0-rc1").at("/studies/0/compatible").asBoolean());
+        var study = StudyCatalogService.validate(feed, "v3.12.0-rc1").at("/studies/0");
+        assertTrue(study.get("compatible").asBoolean());
+        assertEquals(2, study.get("testedWithJatosVersions").size());
     }
 
     @Test
@@ -85,6 +87,10 @@ public class StudyCatalogServiceTest {
         study.putObject("distribution").put("type", "archive").put("url", "https://example.org/study.jzip");
         studies.addNull();
         studies.add(study.deepCopy().put("minJatosVersion", "1.x.y"));
+        studies.add(study.deepCopy().put("id", "scalar").put("testedWithJatosVersions", "3.12.0"));
+        var invalidVersions = study.deepCopy().put("id", "bad-versions");
+        invalidVersions.putArray("testedWithJatosVersions").add("3.10.1").add("3.12");
+        studies.add(invalidVersions);
         studies.add(study.deepCopy());
         studies.add(study.deepCopy().put("title", "Duplicate"));
         var invalid = study.deepCopy().put("id", "bad-author");
@@ -98,6 +104,7 @@ public class StudyCatalogServiceTest {
         assertEquals(original, invalid);
         assertEquals("First", result.get(0).get("title").asText());
         assertTrue(result.get(0).get("tags").isArray());
+        assertEquals(Json.newArray(), result.get(0).get("testedWithJatosVersions"));
         assertFalse(result.get(1).get("compatible").asBoolean());
     }
 

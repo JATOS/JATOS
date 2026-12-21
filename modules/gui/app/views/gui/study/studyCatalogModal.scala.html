@@ -85,7 +85,7 @@
                         <dt class="col-sm-3">Minimum JATOS version</dt>
                         <dd class="col-sm-9" data-field="minJatosVersion"></dd>
                         <dt class="col-sm-3">Tested with JATOS</dt>
-                        <dd class="col-sm-9" data-field="testedWithJatosVersion"></dd>
+                        <dd class="col-sm-9" data-field="testedWithJatosVersions"></dd>
                         <dt class="col-sm-3">Tags</dt>
                         <dd class="col-sm-9" data-field="tags"></dd>
                         <dt class="col-sm-3">Git repository</dt>
@@ -105,7 +105,7 @@
                     <p class="catalog-import-hint">You can edit the clone without affecting the original study. Only import studies you trust.</p>
                 </template>
                 <template id="catalogLinkTemplate"><a target="_blank" rel="noopener noreferrer"></a></template>
-                <template id="catalogTagTemplate"><span class="badge bg-secondary text-wrap"></span></template>
+                <template id="catalogBadgeTemplate"><span class="badge bg-secondary text-wrap"></span></template>
                 <div id="catalogDetails" class="text-break"></div>
             </div>
             <div class="modal-footer">
@@ -245,7 +245,7 @@
             card.find(".catalog-attribution").text(attribution.filter(Boolean).join(" · "));
             const summary = study.description;
             card.find(".catalog-summary").text(summary.length > 160 ? summary.slice(0, 157) + "…" : summary);
-            addTags(card.find(".catalog-tags"), study.tags);
+            addBadges(card.find(".catalog-tags"), study.tags);
             const isGit = study.distribution.type === "git";
             const label = study.compatible ? (isGit ? "Git" : "Archive") : "Requires JATOS " + study.minJatosVersion;
             card.find(".catalog-source").text(label);
@@ -258,10 +258,10 @@
         $("#catalogCount").text(count + (incompatibleCount ? " · " + incompatibleCount + " hidden due to version requirements" : ""));
     }
 
-    function addTags(container, tags) {
+    function addBadges(container, values) {
         container.addClass("d-flex flex-wrap gap-1");
-        for (const tag of tags) {
-            Helpers.cloneTemplate("catalogTagTemplate").text(tag).appendTo(container);
+        for (const value of values) {
+            Helpers.cloneTemplate("catalogBadgeTemplate").text(value).appendTo(container);
         }
     }
 
@@ -289,7 +289,7 @@
             license: study.license?.name,
             studyVersion: study.studyVersion,
             minJatosVersion: study.minJatosVersion,
-            testedWithJatosVersion: study.testedWithJatosVersion,
+            testedWithJatosVersions: study.testedWithJatosVersions.length && study.testedWithJatosVersions,
             tags: study.tags.length && study.tags,
             repository: isGit && source.url,
             archive: !isGit && source.url,
@@ -303,7 +303,7 @@
             const value = fields[field];
             const dd = $(this);
             if (!value) dd.prev("dt").addBack().remove();
-            else if (field === "tags") addTags(dd, value);
+            else if (Array.isArray(value)) addBadges(dd, value);
             else if (String(value).startsWith("https://")) {
                 Helpers.cloneTemplate("catalogLinkTemplate").attr("href", value)
                     .addClass(field === "archive" ? "download-link" : "external-link").text(value).appendTo(dd);
