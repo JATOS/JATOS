@@ -98,7 +98,7 @@
 <div class="modal fade" id="myUserSettingsModal" tabindex="-1" data-bs-config='{"backdrop":"static", "focus":true, "keyboard":false}'>
     <div class="modal-dialog modal-lg modal-dialog-scrollable">
         <div class="modal-content">
-            <form class="form-admin" id="myUserSettingsForm">
+            <form class="form-admin" id="myUserSettingsForm" novalidate>
                 <div class="modal-header align-items-start">
                     <h5 class="modal-title text-truncate flex-grow-1"><i class="bi-gear-fill me-2"></i>My settings</h5>
                     <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
@@ -107,7 +107,7 @@
                     <div class="row mb-2">
                         <label for="myUserSettingsName" class="col-sm-3 col-form-label input-required">Name</label>
                         <div class="col-sm-9">
-                            <input type="text" class="form-control" id="myUserSettingsName" name="name" autocomplete="name">
+                            <input type="text" class="form-control" id="myUserSettingsName" name="name" autocomplete="name" required>
                         </div>
                     </div>
                     <div class="row mb-2">
@@ -180,7 +180,7 @@
                     <div id="deleteMyUserConfirmationText"></div>
                     <div class="mb-2">
                         <div class="form-check">
-                            <input class="form-check-input" type="checkbox" value="" id="deleteMyUserSafetyCheck">
+                            <input class="form-check-input" type="checkbox" value="" id="deleteMyUserSafetyCheck" required>
                             <label class="form-check-label" for="deleteMyUserSafetyCheck">
                                 Check this box, if you really want to delete your user
                             </label>
@@ -267,9 +267,9 @@
     settingsForm.on("submit", function(event) {
         event.preventDefault();
         if (settingsSave.prop("disabled")) return;
-        FormValidation.clear("#myUserSettingsForm");
-        settingsForm.find("input, select, button").prop("disabled", true);
         alerts.hideAll();
+        if (!FormValidation.validate("#myUserSettingsForm")) return;
+        settingsForm.find("input, select, button").prop("disabled", true);
         const data = {};
         if (editableProfile) {
             data.name = $("#myUserSettingsName").val();
@@ -306,6 +306,11 @@
     });
 
     $("#changeMyPasswordConfirm").click(function(event) {
+        const password = $("#changeMyPasswordNewPassword").val();
+        const repeat = $("#changeMyPasswordNewPasswordRepeat")[0];
+        repeat.setCustomValidity(repeat.value && repeat.value !== password ? "Passwords don't match" : "");
+        if (!FormValidation.validate("#changeMyPasswordForm")) return;
+
         $.ajax({
             type: 'POST',
             url: window.routes.Users.changePasswordByUser,
@@ -346,11 +351,11 @@
                 "Account type": Helpers.getAuthMethodText(window.signedinUser.authMethod)
                 }, true);
         $('#deleteMyUserTargetUsername').val(window.signedinUser.username);
-        if (window.signedinUser.isOauthGoogle || window.signedinUser.isOidc || window.signedinUser.isOrcid) {
-            $("#deleteMyUserUsernameInput").removeClass("d-none");
-        } else {
-            $("#deleteMyUserPasswordInput").removeClass("d-none");
-        }
+        const confirmByUsername = window.signedinUser.isOauthGoogle || window.signedinUser.isOidc || window.signedinUser.isOrcid;
+        $("#deleteMyUserUsernameInput").toggleClass("d-none", !confirmByUsername);
+        $("#deleteMyUserUsername").prop("disabled", !confirmByUsername);
+        $("#deleteMyUserPasswordInput").toggleClass("d-none", confirmByUsername);
+        $("#deleteMyUserPassword").prop("disabled", confirmByUsername);
         $('#deleteMyUserConfirmationText').html(generateDeleteMyUserConfirmationHtml(user));
         if (user.studyList.filter(s => s.userSize === 1).length > 0) {
             $("label[for='deleteMyUserSafetyCheck']").text("Check this box, if you really want to delete your user and the above-listed studies with all their results");
@@ -395,11 +400,7 @@
     }
 
     $('#deleteMyUserConfirm').click(function(event) {
-        const safetyCheck = $('#deleteMyUserSafetyCheck').prop('checked');
-        if (!safetyCheck) {
-            alerts.error("Your user can only be deleted if the checkbox is checked.", 0, true);
-            return
-        }
+        if (!FormValidation.validate("#deleteMyUserForm")) return;
 
         $.ajax({
             url : window.routes.Users.remove(),

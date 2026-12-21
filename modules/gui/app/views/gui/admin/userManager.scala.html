@@ -131,7 +131,7 @@
                         <div class="row mb-2">
                             <label for="userSettingsName" class="col-sm-3 col-form-label input-required">Name</label>
                             <div class="col-sm-9">
-                                <input type="text" class="form-control" id="userSettingsName" name="name" autocomplete="off">
+                                <input type="text" class="form-control" id="userSettingsName" name="name" autocomplete="off" required>
                             </div>
                         </div>
                         <div class="row mb-2">
@@ -519,14 +519,19 @@
 
     $("#userCreatorModal").on('show.bs.modal', function() {
         $("#userCreatorForm")[0].reset();
+        FormValidation.clear("#userCreatorForm");
         if (window.common.isLdapAllowed) $("#userCreatorAuthByLdapDiv").removeClass("d-none");
         $("#userCreatorPasswordDiv .form-text").html(window.common.userPasswordStrengthDescription
                 + ` It must have at least ${window.common.userPasswordMinLength} characters.`);
-        $('#userCreatorPasswordDiv').removeClass('collapse').addClass('collapse.show');
+        $('#userCreatorPasswordDiv').addClass('collapse show');
         PasswordVisibilityToggle.setPasswordVisibility(false);
     });
 
     $("#userCreatorConfirm").click(function(event) {
+        const ldap = $("#userCreatorAuthByLdap").is(":checked");
+        $("#userCreatorPassword").prop("required", !ldap);
+        if (!FormValidation.validate("#userCreatorForm")) return;
+
         $.ajax({
             type: 'POST',
             url: window.routes.Api.createUser(),
@@ -536,8 +541,8 @@
                 username: $('#userCreatorUsername').val(),
                 name: $('#userCreatorName').val(),
                 email: $('#userCreatorEmail').val(),
-                password: $('#userCreatorPassword').val(),
-                authMethod: $('#userCreatorAuthByLdap').prop('checked') ? 'LDAP' : 'DB'
+                password: ldap ? '' : $('#userCreatorPassword').val(),
+                authMethod: ldap ? 'LDAP' : 'DB'
             }),
             success: function(response) {
                 const user = response.data;
@@ -769,6 +774,8 @@
         $("#userSettingsModal").modal('show');
 
         $("#userSettingsConfirm").off("click").on("click", function(event) {
+            if (!FormValidation.validate("#userSettingsForm")) return;
+
             $.ajax({
                 type: 'PATCH',
                 url: window.routes.Api.updateUser(user.id),
@@ -810,6 +817,8 @@
         $("#changePasswordModal").modal('show');
 
         $("#changePasswordConfirm").off("click").on("click", function(event) {
+            if (!FormValidation.validate("#changePasswordForm")) return;
+
             $.ajax({
                 type: 'PATCH',
                 url: window.routes.Api.updateUser(user.id),
@@ -845,6 +854,8 @@
         $("#deleteUserModal").modal('show');
 
         $("#deleteUserConfirm").off("click").on("click", function(event) {
+            if (!FormValidation.validate("#deleteUserForm")) return;
+
             $.ajax({
                 type: 'POST',
                 url: window.routes.Users.remove(),

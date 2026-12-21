@@ -33,7 +33,7 @@
 <div class="modal fade" id="apiTokenCreatorModal" tabindex="-1" data-bs-config='{"backdrop":"static", "focus":true, "keyboard":false}'>
     <div class="modal-dialog">
         <div class="modal-content">
-            <form class="form-admin" id="apiTokenCreatorForm">
+            <form class="form-admin" id="apiTokenCreatorForm" novalidate>
                 <div class="modal-header align-items-start">
                     <h5 class="modal-title text-truncate flex-grow-1">New personal access token</h5>
                     <button class="btn btn-close2 btn-xs btn-nav" type="button" data-bs-dismiss="modal"></button>
@@ -63,7 +63,7 @@
                     </div>
                 </div>
                 <div class="modal-footer">
-                    <button type="button" class="btn btn-admin" id="apiTokenCreatorFormConfirmed">Generate</button>
+                    <button type="submit" class="btn btn-admin" id="apiTokenCreatorFormConfirmed">Generate</button>
                 </div>
             </form>
         </div>
@@ -199,7 +199,10 @@
 
     const disableRow = (row, data) => $(row).toggleClass("disabled", !data.active || data.isExpired);
 
-    $('#apiTokenCreatorFormConfirmed').click(function(e) {
+    $("#apiTokenCreatorForm").on("submit", function(event) {
+        event.preventDefault();
+        if (!FormValidation.validate("#apiTokenCreatorForm")) return;
+
         const name = $('#apiTokenCreatorFormName').val().trim();
         const expires = $('#apiTokenCreatorFormExpiration').val() * 60 * 60 * 24; // in seconds
         $.ajax({
