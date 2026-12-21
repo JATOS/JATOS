@@ -511,6 +511,7 @@ public class Common {
     /**
      * Checks that API token generation can use the duration as a positive integer in seconds.
      */
+    @SuppressWarnings("SameParameterValue")
     private static void checkSeconds(String path, Duration value) {
         require(value.getSeconds() > 0 && value.getSeconds() <= Integer.MAX_VALUE,
                 path, "Expected at least one second and at most 2147483647 whole seconds.");

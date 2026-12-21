@@ -1,18 +1,16 @@
 package services.gui;
 
-import services.gui.importexport.LocalFolderStudySourceIO;
-import utils.common.IOUtils;
 import exceptions.common.BadRequestException;
-
-import models.gui.StagedStudySource;
-
 import general.common.Common;
+import models.gui.StagedStudySource;
 import org.junit.After;
 import org.junit.Before;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedStatic;
+import services.gui.importexport.LocalFolderStudySourceIO;
+import utils.common.IOUtils;
 
 import java.io.IOException;
 import java.nio.file.Files;

@@ -37,7 +37,7 @@ public class SigninLdapTest {
     }
 
     @Test
-    @SuppressWarnings({ "ResultOfMethodCallIgnored", "unchecked" })
+    @SuppressWarnings({"ResultOfMethodCallIgnored", "unchecked"})
     public void authenticate_withoutAdmin_bindsUserDnAndReturnsTrue() throws NamingException {
         List<Hashtable<String, String>> capturedProps = new ArrayList<>();
 
@@ -69,7 +69,7 @@ public class SigninLdapTest {
     }
 
     @Test
-    @SuppressWarnings({ "ResultOfMethodCallIgnored", "unchecked" })
+    @SuppressWarnings({"ResultOfMethodCallIgnored", "unchecked"})
     public void authenticate_withAdmin_searchesUserThenBindsFoundDn() throws NamingException {
         List<Hashtable<String, String>> capturedProps = new ArrayList<>();
 
