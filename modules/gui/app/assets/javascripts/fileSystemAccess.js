@@ -14,7 +14,7 @@ if (supported) {
     console.log('browser-fs-access: Using the fallback implementation.');
 }
 
-// Allows the abortion of the file operation, e.g. by a waiting modal
+// The waiting modal has one progress indicator and one Cancel button.
 let downloadFileAbortController;
 function abortFileDownload() {
     if (downloadFileAbortController) downloadFileAbortController.abort();
@@ -33,26 +33,31 @@ function abortFileDownload() {
  * @param {string} rawFileName - The filename that is used to save the data stream in the local file system.
  *                               The filename will be sanitized before using it.
  * @param {string} csrfToken - A CSRF token (necessary if a POST request)
+ * @param {string} heading - Download description for the waiting modal.
  */
-async function downloadFileStream(url, postData, rawFileName, csrfToken) {
-    const fileName = sanitizeFilename(rawFileName);
-    const fileExtension = fileName.split('.').pop();
+async function downloadFileStream(url, postData, rawFileName, csrfToken, heading) {
+    if (downloadFileAbortController) {
+        Alerts.info("A download is already in progress. Please wait for it to finish.");
+        return;
+    }
 
+    downloadFileAbortController = new AbortController();
     try {
+        const fileName = sanitizeFilename(rawFileName);
         // Uses window.showSaveFilePicker to pick a file handle. This is necessary for large file downloads, since
         // the browser might "lose context" between start of downloading and browser-fs-access' calling of
         // window.showSaveFilePicker because it might take too long. Therefore we call it before start fetching the file
         // when the "context" is still there.
         const fileHandle = await pickFileHandle(fileName);
 
-        WaitingModal.show(true);
+        WaitingModal.show(true, heading);
 
         const response = await fetchFile(url, postData, csrfToken);
 
         if (response.status !== 200) throw new Error(response.statusText)
 
         await fileSave(
-            response,
+            withDownloadProgress(response),
             { fileName: fileName },
             fileHandle
         );
@@ -63,8 +68,31 @@ async function downloadFileStream(url, postData, rawFileName, csrfToken) {
             console.error("Download failed (" + err + ")");
         }
     } finally {
+        downloadFileAbortController = null;
         WaitingModal.hide();
     }
+}
+
+// Count bytes as the file saver reads them. Streamed exports usually have no known total size.
+function withDownloadProgress(response) {
+    if (!response.body || typeof TransformStream === "undefined") return response;
+
+    let bytes = 0;
+    let nextUpdate = 0;
+    const update = () => WaitingModal.updateProgress(Helpers.humanReadableByteCount(bytes));
+    const stream = response.body.pipeThrough(new TransformStream({
+        transform(chunk, controller) {
+            bytes += chunk.byteLength;
+            const now = performance.now();
+            if (now >= nextUpdate) {
+                update();
+                nextUpdate = now + 250;
+            }
+            controller.enqueue(chunk);
+        },
+        flush: update
+    }));
+    return new Response(stream, {headers: response.headers});
 }
 
 /*
@@ -127,7 +155,6 @@ function pickFileHandle(fileName) {
  * Using Fetch API to get file from / post a file to the JATOS server.
  */
 function fetchFile(url, postData, csrfToken) {
-    downloadFileAbortController = new AbortController();
     let init;
     if (postData) {
         init = {

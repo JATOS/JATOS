@@ -329,22 +329,20 @@
         return childRow;
     }
 
-    function exportResults(url, filename) {
+    function exportResults(url, filename, heading) {
         $(".dt-button-collection").hide();
-        WaitingModal.show(true);
         const selectedTrs = dataTable.rows('.selected').nodes();
         const ids = [];
         $.each(selectedTrs, function(index, selectedTr) {
             const rowData = dataTable.row(selectedTr).data();
             ids.push(rowData.id);
         });
-        WaitingModal.hide();
         if (ids.length == 0) {
             Alerts.error("No results selected", 5000, true);
             return;
         }
         const data = JSON.stringify({"componentResultIds": ids});
-        FileSystemAccess.downloadFileStream(url, data, filename, '@helper.CSRF.getToken.value');
+        FileSystemAccess.downloadFileStream(url, data, filename, '@helper.CSRF.getToken.value', heading);
     }
 
     function deleteSelectedResults(e, dt, node, config, deleteAll) {

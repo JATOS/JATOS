@@ -1,4 +1,4 @@
-export { show, hide }
+export { show, hide, updateProgress }
 
 import * as FileSystemAccess from "fileSystemAccess";
 
@@ -11,8 +11,12 @@ let timeouts = [];
  *
  * @param {boolean} cancelable - Show the cancel button. So far the cancel button only aborts file downloads done by
  *                               fileSystemAccess.js
+ * @param {string} heading - Optional description of the current operation.
  */
-function show(cancelable = false) {
+function show(cancelable = false, heading) {
+    // jQuery also calls show directly as beforeSend with the request and its settings.
+    $('#waitingModalHeading').text(typeof heading === "string" ? heading : "Working...");
+    $('#waitingModalProgress').addClass("d-none").empty();
     const isCancelable = typeof cancelable === 'boolean' && cancelable === true;
     $('#waitingModalCancel').toggleClass("d-none", !isCancelable);
 
@@ -23,6 +27,10 @@ function show(cancelable = false) {
 
     // I couldn't get 'data-bs-delay' working and therefore I'm using 'setTimeout'
     timeouts.push(setTimeout(function() { $('#waitingModal').modal('show') }, 2000));
+}
+
+function updateProgress(amount) {
+    $('#waitingModalProgress').text(amount + " downloaded").removeClass("d-none");
 }
 
 /*

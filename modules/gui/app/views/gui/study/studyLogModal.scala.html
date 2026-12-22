@@ -139,6 +139,6 @@
     $('#studyLogDownload').on('click', function() {
         const url = window.routes.Api.studyLog(window.study.id, -1, true)
         const filename = `jatos_studylog_${window.study.uuid}.log`;
-        FileSystemAccess.downloadFileStream(url, null, filename);
+        FileSystemAccess.downloadFileStream(url, null, filename, null, "Downloading study log…");
     });
 </script>

@@ -261,7 +261,7 @@
     $('#exportStudy, #publishDownload').click(function() {
         const url = window.routes.Api.exportStudy(window.study.id);
         const filename = window.study.title + "." + window.common.studyArchiveSuffix;
-        FileSystemAccess.downloadFileStream(url, null, filename);
+        FileSystemAccess.downloadFileStream(url, null, filename, null, "Downloading study archive…");
     });
 
     $('#removeStudy').click(function() {
