@@ -1,3 +1,4 @@
+import { commonOptions } from "./build-options.mjs";
 import { build } from "esbuild";
 import { mkdir, readFile } from "node:fs/promises";
 import { dirname, join } from "node:path";
@@ -47,16 +48,6 @@ const outputs = [
     }
 ];
 const checkOnly = process.argv.includes("--check");
-
-const commonOptions = {
-    bundle: true,
-    format: "iife",
-    platform: "browser",
-    target: "es2020",
-    charset: "utf8",
-    legalComments: "inline",
-    logLevel: "info"
-};
 
 if (!checkOnly) {
     await mkdir(outputDirectory, { recursive: true });

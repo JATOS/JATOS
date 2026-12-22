@@ -9611,7 +9611,7 @@ var jatos;
   window.jatos = jatos;
   (function() {
     "use strict";
-    jatos.version = "3.11.3";
+    jatos.version = "4.0.0";
     jatos.httpTimeout = 3e4;
     jatos.httpRetry = 5;
     jatos.httpRetryWait = 1e3;

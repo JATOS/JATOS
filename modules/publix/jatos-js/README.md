@@ -20,6 +20,9 @@ Install the pinned build and test dependencies (Node.js 18 or newer):
 npm ci
 ```
 
+The build reads `jatos.version` from the repository root’s `VERSION` file.
+After changing `VERSION`, regenerate the browser bundles and commit them with the version change.
+
 Build the classic browser bundle:
 
 ```bash

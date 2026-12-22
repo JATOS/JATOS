@@ -30,7 +30,7 @@ window.jatos = jatos; // Make jatos available in the window object for backward 
     /**
      * jatos.js version
      */
-    jatos.version = "3.11.3";
+    jatos.version = JATOS_VERSION;
 
     /**
      * How long in ms should JATOS wait before retrying the HTTP call?

@@ -3,12 +3,13 @@ import test from "node:test";
 import {fileURLToPath} from "node:url";
 import {build} from "esbuild";
 import {JSDOM} from "jsdom";
+import {commonOptions, jatosVersion} from "../build-options.mjs";
 
 
 async function startBundle(t, minify, slim) {
     const result = await build({
         entryPoints: [fileURLToPath(new URL(slim ? "../src/index.js" : "../src/with-jquery.js", import.meta.url))],
-        bundle: true, format: "iife", platform: "browser", target: "es2020",
+        ...commonOptions,
         minify, write: false, banner: {js: "var jatos;"}, logLevel: "silent"
     });
     const dom = new JSDOM("<!doctype html><html><head></head><body></body></html>", {
@@ -60,6 +61,7 @@ async function startBundle(t, minify, slim) {
     assert.equal(window.$, pageJquery);
     assert.equal(window.Deferred, undefined);
     const {jatos} = window;
+    assert.equal(jatos.version, jatosVersion);
     const publicMethods = [
         "showBeforeUnloadWarning", "showOverlay", "removeOverlay", "removeOverlays", "addAbortButton",
         "onConnected", "onDisconnected", "isConnected", "onBatchSession", "joinGroup",
