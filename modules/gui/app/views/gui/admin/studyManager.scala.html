@@ -227,18 +227,21 @@
             changeOwnerAlerts.error('This study is no longer available. Close the dialog and refresh the study list.', 0, true);
             return;
         }
-        const button = $(this).prop('disabled', true);
+        const finish = Helpers.modalPending($("#confirmChangeOwner"), "Reassigning…");
         $.ajax({
             url: window.routes.Api.changeStudyOwner(ownerStudy.id, $('#newStudyOwner').val()),
             type: 'PUT',
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
             success: () => {
-                $('#changeOwnerModal').modal('hide');
+                finish();
+                Helpers.hideModal($('#changeOwnerModal'));
                 Alerts.success('Study ownership reassigned.', 5000, true);
                 dataTable.ajax.reload(null, false);
             },
-            error: err => changeOwnerAlerts.error(err?.responseJSON?.error?.message ?? 'Could not reassign ownership.', 0, true),
-            complete: () => button.prop('disabled', false)
+            error: err => {
+                finish();
+                changeOwnerAlerts.error(err?.responseJSON?.error?.message ?? 'Could not reassign ownership.', 0, true);
+            }
         });
     });
 

@@ -201,21 +201,26 @@
 
     $("#apiTokenCreatorForm").on("submit", function(event) {
         event.preventDefault();
+        const generate = $("#apiTokenCreatorFormConfirmed");
+        if (generate.prop("disabled")) return;
         if (!FormValidation.validate("#apiTokenCreatorForm")) return;
 
         const name = $('#apiTokenCreatorFormName').val().trim();
         const expires = $('#apiTokenCreatorFormExpiration').val() * 60 * 60 * 24; // in seconds
+        const finish = Helpers.modalPending(generate, "Generating…");
         $.ajax({
             url : window.routes.ApiTokens.generate(name, expires),
             type : "POST",
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
             success: function(apiToken) {
-                $('#apiTokenCreatorModal')
-                    .modal('hide')
-                    .one('hidden.bs.modal', () => showApiTokenDisplayModal(name, apiToken));
+                finish();
+                const modal = $('#apiTokenCreatorModal');
+                modal.one('hidden.bs.modal', () => showApiTokenDisplayModal(name, apiToken));
+                Helpers.hideModal(modal);
                 $('#apiTokensTable').DataTable().ajax.reload();
             },
             error : function(err) {
+                finish();
                 const errMsg = err.responseText ? err.responseText : "A new token couldn't be generated";
                 FormValidation.show("#apiTokenCreatorForm", {name: [errMsg]});
             }
@@ -277,8 +282,9 @@
             title: title,
             text: body,
             btnText: 'Delete',
+            pendingText: 'Deleting…',
             action: function() {
-                $.ajax({
+                return $.ajax({
                     url : window.routes.Api.deleteToken(data.id),
                     type : "DELETE",
                     headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },

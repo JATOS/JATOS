@@ -276,11 +276,9 @@
         if (saveButtons.prop("disabled")) return;
         alerts.hideAll();
         if (!FormValidation.validate("#aiProxyForm")) return;
-        form.find("input, select, button").prop("disabled", true);
-        saveButtons.prop("disabled", true);
-        $("#aiRemove").prop("disabled", true);
 
         const data = gatherDataForSubmit();
+        const finish = Helpers.modalPending(saveButtons.not(".d-none"), "Saving…");
         $.ajax({
             url: configurationUrl(),
             type: "PATCH",
@@ -288,16 +286,11 @@
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
             data: JSON.stringify({[$("#aiProvider").val()]: data}),
             success: function() {
-                $("#aiProxiesModal").modal("hide");
+                finish();
+                Helpers.hideModal($("#aiProxiesModal"));
                 Alerts.success(data === null ? "AI provider configuration removed. Inherited properties now apply." : "Your AI provider configuration was saved.", 5000, true);
             },
-            error: proxyError,
-            complete: function() {
-                form.find("input, select, button").prop("disabled", false);
-                saveButtons.prop("disabled", false);
-                $("#aiRemove").prop("disabled", false);
-                toggleRemoval();
-            }
+            error: [finish, proxyError]
         });
     });
 

@@ -532,6 +532,7 @@
         $("#userCreatorPassword").prop("required", !ldap);
         if (!FormValidation.validate("#userCreatorForm")) return;
 
+        const finish = Helpers.modalPending($("#userCreatorConfirm"), "Adding…");
         $.ajax({
             type: 'POST',
             url: window.routes.Api.createUser(),
@@ -545,13 +546,15 @@
                 authMethod: ldap ? 'LDAP' : 'DB'
             }),
             success: function(response) {
+                finish();
                 const user = response.data;
-                $('#userCreatorModal').modal('hide');
+                Helpers.hideModal($('#userCreatorModal'));
                 FormValidation.clear("#userCreatorForm");
                 Alerts.success(`The user "${user.username}" was added successfully.`, 5000, true);
                 dataTable.ajax.reload(null, false);
             },
             error: function(response) {
+                finish();
                 FormValidation.clear("#userCreatorForm");
                 Alerts.warning("The user was not added.", 5000, true);
                 const error = response.responseJSON?.error;
@@ -776,6 +779,7 @@
         $("#userSettingsConfirm").off("click").on("click", function(event) {
             if (!FormValidation.validate("#userSettingsForm")) return;
 
+            const finish = Helpers.modalPending($("#userSettingsConfirm"), "Saving…");
             $.ajax({
                 type: 'PATCH',
                 url: window.routes.Api.updateUser(user.id),
@@ -786,13 +790,15 @@
                     email: $('#userSettingsEmail').val()
                 }),
                 success: function(response) {
-                    $('#userSettingsModal').modal('hide');
+                    finish();
+                    Helpers.hideModal($('#userSettingsModal'));
                     alerts.success(`${user.username}'s settings were changed successfully.`, 5000, true);
                     user.name = response.data.name;
                     user.email = response.data.email;
                     dataTable.row(tr).data(user);
                 },
                 error: function(err) {
+                    finish();
                     alerts.warning(`${user.username}'s settings were not changed.`, 5000, true);
                     const error = err.responseJSON?.error;
                     if (error?.fields) {
@@ -819,6 +825,7 @@
         $("#changePasswordConfirm").off("click").on("click", function(event) {
             if (!FormValidation.validate("#changePasswordForm")) return;
 
+            const finish = Helpers.modalPending($("#changePasswordConfirm"), "Changing…");
             $.ajax({
                 type: 'PATCH',
                 url: window.routes.Api.updateUser(user.id),
@@ -826,10 +833,12 @@
                 contentType: 'application/json',
                 data: JSON.stringify({password: $('#changePasswordNewPassword').val()}),
                 success: function(response) {
-                    $('#changePasswordModal').modal('hide');
+                    finish();
+                    Helpers.hideModal($('#changePasswordModal'));
                     alerts.success(`${user.username}'s password was changed successfully.`, 5000, true);
                 },
                 error: function(err) {
+                    finish();
                     alerts.warning(`${user.username}'s password was not changed.`, 5000, true);
                     const error = err.responseJSON?.error;
                     if (error?.fields) {
@@ -856,14 +865,17 @@
         $("#deleteUserConfirm").off("click").on("click", function(event) {
             if (!FormValidation.validate("#deleteUserForm")) return;
 
+            const data = $('#deleteUserForm').serialize();
+            const finish = Helpers.modalPending($("#deleteUserConfirm"), "Deleting…");
             $.ajax({
                 type: 'POST',
                 url: window.routes.Users.remove(),
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-                data: $('#deleteUserForm').serialize(),
+                data,
                 success: function(response) {
+                    finish();
                     row.remove().draw();
-                    $('#deleteUserModal').modal('hide');
+                    Helpers.hideModal($('#deleteUserModal'));
                     Alerts.success(`User "${user.username}" was deleted successfully.`, 5000, true);
                     const reassignments = response.ownershipReassignments ?? [];
                     if (reassignments.length) {
@@ -874,6 +886,7 @@
                     }
                 },
                 error: function(err) {
+                    finish();
                     FormValidation.clear("#deleteUserForm");
                     alerts.warning(`User ${user.username} was not deleted.`, 5000, true);
                     if (Helpers.isJson(err.responseText)) {

@@ -269,12 +269,12 @@
         if (settingsSave.prop("disabled")) return;
         alerts.hideAll();
         if (!FormValidation.validate("#myUserSettingsForm")) return;
-        settingsForm.find("input, select, button").prop("disabled", true);
         const data = {};
         if (editableProfile) {
             data.name = $("#myUserSettingsName").val();
             data.email = $("#myUserSettingsEmail").val();
         }
+        const finish = Helpers.modalPending(settingsSave, "Saving…");
         $.ajax({
             type: "PATCH",
             url: window.routes.Api.updateUser(window.signedinUser.id),
@@ -282,16 +282,14 @@
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
             data: JSON.stringify(data),
             success: function(response) {
+                finish();
                 window.signedinUser.name = response.data.name;
                 window.signedinUser.email = response.data.email;
                 $("#userSidebarName, #navbarUserName").text(response.data.name);
-                $("#myUserSettingsModal").modal("hide");
+                Helpers.hideModal($("#myUserSettingsModal"));
                 Alerts.success("Your user settings were changed successfully.", 5000, true);
             },
-            error: settingsError,
-            complete: function() {
-                settingsForm.find("input, select, button").prop("disabled", false);
-            }
+            error: [finish, settingsError]
         });
     });
 
@@ -311,16 +309,20 @@
         repeat.setCustomValidity(repeat.value && repeat.value !== password ? "Passwords don't match" : "");
         if (!FormValidation.validate("#changeMyPasswordForm")) return;
 
+        const data = $('#changeMyPasswordForm').serialize();
+        const finish = Helpers.modalPending($("#changeMyPasswordConfirm"), "Changing…");
         $.ajax({
             type: 'POST',
             url: window.routes.Users.changePasswordByUser,
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data: $('#changeMyPasswordForm').serialize(),
+            data,
             success: function(response) {
-                $('#changeMyPasswordModal').modal('hide');
+                finish();
+                Helpers.hideModal($('#changeMyPasswordModal'));
                 Alerts.success("Your password was changed successfully.", 5000, true);
             },
             error: function(err) {
+                finish();
                 alerts.warning("Your password was not changed.", 5000, true);
                 if (Helpers.isJson(err.responseText)) {
                     FormValidation.show("#changeMyPasswordForm", err.responseJSON);
@@ -402,15 +404,19 @@
     $('#deleteMyUserConfirm').click(function(event) {
         if (!FormValidation.validate("#deleteMyUserForm")) return;
 
+        const data = $('#deleteMyUserForm').serialize();
+        const finish = Helpers.modalPending($("#deleteMyUserConfirm"), "Deleting…");
         $.ajax({
             url : window.routes.Users.remove(),
             type : 'POST',
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-            data: $('#deleteMyUserForm').serialize(),
+            data,
             success : function(result) {
-                window.location.href = window.routes.Signin.signin;
+                finish();
+                Helpers.hideModal($("#deleteMyUserModal"), window.routes.Signin.signin);
             },
             error : function(err) {
+                finish();
                 FormValidation.clear("#deleteMyUserModal");
                 alerts.warning("Your user was not deleted.", 5000, true);
                 if (Helpers.isJson(err.responseText)) {
