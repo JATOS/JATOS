@@ -5,6 +5,8 @@ export {
     cloneTemplate,
     clearForm,
     disableForm,
+    modalPending,
+    hideModal,
     setButtonWidthToMax,
     isJson,
     getWorkerTypeNames,
@@ -107,6 +109,38 @@ function clearForm(selector) {
  */
 function disableForm(selector, value = true) {
     $(selector).find("input, textarea, .slider, .ace_editor").not(":input[type=reset]").attr("disabled", value);
+}
+
+/**
+ * Keep a modal open during a request. Call the returned function before hiding it
+ * or showing an error. Controls that were already disabled stay disabled.
+ */
+function modalPending(button, label) {
+    const modal = button.closest(".modal");
+    const controls = modal.find(":input:enabled");
+    const contents = button.contents().detach();
+    const preventHide = event => event.preventDefault();
+    modal.on("hide.bs.modal", preventHide);
+    controls.prop("disabled", true);
+    button.text(label);
+
+    return () => {
+        modal.off("hide.bs.modal", preventHide);
+        controls.prop("disabled", false);
+        button.empty().append(contents);
+    };
+}
+
+// Wait for Bootstrap to remove the backdrop before the browser can cache this page.
+function hideModal(modal, url) {
+    // Bootstrap ignores hide() while the opening animation is still running.
+    const hide = () => modal.modal("hide");
+    modal.one("shown.bs.modal", hide);
+    modal.one("hidden.bs.modal", () => {
+        modal.off("shown.bs.modal", hide);
+        if (url) window.location.href = url;
+    });
+    hide();
 }
 
 /**
@@ -432,7 +466,7 @@ function triggerButtonByEnter(selector, buttonSelector) {
     $(selector).on("keydown", function(e) {
         if (e.key === "Enter") {
             e.preventDefault();
-            $(buttonSelector).trigger("click");
+            $(buttonSelector).filter(":enabled").trigger("click");
         }
     });
 }
