@@ -138,15 +138,10 @@
     let matches = [];
     let incompatibleCount = 0;
     let selectedStudy;
-    let importPending = false;
 
     modal.on("shown.bs.modal", () => load(false));
 
     modal.on("hide.bs.modal", alerts.hideAll);
-
-    entryModal.on("hide.bs.modal", event => {
-        if (importPending) event.preventDefault();
-    });
 
     entryModal.on("hidden.bs.modal", () => {
         entryAlerts.hideAll();
@@ -323,21 +318,18 @@
     }
 
     async function importStudy() {
-        if (!selectedStudy || importPending) return;
+        if (!selectedStudy || importButton.prop("disabled")) return;
         entryAlerts.hideAll();
-        importPending = true;
-        entryModal.find("button").prop("disabled", true);
-        importButton.text("Importing…");
+        const finish = Helpers.modalPending(importButton, "Importing…");
         try {
             const study = await fetchCatalog(window.routes.StudyCatalog.importStudy(selectedStudy.id), {
                 method: "POST",
                 headers: {"Csrf-Token": "@helper.CSRF.getToken.value"}
             });
-            window.location.href = window.routes.Studies.study(study.id);
+            finish();
+            Helpers.hideModal(entryModal, window.routes.Studies.study(study.id));
         } catch (error) {
-            importPending = false;
-            entryModal.find("button").prop("disabled", false);
-            importButton.text("Import as clone");
+            finish();
             entryAlerts.error(error instanceof CatalogError ? error.message : "Could not import this study.", 0, true);
         }
     }

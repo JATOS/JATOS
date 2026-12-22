@@ -44,9 +44,11 @@
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
     import * as WaitingModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/waitingModal.js")";
     import * as ConfirmationModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/confirmationModal.js")";
+    import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
     import * as InfoCard from "@routes.Assets.versioned("lib/jatos-gui/javascripts/infoCard.js")";
 
     const alerts = new Alerts.Named("study-import");
+    const confirmButton = $("#confirmStudyImportConfirmed");
     let pendingImport = false;
 
     $('#importStudy').click(function() {
@@ -113,15 +115,14 @@
         $('#confirmStudyImportDetails').prop('open', false);
         $('#confirmStudyImportProperties').prop('checked', true);
         $('#confirmStudyImportDir').prop('checked', true);
-        $('#confirmStudyImportModalConfirmed').attr("disabled", false);
+        confirmButton.prop("disabled", false);
         $('#confirmStudyImportModal').modal('show');
 
-        $('#confirmStudyImportConfirmed').one('click.confirm', function() {
-            $('#confirmStudyImportModal').modal('hide');
+        confirmButton.off('click.confirm').one('click.confirm', function() {
             const propertiesConfirm = $('#confirmStudyImportProperties').is(':checked');
             const dirConfirm = $('#confirmStudyImportDir').is(':checked');
             // Keep the current study assets dir name if the properties aren't overwritten
-            postStudyImportConfirm({
+            confirmExistingStudyImport({
                 "keepProperties": !propertiesConfirm,
                 "keepAssets": !dirConfirm,
                 "keepCurrentAssetsName": !propertiesConfirm
@@ -148,14 +149,13 @@
         $('#confirmStudyImportDetails').prop('open', false);
         $('#confirmStudyImportProperties').prop('checked', true);
         $('#confirmStudyImportDir').prop('checked', true);
-        $('#confirmStudyImportModalConfirmed').attr("disabled", false);
+        confirmButton.prop("disabled", false);
         $('#confirmStudyImportModal').modal('show');
 
-        $('#confirmStudyImportConfirmed').one('click.confirm', function() {
-            $('#confirmStudyImportModal').modal('hide');
+        confirmButton.off('click.confirm').one('click.confirm', function() {
             const propertiesConfirm = $('#confirmStudyImportProperties').is(':checked');
             const dirConfirm = $('#confirmStudyImportDir').is(':checked');
-            postStudyImportConfirm({
+            confirmExistingStudyImport({
                 "keepProperties": !propertiesConfirm,
                 "keepAssets": !dirConfirm,
                 "keepCurrentAssetsName": dirConfirm
@@ -176,8 +176,7 @@
             </p>
             <p>If you continue the uploaded study assets directory will be used instead of the non-existing current one.</p>
             <p>Do you want to proceed?</p>`;
-        const action = () => postStudyImportConfirm({ keepProperties: false, keepAssets : false, renameAssets: true });
-        ConfirmationModal.show({ title: title, text: htmlText, btnClass: "btn-study", btnText: 'Import', action: action });
+        showArchiveConfirmation(title, htmlText, true);
     }
 
     function askConfirmationForStudyNotExistsDirExists(uploadedStudyTitle, uuid, uploadedDirName, newDirName) {
@@ -191,8 +190,7 @@
                 the study assets directory of your uploaded study will be renamed to "${Helpers.escapeHtml(newDirName)}".
             </p>
             <p>Do you want to proceed?</p>`;
-        const action = () => postStudyImportConfirm({ keepProperties: false, keepAssets : false, renameAssets: true });
-        ConfirmationModal.show({ title: title, text: htmlText, btnClass: "btn-study", btnText: 'Import', action: action });
+        showArchiveConfirmation(title, htmlText, true);
     }
 
     function askConfirmationForStudyNotExistsDirNotExists(uploadedStudyTitle, uuid, uploadedDirName) {
@@ -202,8 +200,17 @@
             <p>You are about to import the study:</p>
             ${infoCard}
             <p>Do you want to proceed?</p>`;
-        const action = () => postStudyImportConfirm({ keepProperties: false, keepAssets : false, renameAssets: false });
-        ConfirmationModal.show({ title: title, text: htmlText, btnClass: "btn-study", btnText: "Import", action: action });
+        showArchiveConfirmation(title, htmlText, false);
+    }
+
+    function showArchiveConfirmation(title, text, renameAssets) {
+        ConfirmationModal.show({
+            title, text, btnClass: "btn-study", btnText: "Import", pendingText: "Importing…", closeOnError: true,
+            redirectUrl: studyId => window.routes.Studies.study(studyId),
+            action: () => postStudyImportConfirm({
+                keepProperties: false, keepAssets: false, renameAssets
+            })
+        });
     }
 
     function getStudyInfoCard(title, uuid, dirName) {
@@ -214,32 +221,41 @@
         ]);
     }
 
-    function postStudyImportConfirm({keepProperties, keepAssets, keepCurrentAssetsName, renameAssets}) {
+    function confirmExistingStudyImport(options) {
+        const finish = Helpers.modalPending(confirmButton, "Importing…");
+        const modal = $("#confirmStudyImportModal");
+        postStudyImportConfirm(options).always(finish)
+            .done(studyId => Helpers.hideModal(modal, window.routes.Studies.study(studyId)))
+            .fail(() => Helpers.hideModal(modal));
+    }
+
+    function postStudyImportConfirm(options) {
         pendingImport = false;
-        $.ajax({
+        return $.ajax({
             type: 'POST',
             url: window.routes.ImportExport.importStudyConfirmed,
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
             contentType: "application/json; charset=utf-8",
             dataType: 'text',
-            data: JSON.stringify({
-                    "keepProperties": keepProperties,
-                    "keepAssets": keepAssets,
-                    "keepCurrentAssetsName": keepCurrentAssetsName,
-                    "renameAssets": renameAssets}),
-            success: function(studyId) {
-                window.location.href = window.routes.Studies.study(studyId);
-            },
-            error: (err) => err.responseText ? alerts.error(err.responseText, 0, true) : alerts.error("Something went wrong during study import", 0, true)
+            data: JSON.stringify(options),
+            error: function(err) {
+                if (err.status === 0) {
+                    Alerts.error("Connection lost. Check whether the study was imported before trying again.", 0, true);
+                    return;
+                }
+                // The server deletes the uploaded archive even when confirmation fails.
+                const message = err.responseText || "Could not import the study.";
+                Alerts.error(message + " Select the study archive again to retry.", 0, true);
+            }
         });
     }
 
     // If no checkbox is checked deactivate confirm button
     $('#confirmStudyImportModal').on('click', 'input[type=checkbox]', function() {
         if (!$('#confirmStudyImportProperties').is(':checked') && !$('#confirmStudyImportDir').is(':checked')) {
-            $('#confirmStudyImportConfirmed').attr("disabled", true);
+            confirmButton.prop("disabled", true);
         } else {
-            $('#confirmStudyImportConfirmed').attr("disabled", false);
+            confirmButton.prop("disabled", false);
         }
     });
 

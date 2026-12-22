@@ -257,11 +257,8 @@
         if (save.prop("disabled")) return;
         alerts.hideAll();
         if (!FormValidation.validate("#studyConnectionsForm")) return;
-        $("#studyConnectionsModal button").prop("disabled", true);
-        form.find("input, select").prop("disabled", true);
-        save.prop("disabled", true);
-
         const jsonData = getStudyConnectionFormData();
+        const finish = Helpers.modalPending(save, "Saving…");
         $.ajax({
             url: window.routes.Api.saveStudyConnections(window.study.id),
             type: "PATCH",
@@ -269,6 +266,7 @@
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
             data: JSON.stringify(jsonData),
             success: function(response) {
+                finish();
                 window.study.gitUrl = response.data.git?.url;
                 window.study.gitRef = response.data.git?.ref;
                 window.study.localFolderPath = response.data.localFolder?.path;
@@ -278,24 +276,19 @@
                 // After saving a missing connection, reopen the requested import/export dialog once this modal closes.
                 // Keep the original action here because the close handler clears pendingImportExport.
                 const next = disconnect ? null : pendingImportExport;
-                $("#studyConnectionsModal").one("hidden.bs.modal", function() {
-                    if (next) $("#studyImportExportModal").modal("show", next);
-                }).modal("hide");
+                const modal = $("#studyConnectionsModal");
+                if (next) modal.one("hidden.bs.modal", () => $("#studyImportExportModal").modal("show", next));
+                Helpers.hideModal(modal);
                 Alerts.success("Study connection settings saved. Study content has not changed.", 5000, true);
             },
             error: function(response) {
+                finish();
                 const details = response.responseJSON?.error;
                 if (details?.fields) {
                     FormValidation.show("#studyConnectionsForm", details.fields);
                 } else {
                     alerts.error(details?.message || response.responseText || "Could not save study connection settings.", 0, true);
                 }
-            },
-            complete: function() {
-                disconnect = false;
-                $("#studyConnectionsModal button").prop("disabled", false);
-                form.find("input, select").prop("disabled", false);
-                toggleFieldsByType();
             }
         });
     });

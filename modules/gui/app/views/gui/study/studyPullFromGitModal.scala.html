@@ -53,7 +53,7 @@
 
 <script @{helper.CSPNonce.attr} type="module">
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
-    import * as WaitingModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/waitingModal.js")";
+    import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
     import * as FormValidation from "@routes.Assets.versioned("lib/jatos-gui/javascripts/formValidation.js")";
 
     const alerts = new Alerts.Named("git-study");
@@ -96,25 +96,24 @@
         if (button.prop("disabled")) return;
         alerts.hideAll();
         if (!FormValidation.validate("#gitStudyForm")) return;
-        modal.find("input, button").prop("disabled", true);
-
         const connection = getGitStudyFormData();
+        const finish = Helpers.modalPending(button, "Cloning…");
         $.ajax({
-            beforeSend: WaitingModal.show,
             url: window.routes.Api.importOrCreateStudy,
             type: "POST",
             contentType: "application/json",
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
             data: JSON.stringify({connection}),
-            success: response => { window.location.href = window.routes.Studies.study(response.data.id); },
+            success: function(response) {
+                finish();
+                Helpers.hideModal(modal, window.routes.Studies.study(response.data.id));
+            },
             error: function(response) {
+                finish();
                 const error = response.responseJSON?.error;
                 if (error?.fields) FormValidation.show("#gitStudyForm", error.fields);
                 else alerts.error(error?.message ?? "Could not clone study from Git.", 0, true);
-                modal.find("input, button").prop("disabled", false);
-                toggleCredentials();
-            },
-            complete: WaitingModal.hide
+            }
         });
     });
 

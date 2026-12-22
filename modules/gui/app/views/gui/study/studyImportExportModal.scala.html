@@ -173,33 +173,32 @@
             properties: $("#studyImportExportProperties").is(":checked"),
             assets: $("#studyImportExportAssets").is(":checked")
         };
-        $("#studyImportExportModal button").prop("disabled", true);
+        const finish = Helpers.modalPending(confirm, operation.button + "ing…");
         $.ajax({
-            beforeSend: WaitingModal.show,
             url: operation.operationUrl(window.study.id),
             type: "POST",
             contentType: "application/json",
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
             data: JSON.stringify(data),
             success: function(response) {
+                finish();
+                const modal = $("#studyImportExportModal");
                 if (operation.exportOrPush) {
-                    $("#studyImportExportModal button").prop("disabled", false);
-                    $("#studyImportExportModal").modal("hide");
+                    Helpers.hideModal(modal);
                     const message = operation.git && response.data.commitId
                         ? response.message.replace(response.data.commitId, response.data.commitId.slice(0, 8))
                         : response.message;
                     Alerts.success(message, 5000, true);
                 } else {
-                    window.location.href = window.routes.Studies.study(window.study.id);
+                    Helpers.hideModal(modal, window.routes.Studies.study(window.study.id));
                 }
             },
             error: function(response) {
+                finish();
                 const error = response.responseJSON?.error;
                 if (error?.fields?.properties || error?.fields?.assets) FormValidation.show("#studyImportExportForm", error.fields);
                 else alerts.error(error?.message || "Could not complete the study import/export operation.", 0, true);
-                $("#studyImportExportModal button").prop("disabled", false);
-            },
-            complete: WaitingModal.hide
+            }
         });
     });
 </script>

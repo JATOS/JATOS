@@ -27,7 +27,7 @@
 
 <script @{helper.CSPNonce.attr} type="module">
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
-    import * as WaitingModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/waitingModal.js")";
+    import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
     import * as FormValidation from "@routes.Assets.versioned("lib/jatos-gui/javascripts/formValidation.js")";
 
     const alerts = new Alerts.Named("local-folder-study");
@@ -49,24 +49,23 @@
         alerts.hideAll();
         if (!FormValidation.validate("#localFolderStudyForm")) return;
         const data = {connection: {localFolder: {path: $("#localFolderStudyPath").val()}}};
-        form.find("input, button").prop("disabled", true);
+        const finish = Helpers.modalPending(button, "Importing…");
         $.ajax({
-            beforeSend: WaitingModal.show,
             url: window.routes.Api.importOrCreateStudy,
             type: "POST",
             contentType: "application/json",
             headers: {"Csrf-Token": "@helper.CSRF.getToken.value"},
             data: JSON.stringify(data),
             success: function(response) {
-                window.location.href = window.routes.Studies.study(response.data.id);
+                finish();
+                Helpers.hideModal($("#localFolderStudyModal"), window.routes.Studies.study(response.data.id));
             },
             error: function(response) {
+                finish();
                 const error = response.responseJSON?.error;
                 if (error?.fields) FormValidation.show("#localFolderStudyForm", error.fields);
                 else alerts.error(error?.message ?? "Could not import study from local folder.", 0, true);
-                form.find("input, button").prop("disabled", false);
-            },
-            complete: WaitingModal.hide
+            }
         });
     });
 </script>
