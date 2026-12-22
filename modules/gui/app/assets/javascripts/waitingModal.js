@@ -1,10 +1,12 @@
 export { show, hide, updateProgress }
 
 import * as FileSystemAccess from "fileSystemAccess";
+import * as Helpers from "helpers";
 
 // The waiting modal might be shown multiple times, so we have an array with all timeouts and when we hide the modal we
 // clear them all. We are using timeouts because Bootstrap's 'data-bs-delay' attribute didn't seem to work.
 let timeouts = [];
+let clearRecovery;
 
 /*
  * Shows the waiting modal after 2 secs of waiting
@@ -21,6 +23,7 @@ function show(cancelable = false, heading) {
     $('#waitingModalCancel').toggleClass("d-none", !isCancelable);
 
     hide(); // First hide an 'old' waiting modal
+    if (!isCancelable) clearRecovery = Helpers.scheduleModalRecovery($('#waitingModal'));
 
     // We have to remove any event handler originating in the hide function
     $('#waitingModal').off('shown.bs.modal');
@@ -37,6 +40,8 @@ function updateProgress(amount) {
  * Hides the waiting modal and clear all timeouts
  */
 function hide() {
+    clearRecovery?.();
+    clearRecovery = undefined;
     for (let i = 0; i < timeouts.length; i++) {
         clearTimeout(timeouts[i]);
     }

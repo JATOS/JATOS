@@ -6,6 +6,7 @@ export {
     clearForm,
     disableForm,
     modalPending,
+    scheduleModalRecovery,
     hideModal,
     setButtonWidthToMax,
     isJson,
@@ -123,11 +124,37 @@ function modalPending(button, label) {
     modal.on("hide.bs.modal", preventHide);
     controls.prop("disabled", true);
     button.text(label);
+    const clearRecovery = scheduleModalRecovery(modal);
 
     return () => {
+        clearRecovery();
         modal.off("hide.bs.modal", preventHide);
         controls.prop("disabled", false);
         button.empty().append(contents);
+    };
+}
+
+const RECOVERY_DELAY_MS = 30_000;
+
+// Offer a way out without cancelling the request or enabling a duplicate submission.
+function scheduleModalRecovery(modal) {
+    let warning;
+    const timer = setTimeout(() => {
+        warning = $(`<div class="alert alert-warning mt-3 mb-0">
+            <strong>This operation is taking longer than expected.</strong>
+            <p class="my-2">You can keep waiting or reload the page. Reloading will discard unsaved form input.
+                The operation may still finish on the server. Check whether it succeeded before trying again.</p>
+            <button type="button" class="btn btn-outline-dark btn-sm">Reload page</button>
+        </div>`);
+        warning.find("button").on("click", () => window.location.reload())
+            .on("keydown", event => event.stopPropagation());
+        modal.find(".modal-body").first().append(warning);
+        warning[0].scrollIntoView({block: "nearest"});
+    }, RECOVERY_DELAY_MS);
+
+    return () => {
+        clearTimeout(timer);
+        warning?.remove();
     };
 }
 
