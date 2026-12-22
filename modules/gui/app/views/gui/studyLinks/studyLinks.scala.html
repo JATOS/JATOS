@@ -73,7 +73,6 @@
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
     import * as FormValidation from "@routes.Assets.versioned("lib/jatos-gui/javascripts/formValidation.js")";
     import * as ConfirmationModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/confirmationModal.js")";
-    import * as WaitingModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/waitingModal.js")";
 
     const alerts = new Alerts.Named("study-links");
 
@@ -197,20 +196,18 @@
         const htmlText = `<p>You are about to delete the batch "<b>${batch.title}" (ID ${batch.id}) with all its results</b>.</p>
             <p><b class="text-danger">This cannot be undone.</b></p>`;
         const action = () => {
-            $.ajax({
+            return $.ajax({
                 url : window.routes.Api.deleteBatch(batch.id),
                 type : 'DELETE',
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-                beforeSend: WaitingModal.show,
                 success : function(result) {
                     Alerts.success(result.message, 5000, true);
                     batchTable.ajax.reload();
                 },
-                error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Couldn't delete batch", 0, true),
-                complete: WaitingModal.hide
+                error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Couldn't delete batch", 0, true)
             });
         };
-        ConfirmationModal.show({ title: title, text: htmlText, btnText: 'Delete', safetyCheck: true, action: action });
+        ConfirmationModal.show({ title, text: htmlText, btnText: 'Delete', pendingText: 'Deleting…', safetyCheck: true, action });
     });
 
 </script>

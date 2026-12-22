@@ -351,8 +351,7 @@
         }
         const title = "Confirm deletion of results";
         const action = function() {
-            WaitingModal.show();
-            $.ajax({
+            return $.ajax({
                 url : window.routes.StudyResults.remove,
                 type : 'PUT',
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
@@ -363,12 +362,11 @@
                         dataTable.row(selectedTr).remove().draw();
                     });
                 },
-                error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't delete result", 0, true),
-                complete: WaitingModal.hide
+                error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't delete result", 0, true)
             });
         };
         WaitingModal.hide();
-        ConfirmationModal.show({ title: title, text: htmlText, btnText: 'Delete', action: action });
+        ConfirmationModal.show({ title, text: htmlText, btnText: 'Delete', pendingText: 'Deleting…', action });
     }
 
 </script>

@@ -132,7 +132,6 @@
     import * as Alerts from "@routes.Assets.versioned("lib/jatos-gui/javascripts/alerts.js")";
     import * as Helpers from "@routes.Assets.versioned("lib/jatos-gui/javascripts/helpers.js")";
     import * as ConfirmationModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/confirmationModal.js")";
-    import * as WaitingModal from "@routes.Assets.versioned("lib/jatos-gui/javascripts/waitingModal.js")";
     import * as FileSystemAccess from "@routes.Assets.versioned("lib/jatos-gui/javascripts/fileSystemAccess.js")";
     import * as InfoCard from "@routes.Assets.versioned("lib/jatos-gui/javascripts/infoCard.js")";
 
@@ -270,22 +269,20 @@
             with all its components, results, and the entire study assets directory</b>.</p>
             <p><b class="text-danger">This cannot be undone.</b></p>`;
         const action = function() {
-            $.ajax({
+            return $.ajax({
                 url : window.routes.Api.deleteStudy(window.study.id),
                 type : 'DELETE',
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
-                beforeSend: WaitingModal.show,
                 success : function() {
                     window.location.replace(window.routes.Home.home);
                 },
                 error: (err) => {
                     const message = err?.responseJSON?.error?.message ?? "Couldn't delete study";
                     Alerts.error(message, 0, true);
-                },
-                complete: WaitingModal.hide
+                }
             });
         };
-        ConfirmationModal.show({ title: title, text: htmlText, btnText: 'Delete', safetyCheck: true, action: action });
+        ConfirmationModal.show({ title, text: htmlText, btnText: 'Delete', pendingText: 'Deleting…', safetyCheck: true, action });
     });
 
     $('#cloneStudy').click(function() {
