@@ -50,7 +50,10 @@ public class StudyLinkService {
         return switch (props.getType()) {
             case PERSONAL_SINGLE, PERSONAL_MULTIPLE ->
                     createAndPersistStudyLinks(props.getComment(), props.getAmount(), batch, props.getType());
-            case GENERAL_SINGLE, GENERAL_MULTIPLE, MT -> {
+            case MT -> List.of(studyLinkDao.findFirstByBatchAndWorkerType(batch, WorkerType.MT)
+                    .orElseThrow(() -> new BadRequestException("New MTurk study links can no longer be created."))
+                    .getStudyCode());
+            case GENERAL_SINGLE, GENERAL_MULTIPLE -> {
                 StudyLink studyLink = studyLinkDao.findFirstByBatchAndWorkerType(batch, props.getType())
                         .orElseGet(() -> studyLinkDao.persist(new StudyLink(batch, props.getType())));
                 yield Collections.singletonList(studyLink.getStudyCode());

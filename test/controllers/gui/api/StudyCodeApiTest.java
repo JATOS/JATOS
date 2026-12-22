@@ -3,14 +3,15 @@ package controllers.gui.api;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import models.common.Study;
+import models.common.StudyLink;
+import models.common.workers.WorkerType;
 import org.junit.Test;
 import play.libs.Json;
 import play.libs.ws.WSResponse;
 import testutils.JatosTest;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static play.test.Helpers.NOT_FOUND;
-import static play.test.Helpers.OK;
+import static play.test.Helpers.*;
 
 /**
  * Integration tests for {@link controllers.gui.api.StudyCodeApi}.
@@ -78,6 +79,25 @@ public class StudyCodeApiTest extends JatosTest {
         JsonNode data = resp.asJson().get("data");
         assertThat(data.isArray()).isTrue();
         assertThat(data.size()).isEqualTo(2);
+    }
+
+    @Test
+    public void getOrGenerateStudyCodes_mturkOnlyReturnsExistingCodes() {
+        Study study = importAndGetExampleStudy();
+        String path = "/jatos/api/v1/studies/" + study.getId() + "/studyCodes";
+        var body = Json.newObject().put("type", "MTurk");
+        assertThat(api(path).post(body).getStatus()).isEqualTo(BAD_REQUEST);
+        assertThat(api(path + "?type=mt").post(Json.newObject()).getStatus()).isEqualTo(BAD_REQUEST);
+
+        String code = jpaApi.withTransaction(em -> {
+            var batch = em.find(Study.class, study.getId()).getDefaultBatch();
+            var link = new StudyLink(batch, WorkerType.MT);
+            em.persist(link);
+            return link.getStudyCode();
+        });
+        assertThat(api(path).post(body).asJson().path("data")).isEqualTo(Json.newArray().add(code));
+        assertThat(api(path + "?type=mt").post(Json.newObject()).asJson().path("data"))
+                .isEqualTo(Json.newArray().add(code));
     }
 
     // ---------- /jatos/api/v1/studyCodes/:code ----------

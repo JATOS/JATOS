@@ -312,7 +312,8 @@ public final class McpTools {
             new Tool(
                     "get_or_generate_study_codes",
                     "Obtain study codes for a study and optional batch. Personal types create new codes on every call; "
-                            + "general and MTurk types reuse existing links or create them if needed. Requires USER permission. "
+                            + "general types reuse existing links or create them if needed. "
+                            + "MTurk (mt) only retrieves an existing code. Requires USER permission. "
                             + "Use get_study_code to obtain participation paths. Do not retry blindly after a timeout.",
                     List.of(STUDY_ID, studyCodeProperties(true)),
                     args -> "/studies/%s/studyCodes".formatted(args.get("study_id")),

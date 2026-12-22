@@ -267,8 +267,10 @@ these transfers. Resource subscriptions and pagination are not supported.
 ## Participation links
 
 `get_or_generate_study_codes` uses the API's POST endpoint. PersonalSingle and
-PersonalMultiple create new codes; GeneralSingle, GeneralMultiple and MTurk reuse
-existing links or create them if needed. `properties.type` is required. Omit
+PersonalMultiple create new codes. GeneralSingle and GeneralMultiple reuse
+existing links or create them if needed. Legacy `MTurk` and `mt` requests return
+the existing code for the batch or fail if none exists.
+`properties.type` is required. Omit
 `batchId` to use the default batch; `amount` defaults to 1 (maximum 1000), and
 `comment` is limited to 255 characters. Amount and comment apply to personal types.
 Generation requires USER permission and must not be blindly retried after a timeout.

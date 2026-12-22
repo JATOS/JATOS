@@ -2145,6 +2145,8 @@ paths:
           description: >-
             Type. Provide either here or in JSON body. One of `PersonalSingle` (or `ps`), `PersonalMultiple` (or
             `pm`), `GeneralSingle` (or `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`).
+            MTurk is supported only for backward compatibility. Existing study codes can still be retrieved,
+            but new ones cannot be generated. Requesting an MTurk code for a batch without one returns HTTP 400.
         - in: query
           name: batchId
           required: false
@@ -3103,6 +3105,8 @@ components:
           description: >-
             Type. Provide either here or in query parameters. One of `PersonalSingle` (or `ps`), `PersonalMultiple` (or
             `pm`), `GeneralSingle` (or `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`).
+            MTurk is supported only for backward compatibility. Existing study codes can still be retrieved,
+            but new ones cannot be generated. Requesting an MTurk code for a batch without one returns HTTP 400.
         comment: {type: string, description: Optional comment. Only for PersonalSingle or PersonalMultiple.}
         amount: {type: integer, minimum: 1, description: Number of study codes to generate. Only for PersonalSingle or PersonalMultiple. Default is 1.}
 

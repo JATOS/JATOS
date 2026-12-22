@@ -291,6 +291,7 @@ record ToolParam(String name, boolean required, Consumer<ObjectNode> schema,
             case "allowedWorkerTypes" -> schema.put("type", "array").putObject("items").put("type", "string");
             case "type" -> {
                 schema.put("type", "string");
+                schema.put("description", "MTurk and mt are for existing codes only.");
                 var values = schema.putArray("enum");
                 List.of("PersonalSingle", "PersonalMultiple", "GeneralSingle", "GeneralMultiple", "MTurk",
                         "ps", "pm", "gs", "gm", "mt").forEach(values::add);

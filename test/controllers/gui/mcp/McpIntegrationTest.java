@@ -504,6 +504,8 @@ public class McpIntegrationTest {
         args.putObject("properties").put("type", "GeneralMultiple");
         JsonNode general = toolData(client, base, token, "get_or_generate_study_codes", args);
         assertThat(toolData(client, base, token, "get_or_generate_study_codes", args)).isEqualTo(general);
+        args.putObject("properties").put("type", "MTurk").put("batchId", batchId);
+        assertThat(tool(client, base, token, "get_or_generate_study_codes", args).path("isError").asBoolean()).isTrue();
     }
 
     /**

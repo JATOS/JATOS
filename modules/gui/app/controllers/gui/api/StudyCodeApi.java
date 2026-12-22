@@ -72,7 +72,7 @@ public class StudyCodeApi extends Controller {
      * @param batchIdOption Optional specify the batch ID to which the study codes should belong to. If it is not
      *                      specified, the default batch of this study will be used.
      * @param type          Worker type: `PersonalSingle` (or `ps`), `PersonalMultiple` (or `pm`), `GeneralSingle` (or
-     *                      `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`)
+     *                      `gs`), `GeneralMultiple` (or `gm`), `MTurk` (or `mt`, existing links only)
      * @param comment       Some comment that will be associated with the worker.
      * @param amountOption  Number of study codes that have to be generated. If empty, 1 is assumed.
      */
