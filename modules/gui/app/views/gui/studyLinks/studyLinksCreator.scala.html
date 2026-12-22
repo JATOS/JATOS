@@ -89,16 +89,21 @@
         const type = $('#studyLinksCreatorModal').data('type');
         const comment = $('#studyLinksCreatorComment').val();
         const amount = $('#studyLinksCreatorAmount').val();
+        const finish = Helpers.modalPending($("#studyLinksCreatorConfirmed"), "Adding…");
         $.ajax({
             url: window.routes.Api.getStudyCodes(window.study.id, batch.id, type, comment, amount),
             success: (res) => {
+                finish();
                 // In case we have an open study links manager Modal reload its DataTable
                 if ($("#studyLinksManagerModal").hasClass('show')) $('#studyLinksManagerTable').DataTable().ajax.reload();
-                $('#studyLinksCreatorModal')
-                    .modal('hide')
-                    .one('hidden.bs.modal', () => showStudyLinksDisplayModal(res.data, batch, type, comment));
+                const modal = $('#studyLinksCreatorModal');
+                modal.one('hidden.bs.modal', () => showStudyLinksDisplayModal(res.data, batch, type, comment));
+                Helpers.hideModal(modal);
             },
-            error: (err) => err.responseJSON ? alerts.error(err.responseJSON?.error?.message, 0, true) : alerts.error("Couldn't get study codes", 0, true)
+            error: function(err) {
+                finish();
+                alerts.error(err.responseJSON?.error?.message ?? "Couldn't get study codes", 0, true);
+            }
         });
     });
 

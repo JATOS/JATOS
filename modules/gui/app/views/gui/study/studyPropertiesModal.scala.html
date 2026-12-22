@@ -181,6 +181,7 @@
             allowPreview: $('#studyPropertiesFormAllowPreview').prop('checked')
         };
 
+        const finish = Helpers.modalPending($("#studyPropertiesConfirmed"), "Saving…");
         $.ajax({
             type : 'PATCH',
             url : window.routes.Api.updateStudy(studyId),
@@ -188,7 +189,8 @@
             contentType: 'application/json',
             data : JSON.stringify(properties),
             success : function(response) {
-                $('#studyPropertiesModal').modal('hide');
+                finish();
+                Helpers.hideModal($('#studyPropertiesModal'));
                 Alerts.success("The study properties were changed successfully.", 5000, true);
                 const title = response.data.title;
                 window.study.title = title;
@@ -197,6 +199,7 @@
                 $('#breadcrumbs .nav-item:last').text(title);
             },
             error : function(response) {
+                finish();
                 FormValidation.clear("#studyPropertiesForm");
                 alerts.warning("Study properties were not saved", 5000, true);
                 const error = response.responseJSON?.error;

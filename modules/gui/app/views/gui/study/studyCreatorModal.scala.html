@@ -44,6 +44,7 @@
     $("#studyCreatorConfirmed").click(function(event) {
         if (!FormValidation.validate("#studyCreatorForm")) return;
 
+        const finish = Helpers.modalPending($("#studyCreatorConfirmed"), "Adding…");
         $.ajax({
             type : 'POST',
             url : `${window.routes.Api.importOrCreateStudy}?renameAssets=false`,
@@ -51,9 +52,11 @@
             contentType: 'application/json',
             data : JSON.stringify({title: $('#studyCreatorFormTitle').val()}),
             success : function(response) {
-                window.location.href = window.routes.Studies.study(response.data.id);
+                finish();
+                Helpers.hideModal($("#studyCreatorModal"), window.routes.Studies.study(response.data.id));
             },
             error : function(response) {
+                finish();
                 FormValidation.clear("#studyCreatorForm");
                 alerts.warning("The study was not added.", 5000, true);
                 const error = response.responseJSON?.error;

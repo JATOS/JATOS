@@ -65,6 +65,7 @@
     $("#componentCreatorConfirmed").click(function(event) {
         if (!FormValidation.validate("#componentCreatorForm")) return;
 
+        const finish = Helpers.modalPending($("#componentCreatorConfirmed"), "Adding…");
         $.ajax({
             type : 'POST',
             url : window.routes.Api.createComponent(window.study.id),
@@ -75,11 +76,13 @@
                 htmlFilePath: $('#componentCreatorFormHtmlFilePath').val()
             }),
             success : function(response) {
-                $('#componentCreatorModal').modal('hide');
+                finish();
+                Helpers.hideModal($('#componentCreatorModal'));
                 alerts.success("The component was added successfully.", 5000, true);
                 $('#componentsTable').DataTable().ajax.reload();
             },
             error : function(err) {
+                finish();
                 FormValidation.clear("#componentCreatorForm");
                 alerts.warning("The component was not saved.", 5000, true);
                 const error = err.responseJSON?.error;

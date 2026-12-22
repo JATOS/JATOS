@@ -237,6 +237,7 @@
             properties.maxActiveMembers = $('#batchPropertiesFormMaxActiveMemberLimited').prop('checked')
                 ? Number($('#batchPropertiesFormMaxActiveMembers').val()) : null;
         }
+        const finish = Helpers.modalPending($("#batchPropertiesConfirmed"), "Saving…");
         $.ajax({
             type: 'PATCH',
             url: window.routes.Api.updateBatch(batchId),
@@ -244,11 +245,13 @@
             contentType: 'application/json',
             data: JSON.stringify(properties),
             success: function(response) {
-                $('#batchPropertiesModal').modal('hide');
+                finish();
+                Helpers.hideModal($('#batchPropertiesModal'));
                 Alerts.success("The batch properties were changed successfully.", 5000, true);
                 $("#batchTable").DataTable().ajax.reload();
             },
             error: function(err) {
+                finish();
                 FormValidation.clear("#batchPropertiesForm");
                 alerts.warning("The batch was not saved.", 10000, true);
                 const error = err.responseJSON?.error;

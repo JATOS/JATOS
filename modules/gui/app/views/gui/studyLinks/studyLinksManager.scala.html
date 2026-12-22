@@ -416,6 +416,7 @@
 
     $("#editCommentConfirmed").click(function(event) {
         const studyCode = $('#editCommentModal').data('studyCode');
+        const finish = Helpers.modalPending($("#editCommentConfirmed"), "Saving…");
         $.ajax({
             url: window.routes.Api.updateStudyCode(studyCode),
             type : "PATCH",
@@ -423,10 +424,12 @@
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
             data: JSON.stringify({comment: $('#editCommentInput').val()}),
             success: function() {
-                $('#editCommentModal').modal('hide');
+                finish();
+                Helpers.hideModal($('#editCommentModal'));
                 studyLinksTable.ajax.reload();
             },
             error : function(err) {
+                finish();
                 const errMsg = err.responseJSON?.error?.message ?? "Couldn't change study link comment";
                 FormValidation.show("#editCommentForm", {comment: [errMsg]});
             }
