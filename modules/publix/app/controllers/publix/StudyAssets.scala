@@ -215,14 +215,7 @@ class StudyAssets @Inject()(components: ControllerComponents,
                 Ok.sendPath(htmlFile)
             }
           } else {
-            // Return default end page
-            confirmationCode match {
-              case Some(code) =>
-                Ok(views.html.publix.confirmationCode.render(code))
-
-              case None =>
-                Ok(views.html.publix.endPage.render())
-            }
+            Ok(views.html.publix.endPage.render())
           }
         }
       }(studyAssetsExecutionContext)
