@@ -543,7 +543,8 @@ paths:
         Creates a new JATOS study by downloading study properties and assets from a Git repository.
         Use `application/json` with a `connection.git` object containing `url`, and
         optionally `ref`, `anonymous`, and `credentials` (username and secret). Only HTTPS is supported.
-        An empty ref selects the default branch; named branches and tags are supported.
+        An empty ref selects the default branch; named branches, tags and full 40-character SHA-1
+        commit IDs are supported.
         Credentials are selected once: explicit anonymous access, supplied study credentials,
         matching owner credentials, matching server credentials, then anonymous access.
         Authentication failures do not fall back to another credential. The repository must contain
@@ -733,9 +734,9 @@ paths:
         Authorization: Study members with the USER or SUPERUSER role, or enabled superusers without
         membership. The VIEWER role alone does not grant access. The study must be unlocked.
 
-        Fetches the configured branch or tag and returns available content, resolved commit, and credential source.
-        A .jas UUID differing from the target study is rejected, even for assets-only imports.
-        Rejects studies without a configured GIT connection.
+        Fetches the configured branch, tag or pinned commit and returns available content,
+        resolved commit, and credential source. A .jas UUID differing from the target study
+        is rejected, even for assets-only imports. Rejects studies without a configured GIT connection.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -807,9 +808,9 @@ paths:
 
         Fetches the destination branch and checks its study identity. Returns the resolved branch, commitId,
         credential source, and content available in JATOS. Requires a configured GIT connection.
-        Tags cannot be pushed to. This preview checks read access; write access and branch protection are checked
-        during the push. Empty repositories return a null commitId and the initial branch name.
-        Configure a branch name if the server does not advertise its default branch.
+        Tags and commit pins cannot be pushed to. This preview checks read access; write access and
+        branch protection are checked during the push. Empty repositories return a null commitId and
+        the initial branch name. Configure a branch name if the server does not advertise its default branch.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -841,7 +842,7 @@ paths:
         Exported study properties retain their normal content. No force push or automatic merge is performed.
         Returns the resulting commit and changed=false if no new commit was needed. Existing empty repositories
         support an initial commit; configure a branch name if no default is advertised by the server.
-        Tags and missing destination branches in nonempty repositories are rejected.
+        Tags and commit pins are rejected. The destination branch must exist in a nonempty repository.
       tags: [ study ]
       security:
         - BearerAuth: []
@@ -3507,7 +3508,7 @@ components:
       required: [ gitUrl, commitId, credentialSource, propertiesAvailable, assetsAvailable ]
       properties:
         gitUrl: { type: string, description: Configured HTTPS repository URL }
-        gitRef: { type: string, nullable: true, description: Branch or tag; null or blank uses the default branch. }
+        gitRef: { type: string, nullable: true, description: "Branch, tag or full 40-character commit SHA. Null or blank uses the default branch." }
         commitId: { type: string, description: Full resolved commit ID of this preview }
         credentialSource: {type: string, enum: [study, owner, global, anonymous], description: Effective credential source; never includes usernames or secrets.}
         propertiesAvailable: { type: boolean }
@@ -3518,7 +3519,7 @@ components:
       required: [ gitUrl, gitRef, commitId, credentialSource, propertiesAvailable, assetsAvailable ]
       properties:
         gitUrl: { type: string, description: Configured HTTPS repository URL }
-        gitRef: { type: string, description: Resolved destination branch; tags are not supported. }
+        gitRef: { type: string, description: Resolved destination branch; tags and commit pins are not supported. }
         commitId: { type: string, nullable: true, description: Full resolved commit ID; null for an empty repository before its initial commit. }
         credentialSource: {type: string, enum: [study, owner, global, anonymous], description: Effective credential source; never includes usernames or secrets.}
         propertiesAvailable: { type: boolean }
@@ -3572,7 +3573,7 @@ components:
       description: Git connection update. Omitted fields retain their stored values. Null disconnects Git and removes its credentials and anonymous setting.
       properties:
         url: {type: string, maxLength: 2048, description: HTTPS repository URL without embedded credentials. Required when connecting Git.}
-        ref: {type: string, nullable: true, maxLength: 255, description: Branch or tag. Null or blank selects the default branch.}
+        ref: {type: string, nullable: true, maxLength: 255, description: "Branch, tag or full 40-character commit SHA. Null or blank selects the default branch."}
         anonymous: {type: boolean, description: Bypass all credentials when true.}
         credentials:
           type: object

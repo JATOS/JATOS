@@ -61,7 +61,7 @@ public class StudyConnectionsImportExport {
 
     public record GitPreview(
             String gitUrl, // Configured repository URL
-            String gitRef, // For pull: configured branch/tag or empty for default branch. For push: resolved branch.
+            String gitRef, // For pull: configured branch, tag or commit SHA, or empty for default branch. For push: resolved branch.
             String commitId, // Full current commit ID; null when pushing to an empty repository.
             String credentialSource, // Where the selected credentials come from: study, owner, global, or anonymous.
             boolean propertiesAvailable,

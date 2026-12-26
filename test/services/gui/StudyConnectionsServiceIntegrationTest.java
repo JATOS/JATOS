@@ -232,6 +232,7 @@ public class StudyConnectionsServiceIntegrationTest extends JatosTest {
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void foldersFollowServerAndAllowedRootsPolicy() throws Exception {
         Path root = Files.createTempDirectory("source-allowed");
@@ -272,11 +273,17 @@ public class StudyConnectionsServiceIntegrationTest extends JatosTest {
 
     @Test
     public void locationValidationIsSharedByCreationAndUpdates() {
-        for (String ref : List.of("../bad", "x.lock", "a b", "HEAD~1", "a".repeat(40))) {
+        for (String ref : List.of("../bad", "x.lock", "a b", "HEAD~1", "0".repeat(40))) {
             var settings = git();
             settings.withObject("/git").put("ref", ref);
             assertThrows(FieldValidationException.class, () -> patch(settings));
             assertThrows(FieldValidationException.class, () -> service.validateCreation(settings));
+        }
+        for (String ref : List.of("2026", "deadbeef", "a".repeat(39), "a".repeat(40), "a".repeat(41), "a".repeat(64))) {
+            var settings = git();
+            settings.withObject("/git").put("ref", ref);
+            service.validateCreation(settings);
+            assertEquals(ref, patch(settings).at("/git/ref").asText());
         }
         service.validateCreation(git());
         var url = git();

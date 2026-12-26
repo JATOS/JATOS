@@ -131,7 +131,7 @@
                 target: "_blank",
                 rel: "noopener noreferrer"
             }).text(previewData.gitUrl.replace(/^https:\/\//, ""));
-            details[operation.exportOrPush ? "Branch" : "Branch / tag"] = previewData.gitRef || "Default branch";
+            details[operation.exportOrPush ? "Branch" : "Branch / tag / commit SHA"] = previewData.gitRef || "Default branch";
             if (previewData.commitId) {
                 const commit = $("<span>").addClass("d-inline-flex align-items-center gap-2");
                 commit.append($("<span>")

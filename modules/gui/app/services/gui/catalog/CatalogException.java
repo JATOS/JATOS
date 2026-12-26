@@ -21,7 +21,7 @@ public final class CatalogException extends JatosException {
         UNKNOWN_STUDY("This study is no longer available in the catalog."),
         INCOMPATIBLE("This study requires a newer JATOS version."),
         GIT_BLOCKED("This Git origin is not enabled for catalog imports."),
-        GIT_REF("The requested Git branch or tag is missing or ambiguous. Check the catalog entry."),
+        GIT_REF("The requested Git branch or tag is missing or ambiguous, or the SHA does not identify a commit. Check the catalog entry."),
         GIT_FETCH("Could not fetch the Git study. Check that the repository is publicly accessible."),
         INVALID_GIT_STUDY("The repository must contain one valid .jas study file at its root."),
         INVALID_ARCHIVE("The downloaded file is not a valid JATOS study archive.");

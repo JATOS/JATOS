@@ -39,6 +39,7 @@ public class StudyCatalogTest extends JatosTest {
     private static final String CATALOG = "/jatos/studyCatalog";
     private static final String FEED = "https://example.org/studies.json";
     private static final String ARCHIVE = "https://example.org/template.jzip";
+    private String catalogRef = "v1";
     private int feeds;
     private int archives;
     private boolean initiallyEmpty;
@@ -90,12 +91,12 @@ public class StudyCatalogTest extends JatosTest {
                             "description":"A study","testedWithJatosVersions":["99.0.0","99.1.0"],
                             "distribution":{"type":"archive","url":"https://example.org/template.jzip"}},
                             {"id":"git","title":"Git","description":"Example","distribution":{"type":"git",
-                            "url":"https://github.com/example/study.git","ref":"v1","anonymous":false}},
+                            "url":"https://github.com/example/study.git","ref":"%s","anonymous":false}},
                             {"id":"blocked","title":"Blocked","description":"Example","gitOriginAllowed":true,
                             "distribution":{"type":"git","url":"https://example.org/study.git"}},
                             {"id":"latest","title":"Latest","description":"Example",
                             "distribution":{"type":"git","url":"https://github.com/example/study.git"}}]}
-                            """.getBytes());
+                            """.formatted(catalogRef).getBytes());
                 } else {
                     assertEquals(ARCHIVE, url);
                     archives++;
@@ -147,6 +148,34 @@ public class StudyCatalogTest extends JatosTest {
         assertEquals(BAD_REQUEST, response.status());
         assertEquals("The Git source contains more than one .jas file.",
                 Json.parse(contentAsString(response)).get("catalogError").asText());
+    }
+
+    @Test
+    public void importsPinnedCommitEvenAfterDefaultBranchMoves() throws Exception {
+        repository = temporary.newFolder("repo").toPath();
+        try (Git git = Git.init().setDirectory(repository.toFile()).setInitialBranch("main").call()) {
+            String uuid = java.util.UUID.randomUUID().toString();
+            Files.writeString(repository.resolve("study.jas"), Json.newObject().put("version", "3")
+                    .set("data", Json.newObject().put("uuid", uuid).put("title", "Reviewed").put("dirName", uuid)).toString());
+            Path asset = Files.createDirectory(repository.resolve("assets")).resolve("index.html");
+            Files.writeString(asset, "reviewed");
+            git.add().addFilepattern(".").call();
+            catalogRef = git.commit().setMessage("First").setAuthor("Test", "test@example.org")
+                    .setCommitter("Test", "test@example.org").call().name();
+            Files.writeString(asset, "changed");
+            git.commit().setAll(true).setMessage("Next").setAuthor("Test", "test@example.org")
+                    .setCommitter("Test", "test@example.org").call();
+        }
+        var response = route(application, request(admin, POST, CATALOG + "/git").header("Csrf-Token", csrf));
+        assertEquals(contentAsString(response), OK, response.status());
+        long id = Json.parse(contentAsString(response)).get("id").asLong();
+        String directory = jpaApi.forReadOnly(em -> {
+            Study study = em.find(Study.class, id);
+            assertFalse(study.getConfiguration().has("connections"));
+            return study.getDirName();
+        });
+        assertEquals("reviewed", Files.readString(Path.of(Common.getStudyAssetsRootPath(), directory, "index.html")));
+        assertFalse(Files.exists(stagedDirectory));
     }
 
     @Test

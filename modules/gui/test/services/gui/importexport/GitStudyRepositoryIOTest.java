@@ -62,6 +62,57 @@ public class GitStudyRepositoryIOTest {
         if (git != null) git.close();
     }
 
+    @Test
+    public void hexadecimalNamesResolveAsBranchesAndTagsWithoutExpandingCommitPrefixes() throws Exception {
+        String first = git.getRepository().resolve("main").name();
+        git.branchCreate().setName("2026").call();
+        Files.writeString(repository.resolve("assets/index.html"), "second");
+        String second = commit();
+        git.tag().setName("deadbeef").setAnnotated(false).call();
+        try (var access = anonymous()) {
+            try (var branch = io.stage(url, "2026", access);
+                 var tag = io.stage(url, "deadbeef", access);
+                 var destination = io.preparePush(url, "2026", access)) {
+                assertEquals(first, branch.commitId());
+                assertEquals(second, tag.commitId());
+                assertEquals("refs/heads/2026", destination.branch());
+            }
+            assertThrows(FieldValidationException.class, () -> io.stage(url, second.substring(0, 12), access));
+        }
+        noStaging();
+    }
+
+    @Test
+    public void pinsEarlierCommitAfterBranchMovesAndNeverPushesToIt() throws Exception {
+        String pin = git.getRepository().resolve("main").name();
+        Files.writeString(repository.resolve("assets/index.html"), "second");
+        commit();
+        try (var access = anonymous()) {
+            try (var source = io.stage(url, pin.toUpperCase(java.util.Locale.ROOT), access)) {
+                assertEquals(pin, source.commitId());
+                assertEquals("first", Files.readString(source.content().getAssets().orElseThrow().resolve("index.html")));
+            }
+            assertThrows(FieldValidationException.class, () -> io.preparePush(url, pin, access));
+        }
+        noStaging();
+    }
+
+    @Test
+    public void missingCommitAndAnnotatedTagObjectCannotSubstituteAnotherRevision() throws Exception {
+        String tag = git.tag().setName("release").setMessage("tag").call().getObjectId().name();
+        // A branch with a SHA-like name must never satisfy a request for a missing object.
+        git.branchCreate().setName("a".repeat(40)).call();
+        try (var access = anonymous()) {
+            var missing = assertThrows(BadRequestException.class, () -> io.stage(url, "a".repeat(40), access));
+            assertTrue(missing.getMessage().contains("pinned commit"));
+            try (var source = io.stage(url, "refs/heads/" + "a".repeat(40), access)) {
+                assertEquals(git.getRepository().resolve("main").name(), source.commitId());
+            }
+            assertThrows(FieldValidationException.class, () -> io.stage(url, tag, access));
+        }
+        noStaging();
+    }
+
     private String commit() throws Exception {
         git.add().addFilepattern(".").call();
         git.add().addFilepattern(".").setUpdate(true).call();
@@ -180,6 +231,7 @@ public class GitStudyRepositoryIOTest {
     public void pushesInitialCommitToEmptyRepository() throws Exception {
         emptyRemote();
         try (var access = anonymous()) {
+            assertThrows(FieldValidationException.class, () -> io.preparePush(url, "a".repeat(40), access));
             try (var destination = io.preparePush(url, "main", access)) {
                 assertNull(destination.fetchedStudy().commitId());
                 assertEquals("refs/heads/main", destination.branch());
@@ -366,10 +418,10 @@ public class GitStudyRepositoryIOTest {
     }
 
     @Test
-    public void rejectsMissingAmbiguousAndCommitRefs() throws Exception {
+    public void rejectsMissingAndAmbiguousRefs() throws Exception {
         git.tag().setName("main").setAnnotated(false).call();
         try (var access = anonymous()) {
-            for (String ref : new String[]{"missing", "main", git.getRepository().resolve("HEAD").name()})
+            for (String ref : new String[]{"missing", "main"})
                 assertTrue(assertThrows(FieldValidationException.class, () -> io.stage(url, ref, access)).getFieldErrors().containsKey("git.ref"));
             noStaging();
         }

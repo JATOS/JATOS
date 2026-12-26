@@ -34,8 +34,8 @@
                         </div>
                     </div>
                     <div class="row mb-2">
-                        <label class="col-sm-3 col-form-label" for="publishFieldGitRef" data-bs-tooltip="Leave empty for the default branch. Prefer a release tag so others can import the version you tested.">
-                            Branch or tag
+                        <label class="col-sm-3 col-form-label" for="publishFieldGitRef" data-bs-tooltip="Leave empty for the default branch. Prefer a full 40-character commit SHA to pin the version you tested.">
+                            Branch, tag or commit SHA
                         </label>
                         <div class="col-sm-9">
                             <input class="form-control" id="publishFieldGitRef" name="git-ref" maxlength="255" placeholder="Default branch">
@@ -243,16 +243,16 @@
         window.open(url.href, "_blank", "noopener,noreferrer");
     });
 
-    // Match the catalog schema's Git ref restrictions, including raw commit IDs.
+    // Match the catalog schema's Git ref restrictions, including full SHA-1 pins.
     function validGitRef(ref) {
         return !/[\x00-\x20\x7f~^:?*\[\\]/.test(ref)
             && !/^(-|\/|@@$)|[/.]$|\.\.|@@\x7b|\/\/|(^|\/)\.|\.lock(\/|$)/.test(ref)
-            && !/^([a-f0-9]{40}|[a-f0-9]{64})$/i.test(ref);
+            && ref !== "0".repeat(40);
     }
 
     function validate() {
         const ref = fields["git-ref"];
-        ref.setCustomValidity(validGitRef(ref.value) ? "" : "Enter a valid Git branch or tag, or leave blank for the default branch.");
+        ref.setCustomValidity(validGitRef(ref.value) ? "" : "Enter a Git branch, tag or full 40-character commit SHA, or leave blank for the default branch.");
         for (const input of form.querySelectorAll('input[type="url"]')) {
             let error = "";
             if (!input.willValidate) continue;

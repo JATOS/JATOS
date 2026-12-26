@@ -76,7 +76,7 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
     }
 
     /**
-     * Specifies the Git repository, optional branch or tag, and authentication settings for a study.
+     * Specifies the Git repository, optional branch, tag or commit SHA, and authentication settings for a study.
      */
     public static class Git {
 
@@ -179,7 +179,7 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
                 }
             }
             if (!validGitRef(ref)) errors.add(new ValidationError("git.ref",
-                    "Use a branch or tag name, or leave empty for the default branch. Commit IDs are not supported."));
+                    "Use a branch, tag or full 40-character commit SHA, or leave empty for the default branch."));
             if (anonymousPresent && anonymous == null)
                 errors.add(new ValidationError("git.anonymous", "Expected boolean."));
             if (credentials != null) errors.addAll(credentials.validate());
@@ -187,14 +187,14 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
         }
 
         /**
-         * Accepts branch/tag names or an omitted default ref, excluding raw commit IDs and revision expressions.
+         * Accepts branches, tags and full SHA-1 pins. The all-zero Git object ID is reserved.
          */
         private static boolean validGitRef(String value) {
             if (value == null || value.isBlank()) return true;
             String ref = value.trim();
             if (ref.length() > 255 || ref.equals("@") || ref.startsWith("-") || ref.startsWith("/")
                     || ref.endsWith("/") || ref.endsWith(".") || ref.contains("..") || ref.contains("@{")
-                    || ref.contains("//") || ref.matches("(?i)[0-9a-f]{40}|[0-9a-f]{64}")
+                    || ref.contains("//") || ref.equals("0".repeat(40))
                     || ref.chars().anyMatch(c -> c <= 32 || c == 127 || "~^:?*[\\".indexOf(c) >= 0)) return false;
             for (String part : ref.split("/")) {
                 if (part.startsWith(".") || part.endsWith(".lock")) return false;
@@ -355,7 +355,7 @@ public class StudyConnectionsProperties implements Validatable<List<ValidationEr
     }
 
     /**
-     * Describes the saved repository, selected branch or tag, and authentication settings.
+     * Describes the saved repository, selected branch, tag or commit SHA, and authentication settings.
      */
     public static class GitResponse {
         public String url;

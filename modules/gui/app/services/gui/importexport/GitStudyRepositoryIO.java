@@ -9,6 +9,8 @@ import models.common.User;
 import models.gui.StagedStudySource;
 import org.eclipse.jgit.dircache.DirCache;
 import org.eclipse.jgit.dircache.DirCacheEntry;
+import org.eclipse.jgit.errors.IncorrectObjectTypeException;
+import org.eclipse.jgit.errors.MissingObjectException;
 import org.eclipse.jgit.errors.TooLargeObjectInPackException;
 import org.eclipse.jgit.errors.TransportException;
 import org.eclipse.jgit.internal.storage.file.FileRepository;
@@ -104,6 +106,8 @@ public class GitStudyRepositoryIO {
      * Fetches a destination branch, or prepares an initial branch in an empty repository.
      */
     public PushDestination preparePush(String url, String ref, ResolvedCredentials credentials) throws IOException {
+        if (ref != null && ObjectId.isId(ref.trim()))
+            throw new FieldValidationException("git.ref", "Cannot push to a pinned commit. Select a branch to push.");
         Path work = Files.createTempDirectory(IOUtils.tmpDir(), "study-git-");
         Repository repository = null;
         try {
@@ -302,11 +306,13 @@ public class GitStudyRepositoryIO {
     }
 
     /**
-     * Fetches the default branch or selected branch or tag and returns its object ID. Closes connections after
-     * fetching. Error messages omit remote responses and authentication details.
+     * Fetches the default branch, a branch, a tag or an exact commit and returns its object ID. Closes connections
+     * after fetching. Error messages omit remote responses and authentication details.
      */
     private ObjectId fetchRevision(Repository repository, String url, String ref,
                                    ResolvedCredentials credentials) throws IOException {
+        String name = ref == null ? "" : ref.trim();
+        boolean pinned = ObjectId.isId(name);
         int timeout = credentials.timeout();
         try (Transport transport = openTransport(repository, url.trim())) {
             transport.setCredentialsProvider(credentials);
@@ -314,14 +320,17 @@ public class GitStudyRepositoryIO {
             transport.setCheckFetchedObjects(true);
             try (FetchConnection connection = transport.openFetch()) {
                 requirePackFetch(connection);
-                Ref selected = selectRef(connection.getRefsMap(), ref);
+                Ref selected = pinned ? selectPinnedCommit(name) : selectRef(connection.getRefsMap(), name);
                 connection.fetch(NullProgressMonitor.INSTANCE, List.of(selected), Set.of());
+                if (pinned) verifyPinnedCommit(repository, selected.getObjectId());
                 return selected.getObjectId();
             }
         } catch (TransportException e) {
             checkSizeLimit(e);
             if (timedOut(e))
                 throw new GitStudyException("Git fetch timed out. Retry or increase the configured Git timeout.");
+            if (pinned)
+                throw new GitStudyException("Could not fetch the pinned commit. Check access and whether the server allows fetching this SHA.");
             throw new GitStudyException("Could not fetch the Git repository using " + credentials.source()
                     + " access. Check the repository URL, access permissions, credentials, and HTTPS connection. Redirects are not followed.");
         }
@@ -479,6 +488,24 @@ public class GitStudyRepositoryIO {
         if (!branch.startsWith(Constants.R_HEADS) || !Repository.isValidRefName(branch))
             throw new FieldValidationException("git.ref", "Git push requires a valid branch name, not a tag.");
         return branch;
+    }
+
+    /**
+     * Request the exact object even when it is no longer an advertised branch tip.
+     */
+    private Ref selectPinnedCommit(String sha) {
+        return new ObjectIdRef.Unpeeled(Ref.Storage.NETWORK, sha, ObjectId.fromString(sha));
+    }
+
+    /**
+     * Verify the requested ID itself before extraction can peel an annotated tag.
+     */
+    private void verifyPinnedCommit(Repository repository, ObjectId id) throws IOException {
+        try {
+            repository.open(id, Constants.OBJ_COMMIT);
+        } catch (MissingObjectException | IncorrectObjectTypeException e) {
+            throw new FieldValidationException("git.ref", "The requested SHA must identify an available commit.");
+        }
     }
 
     /**

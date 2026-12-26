@@ -270,6 +270,28 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
     }
 
     @Test
+    public void pinnedCreationAndPullKeepTheRequestedCommitAndDisallowPush() throws Exception {
+        String pin = commit;
+        var body = request();
+        body.withObject("/connection/git").put("ref", pin);
+        var created = api("/jatos/api/v1/studies").post(body);
+        assertEquals(created.getBody(), 201, created.getStatus());
+        long id = created.asJson().at("/data/id").asLong();
+        Files.writeString(repository.resolve("assets/index.html"), "newer");
+        commit();
+        Files.writeString(assets(id).resolve("index.html"), "local edit");
+        var preview = api(pullUrl(id)).get().asJson().path("data");
+        assertEquals(pin, preview.path("gitRef").asText());
+        assertEquals(pin, preview.path("commitId").asText());
+        var selection = Json.newObject().put("assets", true);
+        assertEquals(200, api(pullUrl(id)).post(selection).getStatus());
+        assertEquals("Git content", Files.readString(assets(id).resolve("index.html")));
+        assertEquals(400, api(pushUrl(id)).get().getStatus());
+        assertEquals(400, api(pushUrl(id)).post(selection).getStatus());
+        noStaging();
+    }
+
+    @Test
     public void previewUsesUuidAndPullFetchesAgain() throws Exception {
         long id = createGitStudy();
         var response = api("/jatos/api/v1/studies/" + uuid + "/connections/git/pull").get();

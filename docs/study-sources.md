@@ -12,9 +12,9 @@ Git and local-folder connections can coexist. Their locations are stored in
 Disconnecting clears only the selected connection and, for Git, its study-specific
 credentials and anonymous override. Previous entries remain in the study log.
 
-- **Git repository** accepts an HTTPS URL and an optional branch or tag.
+- **Git repository** accepts an HTTPS URL and an optional branch, tag or full commit SHA.
   Leave the ref empty for the default branch. SSH URLs, embedded credentials,
-  query strings, fragments, and arbitrary commit IDs are not supported.
+  query strings, fragments and revision expressions are unsupported.
 - **Local folder** accepts an existing, readable absolute path on the machine
   running JATOS. It does not refer to the browser's computer.
 
@@ -340,9 +340,28 @@ Import/export history is available in **Study log**.
 
 ## Create a study from Git
 
-Choose **+ → Clone from Git**, enter the HTTPS repository URL and optionally a branch
-or tag. Empty selects the default branch. A name shared by a branch and tag requires
-`refs/heads/name` or `refs/tags/name`. Commit-ID input is not supported.
+Choose **+ → Clone from Git**, enter the HTTPS repository URL and optionally a branch,
+tag or full commit SHA. Empty selects the default branch. A name shared by a branch and tag requires
+`refs/heads/name` or `refs/tags/name`.
+
+To pin a study, enter its full 40-character SHA-1 commit ID in **Branch, tag or commit SHA**.
+For example, copy the output of `git rev-parse HEAD` after pushing the reviewed revision.
+Only exactly 40 hexadecimal characters select a commit. Git reserves the all-zero ID.
+Other values such as `2026` and `deadbeef` are branch or tag names. JATOS never expands
+commit prefixes. If a branch or tag itself consists of 40 hexadecimal characters,
+use `refs/heads/<name>` or `refs/tags/<name>` to select it explicitly.
+Revision expressions such as `HEAD~1` are unsupported.
+For an annotated tag, use the underlying commit ID or enter the tag name to follow the tag.
+
+A connected study keeps the pin when a branch advances. Pull fetches the exact commit
+again. To update, change the ref in **Study Connections** before pulling. If the
+server no longer has the commit or disallows fetching it directly, the operation
+fails without substituting a branch tip. A branch or tag pointing to that commit
+can help keep it available on hosts that restrict direct fetches.
+
+For a Study Catalog Git distribution, use the same SHA in `distribution.ref` to
+pin the reviewed version. Catalog imports still create independent copies without
+a saved Git connection.
 
 The root layout is the same as for local folders: one `.jas`, `assets/`, or both.
 Multiple `.jas` files or neither content type are errors. Without `.jas`, JATOS creates
@@ -419,7 +438,7 @@ assets replace `assets/` completely. Unselected content and unrelated repository
 files are preserved. Source configuration, credentials, and import/export history
 are never included in exported properties.
 
-Push supports existing default and named branches. Tags remain available for pulling
+Push supports existing default and named branches. Tags and pinned commits support pulling
 only. JATOS creates a normal child commit and rejects a concurrent remote branch
 change instead of forcing or merging. Retry to fetch the latest branch.
 
