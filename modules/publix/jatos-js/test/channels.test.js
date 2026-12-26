@@ -55,6 +55,7 @@ function setup(t) {
         studyRunState: state,
         getURL: path => `https://example.test/${path}`,
         showIdOverlay: () => events.push("ids"),
+        showInvalidRunOverlay: () => events.push("This study run is invalid."),
     });
     Object.assign(jatos, channels.api);
     function fire(id) {

@@ -6,7 +6,7 @@ import {JSDOM} from "jsdom";
 import {commonOptions, jatosVersion} from "../build-options.mjs";
 
 
-async function startBundle(t, minify, slim) {
+async function startBundle(t, minify, slim, inHead = false) {
     const result = await build({
         entryPoints: [fileURLToPath(new URL(slim ? "../src/index.js" : "../src/with-jquery.js", import.meta.url))],
         ...commonOptions,
@@ -51,7 +51,15 @@ async function startBundle(t, minify, slim) {
         receive(message) { this.onmessage({data: JSON.stringify(message)}); }
         close() { this.readyState = this.CLOSED; this.onclose(); }
     };
-    window.document.cookie = "JATOS_ID=studyResultUuid=run-uuid&componentPos=1&studyId=5&studyResultId=self&urlBasePath=%2F&workerType=GeneralMultiple";
+    if (inHead) {
+        const {document} = window;
+        document.body.remove();
+        document.addEventListener("DOMContentLoaded", () => {
+            document.documentElement.appendChild(document.createElement("body"));
+        }, {once: true});
+    }
+    const workerType = inHead ? "Jatos" : "GeneralMultiple";
+    window.document.cookie = `JATOS_ID=studyResultUuid=run-uuid&componentPos=1&studyId=5&studyResultId=self&urlBasePath=%2F&workerType=${workerType}`;
     const pageJquery = {page: true};
     window.$ = window.jQuery = pageJquery;
     const beforeGlobals = new Set(Object.getOwnPropertyNames(window));
@@ -79,7 +87,7 @@ async function startBundle(t, minify, slim) {
         publicMethods.sort());
     assert.equal(jatos.onload, jatos.onLoad);
     assert.equal(jatos.convertToCSV([{score: 42}]), "score\r\n42");
-    const loaded = new Promise(resolve => jatos.onLoad(resolve));
+    const loaded = new Promise((resolve, reject) => jatos.onLoad(resolve, reject));
     const jquery = jatos.jQuery;
     if (slim) {
         assert.equal(Object.hasOwn(jatos, "jQuery"), false);
@@ -109,7 +117,7 @@ async function startBundle(t, minify, slim) {
     assert.equal(ids.studyUuid, "study-uuid");
     assert.equal(ids.componentUuid, "component-uuid");
     assert.equal(ids.studyResultUuid, "run-uuid");
-    assert.equal(ids.workerType, "GeneralMultiple");
+    assert.equal(ids.workerType, workerType);
     assert.equal(window.jQuery, pageJquery);
     assert.equal(window.$, pageJquery);
     assert.equal(jatos.jQuery, jquery);
@@ -121,6 +129,14 @@ async function startBundle(t, minify, slim) {
     assert.ok(httpWorker);
     return {jatos, workers, sockets, httpWorker, window};
 }
+
+test("researcher run initializes in the head and shows IDs when the body is ready", {timeout: 5000}, async t => {
+    const {window, jatos} = await startBundle(t, false, false, true);
+    const {document} = window;
+    jatos.addAbortButton();
+    assert.equal(document.querySelectorAll(".jatosOverlay").length, 1);
+    assert.match(document.body.querySelector("#idOverlay").textContent, /study result: self/);
+});
 
 for (const slim of [false, true]) {
 for (const minify of [false, true]) {

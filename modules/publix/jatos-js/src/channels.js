@@ -15,7 +15,8 @@ export function createChannels(jatos, dependencies) {
         requestHttp,
         studyRunState,
         getURL,
-        showIdOverlay
+        showIdOverlay,
+        showInvalidRunOverlay
     } = dependencies;
 
     /**
@@ -482,7 +483,7 @@ export function createChannels(jatos, dependencies) {
                 setBatchChannelDead();
                 studyRunState.invalid = true;
                 console.info("Batch channel closed by JATOS server");
-                jatos.showOverlay({ text: "This study run is invalid.", showImg: false });
+                showInvalidRunOverlay();
                 break;
             case "ERROR":
                 console.error(batchMsg.errorMsg);

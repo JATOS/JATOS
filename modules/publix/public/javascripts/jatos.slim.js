@@ -1641,7 +1641,8 @@ var jatos;
       requestHttp: requestHttp2,
       studyRunState,
       getURL,
-      showIdOverlay
+      showIdOverlay,
+      showInvalidRunOverlay
     } = dependencies;
     jatos2.groupMemberId = null;
     jatos2.groupResultId = null;
@@ -1912,7 +1913,7 @@ var jatos;
           setBatchChannelDead();
           studyRunState.invalid = true;
           console.info("Batch channel closed by JATOS server");
-          jatos2.showOverlay({ text: "This study run is invalid.", showImg: false });
+          showInvalidRunOverlay();
           break;
         case "ERROR":
           console.error(batchMsg.errorMsg);
@@ -2457,6 +2458,7 @@ var jatos;
     };
     let showBeforeUnloadWarning = true;
     function onLoad() {
+      showIdOverlay();
       if (showBeforeUnloadWarning && !jatos2.componentProperties.reloadable) {
         window.addEventListener("beforeunload", beforeUnloadWarning, { capture: true });
       }
@@ -2555,27 +2557,38 @@ var jatos;
       });
       document.body.appendChild(buttonDiv);
     };
-    return { api, onLoad, showIdOverlay, removeBeforeUnloadWarning };
+    function showInvalidRunOverlay() {
+      const show = () => jatos2.showOverlay({ text: "This study run is invalid.", showImg: false });
+      if (document.body) show();
+      else document.addEventListener("DOMContentLoaded", show, { once: true });
+    }
+    return { api, onLoad, showIdOverlay, showInvalidRunOverlay, removeBeforeUnloadWarning };
   }
 
   // src/initialization.js
   function createInitialization(jatos2, dependencies) {
     const api = {};
-    const { requestHttp: requestHttp2, getURL, showIdOverlay, httpLoop, channels } = dependencies;
+    const { requestHttp: requestHttp2, getURL, httpLoop, channels } = dependencies;
     let initialized = false;
+    let domReady = false;
     let initializationError;
     const errorCallbacks = [];
     let jatosOnLoadEventFired = false;
     const jatosOnLoadEvent = new Event("jatosOnLoad");
     let heartbeatWorker;
     function initJatos() {
+      domReady = document.readyState === "complete" || document.readyState === "interactive" && window.performance?.getEntriesByType?.("navigation")[0]?.domContentLoadedEventStart > 0;
+      if (!domReady) {
+        document.addEventListener("DOMContentLoaded", onDomReady, { once: true });
+        if (document.readyState === "interactive") window.addEventListener("load", onDomReady, { once: true });
+      }
       createDeferred().resolve().promise().then(function() {
         jatos2.studyResultUuid = window.location.pathname.split("/").reverse()[2];
         readIdCookie();
         heartbeatWorker = new Worker("jatos-publix/javascripts/heartbeat.js");
         heartbeatWorker.postMessage([jatos2.studyResultUuid]);
         httpLoop.start();
-      }).then(getInitData).then(showIdOverlay).then(() => channels.openBatchChannelWithRetry()).done(function() {
+      }).then(getInitData).then(() => channels.openBatchChannelWithRetry()).done(function() {
         initialized = true;
         errorCallbacks.length = 0;
         readyForOnLoad();
@@ -2665,8 +2678,12 @@ var jatos;
       }
     };
     api.onload = api.onLoad;
+    function onDomReady() {
+      domReady = true;
+      readyForOnLoad();
+    }
     function readyForOnLoad() {
-      if (!jatosOnLoadEventFired && initialized) {
+      if (!jatosOnLoadEventFired && initialized && domReady) {
         jatosOnLoadEventFired = true;
         window.dispatchEvent(jatosOnLoadEvent);
       }
@@ -3253,7 +3270,8 @@ var jatos;
       requestHttp,
       studyRunState,
       getURL,
-      showIdOverlay: browserUi.showIdOverlay
+      showIdOverlay: browserUi.showIdOverlay,
+      showInvalidRunOverlay: browserUi.showInvalidRunOverlay
     });
     jatos.onConnected = channels.api.onConnected;
     jatos.onDisconnected = channels.api.onDisconnected;
@@ -3277,7 +3295,6 @@ var jatos;
     const initialization = createInitialization(jatos, {
       requestHttp,
       getURL,
-      showIdOverlay: browserUi.showIdOverlay,
       httpLoop,
       channels
     });

@@ -5,16 +5,27 @@ import {createDeferred} from "./jatos-promise.js";
 /** Owns startup, readiness callbacks, and the study-run heartbeat worker. */
 export function createInitialization(jatos, dependencies) {
     const api = {};
-    const {requestHttp, getURL, showIdOverlay, httpLoop, channels} = dependencies;
+    const {requestHttp, getURL, httpLoop, channels} = dependencies;
 
     let initialized = false;
+    let domReady = false;
     let initializationError;
     const errorCallbacks = [];
     let jatosOnLoadEventFired = false;
     const jatosOnLoadEvent = new Event("jatosOnLoad");
     // The study-run heartbeat is separate from batch/group channel heartbeats.
     let heartbeatWorker;
+
     function initJatos() {
+        // "interactive" spans both sides of DOMContentLoaded, including deferred script execution.
+        domReady = document.readyState === "complete" ||
+            (document.readyState === "interactive" &&
+                window.performance?.getEntriesByType?.("navigation")[0]?.domContentLoadedEventStart > 0);
+        if (!domReady) {
+            document.addEventListener("DOMContentLoaded", onDomReady, {once: true});
+            // A dynamically loaded script may have missed the event in a browser without navigation timing.
+            if (document.readyState === "interactive") window.addEventListener("load", onDomReady, {once: true});
+        }
 
         // Use our private Deferred to preserve startup scheduling and failure behavior.
         createDeferred().resolve().promise()
@@ -29,7 +40,6 @@ export function createInitialization(jatos, dependencies) {
                 httpLoop.start();
             })
             .then(getInitData)
-            .then(showIdOverlay)
             .then(() => channels.openBatchChannelWithRetry())
             .done(function () {
                 initialized = true;
@@ -152,7 +162,7 @@ export function createInitialization(jatos, dependencies) {
      * listeners (called in the order as defined). If the
      * jatosOnLoad event was already fired, the callback is called
      * right away.
-     * Success callbacks run only after init data and the batch session are available.
+     * Success callbacks wait for DOMContentLoaded, init data and the batch session.
      * @param {function} callback - callback function
      * @param {function} [onError] - Called if startup fails, including batch opening timeout
      */
@@ -175,12 +185,17 @@ export function createInitialization(jatos, dependencies) {
      */
     api.onload = api.onLoad;
 
+    function onDomReady() {
+        domReady = true;
+        readyForOnLoad();
+    }
+
     /**
      * Calls onLoadCallback if it already exists and jatos.js is initialised.
      * Uses the existing DOM event to preserve onLoad callback timing.
      */
     function readyForOnLoad() {
-        if (!jatosOnLoadEventFired && initialized) {
+        if (!jatosOnLoadEventFired && initialized && domReady) {
             jatosOnLoadEventFired = true;
             window.dispatchEvent(jatosOnLoadEvent);
         }

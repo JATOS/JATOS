@@ -1,6 +1,7 @@
 /** Creates browser UI helpers and owns the unload-warning listener. */
 export function createBrowserUi(jatos) {
     const api = {};
+
     /**
      * Config of the overlay that is shown when the component ended, but
      * the httpLoop still has requests to send. See function jatos.showOverlay
@@ -9,6 +10,7 @@ export function createBrowserUi(jatos) {
     jatos.waitSendDataOverlayConfig = {
         text: "Sending data. Please wait."
     };
+
     /**
      * Flag that determines if the 'beforeunload' warning should be shown
      * by the browser to the worker if they attempt to reload or close the
@@ -22,6 +24,7 @@ export function createBrowserUi(jatos) {
      * Check: https://developer.mozilla.org/en-US/docs/Web/API/Window/beforeunload_event
      */
     function onLoad() {
+        showIdOverlay();
         if (showBeforeUnloadWarning && !jatos.componentProperties.reloadable) {
             window.addEventListener("beforeunload", beforeUnloadWarning, { capture: true });
         }
@@ -176,7 +179,7 @@ export function createBrowserUi(jatos) {
 
     /**
      * Adds a button to the document that if pressed calls jatos.abortStudy.
-     * By default this button is in the bottom-right corner but this and
+     * By default, this button is in the bottom-right corner but this and
      * other properties can be configured.
      *
      * @param {Object} [config] - Config object
@@ -231,5 +234,12 @@ export function createBrowserUi(jatos) {
         document.body.appendChild(buttonDiv);
     };
 
-    return {api, onLoad, showIdOverlay, removeBeforeUnloadWarning};
+        function showInvalidRunOverlay() {
+        // The server can close the batch channel before the page has a body.
+        const show = () => jatos.showOverlay({text: "This study run is invalid.", showImg: false});
+        if (document.body) show();
+        else document.addEventListener("DOMContentLoaded", show, {once: true});
+    }
+
+    return {api, onLoad, showIdOverlay, showInvalidRunOverlay, removeBeforeUnloadWarning};
 }

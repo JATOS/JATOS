@@ -35,7 +35,7 @@ function setup(t, cookie = "other=value; JATOS_ID_old=studyResultUuid=other&comp
     const batch = createDeferred();
     const window = new EventTarget();
     window.location = {pathname: "/publix/run-uuid/component-uuid/start"};
-    const document = {cookie};
+    const document = Object.assign(new EventTarget(), {cookie, readyState: "complete"});
     class Worker {
         messages = [];
         constructor(url) { this.url = url; workers.push(this); events.push("worker"); }
@@ -63,7 +63,6 @@ function setup(t, cookie = "other=value; JATOS_ID_old=studyResultUuid=other&comp
         },
 
         getURL: path => `https://example.test/${path}`,
-        showIdOverlay: () => { events.push("ids"); },
         httpLoop: {start: () => events.push("http-start"), terminate: () => events.push("terminate-http")},
         channels: {openBatchChannelWithRetry: () => { events.push("batch-open"); return batch.promise(); }}
     });
@@ -74,6 +73,71 @@ function setup(t, cookie = "other=value; JATOS_ID_old=studyResultUuid=other&comp
     }
     return {jatos, initialization, workers, requests, batch, events, errors, start, flush};
 }
+
+for (const state of ["loading", "interactive"]) {
+    test("onLoad waits for DOMContentLoaded when the document is " + state, t => {
+        const {jatos, requests, batch, start, flush} = setup(t);
+        document.readyState = state;
+        const calls = [];
+        jatos.onLoad(() => calls.push("early"));
+        start();
+        requests[0].deferred.resolve(initData());
+        flush();
+        batch.resolve();
+        flush();
+        jatos.onload(() => calls.push("during wait"));
+        assert.deepEqual(calls, []);
+        document.dispatchEvent(new Event("DOMContentLoaded"));
+        assert.deepEqual(calls, ["early", "during wait"]);
+        window.dispatchEvent(new Event("load"));
+        jatos.onLoad(() => calls.push("late"));
+        assert.deepEqual(calls, ["early", "during wait", "late"]);
+    });
+}
+
+test("DOMContentLoaded before initialization still waits for the batch session", t => {
+    const {jatos, requests, batch, start, flush} = setup(t);
+    document.readyState = "loading";
+    let calls = 0;
+    jatos.onLoad(() => calls++);
+    start();
+    document.dispatchEvent(new Event("DOMContentLoaded"));
+    requests[0].deferred.resolve(initData());
+    flush();
+    assert.equal(calls, 0);
+    batch.resolve();
+    flush();
+    assert.equal(calls, 1);
+});
+
+test("window load recovers a missed DOMContentLoaded without navigation timing", t => {
+    const {jatos, requests, batch, start, flush} = setup(t);
+    document.readyState = "interactive";
+    let calls = 0;
+    jatos.onLoad(() => calls++);
+    start();
+    requests[0].deferred.resolve(initData());
+    flush();
+    batch.resolve();
+    flush();
+    assert.equal(calls, 0);
+    window.dispatchEvent(new Event("load"));
+    assert.equal(calls, 1);
+});
+
+test("a script loaded after DOMContentLoaded can start before window load", t => {
+    const {jatos, requests, batch, start, flush} = setup(t);
+    document.readyState = "interactive";
+    window.performance = {getEntriesByType: () => [{domContentLoadedEventStart: 10}]};
+    let called = false;
+    jatos.onLoad(() => { called = true; });
+    start();
+    requests[0].deferred.resolve(initData());
+    flush();
+    batch.resolve();
+    flush();
+    assert.equal(called, true);
+});
 
 test("startup loads dependencies, starts workers, reads init data, and waits for the batch channel", t => {
     const {jatos, initialization, workers, requests, batch, events, flush} = setup(t);
@@ -98,7 +162,7 @@ test("startup loads dependencies, starts workers, reads init data, and waits for
     assert.deepEqual(requests[0].options.retry, {times: 2, timeout: 456});
     requests[0].deferred.resolve(initData());
     flush();
-    assert.deepEqual(events, ["worker", "heartbeat", "http-start", "init-data", "ids", "batch-open"]);
+    assert.deepEqual(events, ["worker", "heartbeat", "http-start", "init-data", "batch-open"]);
     assert.equal(initialization.isInitialized(), false);
     assert.deepEqual(callbacks, []);
     batch.resolve();
@@ -152,6 +216,7 @@ test("missing inputs and invalid session JSON retain the existing fallback behav
 for (const stage of ["init-data", "batch"]) {
     test(`${stage} failure prevents readiness and notifies early and late error callbacks`, t => {
         const {jatos, initialization, workers, requests, batch, events, errors, flush} = setup(t);
+        document.readyState = "loading";
         let calls = 0;
         const failures = [];
         jatos.onLoad(() => { calls++; }, error => failures.push(error));

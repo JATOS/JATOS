@@ -110,6 +110,7 @@ window.jatos = jatos; // Make jatos available in the window object for backward 
         studyRunState,
         getURL,
         showIdOverlay: browserUi.showIdOverlay,
+        showInvalidRunOverlay: browserUi.showInvalidRunOverlay,
     });
     jatos.onConnected = channels.api.onConnected;
     jatos.onDisconnected = channels.api.onDisconnected;
@@ -134,7 +135,6 @@ window.jatos = jatos; // Make jatos available in the window object for backward 
     const initialization = createInitialization(jatos, {
         requestHttp,
         getURL,
-        showIdOverlay: browserUi.showIdOverlay,
         httpLoop,
         channels
     });

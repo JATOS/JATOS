@@ -111,3 +111,13 @@ test("abort button honors confirmation and custom actions", t => {
     assert.deepEqual(custom, ["custom"]);
     assert.equal(aborted.length, 1);
 });
+
+test("a server closure before the body exists displays the warning when the DOM is ready", t => {
+    const {ui, document, window} = setup(t);
+    const body = document.body;
+    body.remove();
+    ui.showInvalidRunOverlay();
+    document.documentElement.appendChild(body);
+    document.dispatchEvent(new window.Event("DOMContentLoaded"));
+    assert.equal(body.querySelector(".jatosOverlay").textContent, "This study run is invalid.");
+});
