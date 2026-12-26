@@ -12,11 +12,11 @@ import json.common.DomainJsonMapper;
 import models.common.Study;
 import models.common.User;
 import models.gui.StudyConnectionsImportExportProperties;
+import services.gui.StudyAssetsDirectoryService;
 import services.gui.importexport.GitCredentialsResolver.ResolvedCredentials;
 import services.gui.importexport.GitStudyRepositoryIO.FetchedStudy;
 import services.gui.importexport.GitStudyRepositoryIO.PushResult;
 import services.gui.importexport.StudyConnectionsImportExport.GitPreview;
-import utils.common.IOUtils;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -42,7 +42,7 @@ public class GitStudyPullPush {
     private final StudyLogger studyLogger;
     private final UserDao userDao;
     private final StudyImportExportFileOperations studyImportExportFileOperations;
-    private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirectoryService;
 
     @Inject
     public GitStudyPullPush(JpaTransactions transactions,
@@ -54,7 +54,7 @@ public class GitStudyPullPush {
                             StudyLogger studyLogger,
                             UserDao userDao,
                             StudyImportExportFileOperations studyImportExportFileOperations,
-                            IOUtils ioUtils) {
+                            StudyAssetsDirectoryService studyAssetsDirectoryService) {
         this.transactions = transactions;
         this.gitCredentialsResolver = gitCredentialsResolver;
         this.gitStudyRepositoryIO = gitStudyRepositoryIO;
@@ -64,7 +64,7 @@ public class GitStudyPullPush {
         this.studyLogger = studyLogger;
         this.userDao = userDao;
         this.studyImportExportFileOperations = studyImportExportFileOperations;
-        this.ioUtils = ioUtils;
+        this.studyAssetsDirectoryService = studyAssetsDirectoryService;
     }
 
     /**
@@ -115,7 +115,7 @@ public class GitStudyPullPush {
                     destination.fetchedStudy().commitId(),
                     credentials.source(),
                     true,
-                    Files.isDirectory(ioUtils.getStudyAssetsDir(study.getDirName(), false)));
+                    Files.isDirectory(studyAssetsDirectoryService.resolve(study.getDirName(), false)));
         }
     }
 
@@ -134,7 +134,7 @@ public class GitStudyPullPush {
                 domainJsonMapper.studyAsJsonForIO(study, staged.resolve(filename));
             }
             if (props.isAssets()) {
-                Path assets = ioUtils.getStudyAssetsDir(study.getDirName());
+                Path assets = studyAssetsDirectoryService.resolve(study.getDirName());
                 LocalFolderStudySourceIO.copySourceDirectory(assets, assets, staged.resolve("assets"));
             }
             return gitStudyRepositoryIO.push(destination, connection.getGitUrl(), credentials, staged,

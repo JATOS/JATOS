@@ -10,6 +10,7 @@ import json.common.DomainJsonMapper;
 import models.common.Study;
 import models.gui.StagedStudySource;
 import models.gui.StudyConnectionsImportExportProperties;
+import services.gui.StudyAssetsDirectoryService;
 import utils.common.IOUtils;
 
 import javax.inject.Inject;
@@ -35,6 +36,7 @@ public class LocalFolderStudyImportExport {
     private final JpaTransactions transactions;
     private final DomainJsonMapper domainJsonMapper;
     private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirectoryService;
     private final StudyImportExportFileOperations studyImportExportFileOperations;
 
     @Inject
@@ -42,13 +44,16 @@ public class LocalFolderStudyImportExport {
                                         StudyImportService studyImportService,
                                         StudyConnectionsService studyConnectionsService,
                                         JpaTransactions transactions,
-                                        DomainJsonMapper domainJsonMapper, IOUtils ioUtils, StudyImportExportFileOperations studyImportExportFileOperations) {
+                                        DomainJsonMapper domainJsonMapper, IOUtils ioUtils,
+                                        StudyAssetsDirectoryService studyAssetsDirectoryService,
+                                        StudyImportExportFileOperations studyImportExportFileOperations) {
         this.localFolderStudySourceIO = localFolderStudySourceIO;
         this.studyImportService = studyImportService;
         this.studyConnectionsService = studyConnectionsService;
         this.transactions = transactions;
         this.domainJsonMapper = domainJsonMapper;
         this.ioUtils = ioUtils;
+        this.studyAssetsDirectoryService = studyAssetsDirectoryService;
         this.studyImportExportFileOperations = studyImportExportFileOperations;
     }
 
@@ -183,7 +188,7 @@ public class LocalFolderStudyImportExport {
         Path assets = localFolder.resolve("assets");
         if (Files.exists(assets, NOFOLLOW_LINKS) && !IOUtils.isRegularFileOrDirectory(assets, true))
             throw new BadRequestException("The destination assets must be a directory without links or junctions.");
-        Path installedAssets = ioUtils.getStudyAssetsDir(study.getDirName(), false);
+        Path installedAssets = studyAssetsDirectoryService.resolve(study.getDirName(), false);
 
         return new ExportPreview(
                 localFolder,
@@ -261,7 +266,7 @@ public class LocalFolderStudyImportExport {
     private void stageSelectedContent(Study study, StudyConnectionsImportExportProperties props, Path staged, String filename) throws IOException {
         if (props.isProperties()) domainJsonMapper.studyAsJsonForIO(study, staged.resolve(filename));
         if (props.isAssets()) {
-            Path assets = ioUtils.getStudyAssetsDir(study.getDirName());
+            Path assets = studyAssetsDirectoryService.resolve(study.getDirName());
             LocalFolderStudySourceIO.copySourceDirectory(assets, assets, staged.resolve("assets"));
         }
     }

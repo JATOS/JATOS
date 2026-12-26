@@ -22,26 +22,24 @@ import play.mvc.Http.MultipartFormData;
 import play.mvc.Result;
 import services.gui.ApiService;
 import services.gui.AuthorizationService;
+import services.gui.StudyAssetsDirectoryService;
 import services.gui.StudyService;
 import utils.common.IOUtils;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.io.IOException;
-import java.util.Map;
 import java.nio.file.FileAlreadyExistsException;
 import java.nio.file.Files;
 import java.nio.file.NoSuchFileException;
 import java.nio.file.Path;
+import java.util.Map;
 
 import static auth.gui.AuthAction.AuthMethod.Type.SESSION;
 import static auth.gui.AuthAction.AuthMethod.Type.TOKEN;
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static general.common.ApiEnvelope.ErrorCode.*;
-import static models.common.User.Role.SUPERUSER;
-import static models.common.User.Role.USER;
-import static models.common.User.Role.VIEWER;
-import static models.common.User.Role.ADMIN;
+import static models.common.User.Role.*;
 
 @Singleton
 public class StudyAssetsApi extends Controller {
@@ -52,16 +50,19 @@ public class StudyAssetsApi extends Controller {
     private final AuthorizationService authorizationService;
     private final ApiService apiService;
     private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirectoryService;
 
     @Inject
     public StudyAssetsApi(StudyService studyService,
                           AuthorizationService authorizationService,
                           ApiService apiService,
-                          IOUtils ioUtils) {
+                          IOUtils ioUtils,
+                          StudyAssetsDirectoryService studyAssetsDirectoryService) {
         this.studyService = studyService;
         this.authorizationService = authorizationService;
         this.apiService = apiService;
         this.ioUtils = ioUtils;
+        this.studyAssetsDirectoryService = studyAssetsDirectoryService;
     }
 
     /**
@@ -82,7 +83,7 @@ public class StudyAssetsApi extends Controller {
 
         Path base;
         try {
-            base = ioUtils.getStudyAssetsDir(study.getDirName());
+            base = studyAssetsDirectoryService.resolve(study.getDirName());
         } catch (IOException e) {
             throw new NotFoundException("Study assets directory couldn't be found");
         }
@@ -207,7 +208,7 @@ public class StudyAssetsApi extends Controller {
         Study study = studyService.getStudyFromIdOrUuid(id);
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessStudyOrAdmin(study, signedinUser);
-        return ok(ApiEnvelope.wrap(Map.of("size", ioUtils.getStudyAssetsDirSize(study.getDirName()))).asJsonNode());
+        return ok(ApiEnvelope.wrap(Map.of("size", studyAssetsDirectoryService.sizeInBytes(study.getDirName()))).asJsonNode());
     }
 
 }

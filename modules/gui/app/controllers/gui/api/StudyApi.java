@@ -47,7 +47,6 @@ import static auth.gui.AuthAction.AuthMethod.Type.SESSION;
 import static auth.gui.AuthAction.AuthMethod.Type.TOKEN;
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static general.common.ApiEnvelope.ErrorCode.*;
-import static java.lang.Boolean.TRUE;
 import static messaging.common.FlashMessagingHelper.SUCCESS;
 import static models.common.User.Role.*;
 
@@ -212,20 +211,15 @@ public class StudyApi extends Controller {
      * @param keepProperties        If true and the study exists already in JATOS, the current properties are kept.
      *                              Default is `false` (properties are overwritten by default). If the study doesn't
      *                              already exist, this parameter has no effect.
-     * @param keepAssets            If true and the study exists already in JATOS, the current study assets directory is
-     *                              kept. Default is `false` (assets are overwritten by default). If the study doesn't
-     *                              already exist, this parameter has no effect.
-     * @param keepCurrentAssetsName If the assets are going to be overwritten (`keepAssets=false`), this flag indicates
-     *                              if the study assets directory name is taken from the current or the uploaded one. In
-     *                              the common case that both names are the same, this has no effect. But if the current
-     *                              asset directory name is different from the uploaded one, a
-     *                              `keepCurrentAssetsName=true` indicates that the name of the currently installed
-     *                              assets directory should be kept. A `false` indicates that the name should be taken
-     *                              from the uploaded one. Default is `true`.
+     * @param keepAssets            Set to true to preserve installed assets when updating a study. A missing assets
+     *                              directory always preserves installed assets. This parameter has no effect on new
+     *                              studies. Defaults to false.
+     * @param keepCurrentAssetsName keep the installed assets folder name (default true), or use the archive name when
+     *                              replacing assets.
      * @param renameAssets          If the study assets directory already exists in JATOS but belongs to a different
      *                              study, it cannot be overwritten. In this case you can set `renameAssets=true` to let
-     *                              JATOS add a suffix to the assets directory name (original name + "_" + a number).
-     *                              Default is `true`.
+     *                              JATOS append the first eight UUID digits, extending the suffix as needed. Default is
+     *                              `true`.
      */
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER}, types = {TOKEN, SESSION})
@@ -239,7 +233,7 @@ public class StudyApi extends Controller {
         }
 
         try {
-            Map<String, Object> importInfo = studyArchiveImportExport.importStudy(file);
+            var preview = studyArchiveImportExport.importStudy(file);
 
             JsonNode studyNode = studyArchiveImportExport.importStudyConfirmedForApi(
                     keepProperties,
@@ -248,7 +242,7 @@ public class StudyApi extends Controller {
                     renameAssets);
 
             JsonNode envelope = ApiEnvelope.wrap(studyNode).asJsonNode();
-            boolean wasOverwritten = TRUE.equals(importInfo.get("studyExists"));
+            boolean wasOverwritten = preview.studyExists();
             return wasOverwritten ? ok(envelope) : created(envelope);
         } finally {
             studyArchiveImportExport.cleanupAfterStudyImport();

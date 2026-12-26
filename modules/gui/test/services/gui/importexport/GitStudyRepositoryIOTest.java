@@ -20,6 +20,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -86,8 +87,8 @@ public class GitStudyRepositoryIOTest {
         common.when(Common::getStudyConnectionsGitIdentityEmail).thenReturn("noreply@jatos.org");
     }
 
-    private void noStaging() throws IOException {
-        try (var files = Files.list(tmp)) {assertEquals(0, files.count());}
+    private void noStaging() {
+        assertThat(tmp).isEmptyDirectory();
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -395,7 +396,7 @@ public class GitStudyRepositoryIOTest {
     }
 
     @Test
-    public void transportFailuresAndTimeoutsCleanUpWithoutExposingServerDetails() throws Exception {
+    public void transportFailuresAndTimeoutsCleanUpWithoutExposingServerDetails() {
         try (var access = anonymous()) {
             for (boolean timeout : new boolean[]{false, true}) {
                 var failing = new GitStudyRepositoryIO() {

@@ -1,26 +1,31 @@
 package services.gui;
 
+import exceptions.common.BadRequestException;
+import exceptions.common.HttpException;
 import general.common.Common;
-import utils.common.IOUtils;
 import general.common.JpaTransactions;
 import org.junit.Rule;
 import org.junit.Test;
 import org.junit.rules.TemporaryFolder;
 import services.gui.importexport.StudyImportExportFileOperations;
+import utils.common.IOUtils;
 
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.concurrent.TimeUnit;
 
 import static org.junit.Assert.*;
-import static org.mockito.Mockito.mockStatic;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.mockStatic;
 
 public class StudyImportExportFileOperationsTest {
+
+    private final StudyAssetsDirectoryService studyAssetsDirs = new StudyAssetsDirectoryService(new IOUtils());
 
     @Rule
     public TemporaryFolder temporary = new TemporaryFolder();
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void failedCompetingLockDoesNotReleaseNativeLock() throws Exception {
         Path probe = temporary.getRoot().toPath().resolve("LockProbe.java");
@@ -38,14 +43,15 @@ public class StudyImportExportFileOperationsTest {
                 """);
         try (var common = mockStatic(Common.class)) {
             common.when(Common::getTmpPath).thenReturn(temporary.getRoot().toString());
-            try (var lock = new StudyImportExportFileOperations(mock(JpaTransactions.class), new IOUtils()).lock(42)) {
-                assertThrows(exceptions.common.HttpException.class, () -> new StudyImportExportFileOperations(mock(JpaTransactions.class), new IOUtils()).lock(42));
+            try (var lock = new StudyImportExportFileOperations(mock(JpaTransactions.class), studyAssetsDirs).lock(42)) {
+                assertThrows(HttpException.class, () -> new StudyImportExportFileOperations(mock(JpaTransactions.class), studyAssetsDirs).lock(42));
                 assertEquals("LOCKED", probe(probe, lock.file()));
             }
             assertEquals("AVAILABLE", probe(probe, temporary.getRoot().toPath().resolve("study-import-export-locks/42.lock")));
         }
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void rejectsOverlappingAndUnsafeAssetDestinations() throws Exception {
         Path root = temporary.newFolder("assets-root").toPath();
@@ -53,9 +59,9 @@ public class StudyImportExportFileOperationsTest {
         Files.createDirectory(root.resolve("study"));
         try (var common = mockStatic(Common.class)) {
             common.when(Common::getStudyAssetsRootPath).thenReturn(root.toString());
-            StudyImportExportFileOperations io = new StudyImportExportFileOperations(mock(JpaTransactions.class), new IOUtils());
+            StudyImportExportFileOperations io = new StudyImportExportFileOperations(mock(JpaTransactions.class), studyAssetsDirs);
             io.checkSourceOutsideAssets(source.toString(), "study");
-            assertThrows(exceptions.common.BadRequestException.class,
+            assertThrows(BadRequestException.class,
                     () -> io.checkSourceOutsideAssets(root.resolve("study").toString(), "study"));
             assertThrows(java.io.IOException.class, () -> io.checkSourceOutsideAssets(source.toString(), ".."));
             assertThrows(java.io.IOException.class, () -> io.checkSourceOutsideAssets(source.toString(), "../outside"));

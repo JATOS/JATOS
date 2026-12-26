@@ -17,6 +17,7 @@ import models.common.Study.GroupSessionWriteScope;
 import models.common.User;
 import models.common.workers.JatosWorker;
 import models.gui.StudyProperties;
+import org.assertj.core.api.Assertions;
 import org.junit.Before;
 import org.junit.Test;
 import play.test.Helpers;
@@ -45,6 +46,7 @@ public class StudyServiceTest {
     private UserDao userDao;
     private StudyDao studyDao;
     private IOUtils ioUtils;
+    private StudyAssetsDirectoryService studyAssetsDirs;
     private StudyLogger studyLogger;
     private StudyService studyService;
     private AuthorizationService authorizationService;
@@ -57,10 +59,11 @@ public class StudyServiceTest {
         userDao = mock(UserDao.class);
         studyDao = mock(StudyDao.class);
         ioUtils = mock(IOUtils.class);
+        studyAssetsDirs = mock(StudyAssetsDirectoryService.class);
         studyLogger = mock(StudyLogger.class);
 
         authorizationService = mock(AuthorizationService.class);
-        studyService = new StudyService(transactions, batchService, componentService, studyDao, userDao, batchDao, ioUtils, studyLogger, mock(ResultRemover.class), authorizationService);
+        studyService = new StudyService(transactions, batchService, componentService, studyDao, userDao, batchDao, studyAssetsDirs, studyLogger, mock(ResultRemover.class), authorizationService);
 
         callbacks = new JPAMocker.TransactionCallbacks();
         entityManager = callbacks.em;
@@ -122,7 +125,7 @@ public class StudyServiceTest {
                 () -> studyService.removeAllUserMembers(study))) {
             org.junit.Assert.assertThrows(ForbiddenException.class, action::run);
         }
-        verifyNoInteractions(batchDao, ioUtils);
+        verifyNoInteractions(batchDao, studyAssetsDirs);
         verify(studyDao, never()).merge(any());
     }
 
@@ -246,13 +249,12 @@ public class StudyServiceTest {
                 StudyProperties props = new StudyProperties();
                 props.setActive(!active);
                 props.setDirName("changed-directory");
-                org.assertj.core.api.Assertions.assertThatThrownBy(() ->
-                                studyService.updateStudyAndRenameAssets(study, props))
+                Assertions.assertThatThrownBy(() -> studyService.updateStudyAndRenameAssets(study, props))
                         .isInstanceOf(ForbiddenException.class);
                 assertThat(study.isActive()).isEqualTo(active);
             }
         }
-        verifyNoInteractions(ioUtils, studyDao);
+        verifyNoInteractions(studyAssetsDirs, studyDao);
 
         User admin = new User("admin", "Admin", "admin@example.org");
         admin.updateRoles(User.Role.ADMIN);
@@ -310,7 +312,7 @@ public class StudyServiceTest {
         when(componentService.clone(origC2)).thenReturn(clonedC2);
 
         when(studyDao.findByTitle("My Study (clone)")).thenReturn(Collections.emptyList());
-        when(ioUtils.cloneStudyAssetsDirectory("origDir")).thenReturn("newDir");
+        when(studyAssetsDirs.copyForClone(eq("origDir"), eq(original.getUuid()), eq("My Study"), anyString())).thenReturn("newDir");
 
         Study clone = studyService.clone(original);
         assertThat(clone.getConfiguration().isEmpty()).isTrue();
@@ -340,7 +342,7 @@ public class StudyServiceTest {
 
         verify(componentService).clone(origC1);
         verify(componentService).clone(origC2);
-        verify(ioUtils).cloneStudyAssetsDirectory("origDir");
+        verify(studyAssetsDirs).copyForClone("origDir", original.getUuid(), original.getTitle(), clone.getUuid());
     }
 
     @Test
@@ -351,7 +353,7 @@ public class StudyServiceTest {
         when(studyDao.findByTitle("My Study (clone)")).thenReturn(Collections.singletonList(new Study()));
         when(studyDao.findByTitle("My Study (clone 2)")).thenReturn(Collections.singletonList(new Study()));
         when(studyDao.findByTitle("My Study (clone 3)")).thenReturn(Collections.emptyList());
-        when(ioUtils.cloneStudyAssetsDirectory("origDir")).thenReturn("newDir");
+        when(studyAssetsDirs.copyForClone(eq("origDir"), eq(original.getUuid()), eq("My Study"), anyString())).thenReturn("newDir");
 
         Study clone = studyService.clone(original);
 
@@ -482,7 +484,7 @@ public class StudyServiceTest {
     }
 
     @Test
-    public void createAndPersistStudyAndAssetsDir_setsDirNameToUuid_ifMissing_createsDir_andPersists() throws IOException {
+    public void createAndPersistStudyAndAssetsDir_generatesDirectoryFromTitleAndUuidIfMissing() throws IOException {
         StudyService spy = spy(studyService);
 
         StudyProperties props = new StudyProperties();
@@ -493,11 +495,11 @@ public class StudyServiceTest {
         // We don't care about the internals of createAndPersistStudy in this test
         doAnswer(inv -> inv.getArgument(0)).when(spy).createAndPersistStudy(any(Study.class));
 
-        when(ioUtils.reserveStudyAssetsDirectory(anyString(), anyString())).thenAnswer(inv -> inv.getArgument(0));
+        when(studyAssetsDirs.reserveForNewStudy(eq("t"), anyString())).thenReturn("generated");
         Study created = spy.createAndPersistStudyAndAssetsDir(props, true);
 
-        assertThat(created.getDirName()).isNotEmpty();
-        verify(ioUtils).reserveStudyAssetsDirectory(created.getDirName(), created.getUuid());
+        assertThat(created.getDirName()).isEqualTo("generated");
+        verify(studyAssetsDirs).reserveForNewStudy("t", created.getUuid());
         verify(spy).createAndPersistStudy(created);
     }
 
@@ -689,9 +691,9 @@ public class StudyServiceTest {
         Study study = new Study();
         study.setDirName("oldDir");
 
-        studyService.renameStudyAssetsDir(study, "newDir");
+        studyService.rename(study, "newDir");
 
-        verify(ioUtils).renameStudyAssetsDir("oldDir", "newDir");
+        verify(studyAssetsDirs).rename("oldDir", "newDir");
         assertThat(study.getDirName()).isEqualTo("newDir");
         verify(studyDao).merge(study);
     }
@@ -770,11 +772,11 @@ public class StudyServiceTest {
         Context.current().args().put(SIGNEDIN_USER, signedIn);
 
         studyService.removeStudyInclAssets(study);
-        verify(ioUtils, never()).removeStudyAssetsDir(anyString());
+        verify(studyAssetsDirs, never()).remove(anyString());
         callbacks.commit();
 
         verify(studyDao).remove(study);
-        verify(ioUtils).removeStudyAssetsDir("dir");
+        verify(studyAssetsDirs).remove("dir");
 
         verify(studyLogger).log(study.getUuid(), signedIn.getName(), "Removed study");
         verify(studyLogger).retire(study.getUuid());
@@ -793,11 +795,11 @@ public class StudyServiceTest {
         Context.current().args().put(SIGNEDIN_USER, signedIn);
 
         studyService.removeStudyInclAssets(study);
-        verify(ioUtils, never()).removeStudyAssetsDir(anyString());
+        verify(studyAssetsDirs, never()).remove(anyString());
         callbacks.commit();
 
         verify(studyDao).remove(study);
-        verify(ioUtils, never()).removeStudyAssetsDir(anyString());
+        verify(studyAssetsDirs, never()).remove(anyString());
         verify(studyLogger).retire(study.getUuid());
     }
 

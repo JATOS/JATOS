@@ -162,7 +162,7 @@ public class StudyCatalogTest extends JatosTest {
         String uuid = java.util.UUID.randomUUID().toString();
         try (Git git = Git.init().setDirectory(repository.toFile()).setInitialBranch("main").call()) {
             Files.writeString(repository.resolve("study.jas"), Json.newObject().put("version", "3")
-                    .set("data", Json.newObject().put("uuid", uuid).put("title", "Tagged study").put("dirName", "tagged")).toString());
+                    .set("data", Json.newObject().put("uuid", uuid).put("title", "Tagged study").put("dirName", uuid)).toString());
             Path asset = Files.createDirectory(repository.resolve("assets")).resolve("index.html");
             Files.writeString(asset, "tagged");
             git.add().addFilepattern(".").call();
@@ -180,6 +180,7 @@ public class StudyCatalogTest extends JatosTest {
             Study study = em.find(Study.class, id);
             assertNotEquals(uuid, study.getUuid());
             assertEquals("Tagged study", study.getTitle());
+            assertEquals("Tagged_study_" + study.getUuid().substring(0, 8), study.getDirName());
             assertFalse(study.getConfiguration().has("connections"));
             assertEquals(admin.getUsername(), study.getOwner().getUsername());
             return study.getDirName();
@@ -304,7 +305,8 @@ public class StudyCatalogTest extends JatosTest {
             assertEquals(other.getUsername(), b.getOwner().getUsername());
             assertEquals(1, b.getUserList().size());
             assertEquals("Potato Compass", a.getTitle());
-            assertNotEquals(a.getDirName(), b.getDirName());
+            assertEquals("potatoCompass_" + a.getUuid().substring(0, 8), a.getDirName());
+            assertEquals("potatoCompass_" + b.getUuid().substring(0, 8), b.getDirName());
             for (Study study : new Study[]{a, b}) {
                 assertTrue(Files.exists(Path.of(Common.getStudyAssetsRootPath(), study.getDirName(),
                         study.getComponentList().getFirst().getHtmlFilePath())));

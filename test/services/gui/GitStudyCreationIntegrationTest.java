@@ -27,6 +27,7 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static play.inject.Bindings.bind;
 
@@ -103,13 +104,34 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
         return response.asJson().path("data").path("id").asLong();
     }
 
+    @Test
+    public void occupiedUuidDirectoryUsesTitleAndExtendsPrefix() throws Exception {
+        Path jas = repository.resolve("study.jas");
+        Files.writeString(jas, Files.readString(jas).replace("git-study", uuid));
+        commit();
+        Files.createDirectory(IOUtils.generateStudyAssetsPath(uuid));
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("Git_study_" + uuid.substring(0, 8)));
+        Path imported = assets(createGitStudy());
+        assertEquals("Git_study_" + uuid.replace("-", "").substring(0, 9), imported.getFileName().toString());
+        assertEquals("Git content", Files.readString(imported.resolve("index.html")));
+    }
+
+    @Test
+    public void assetsCollisionUsesSourceUuidPrefix() throws Exception {
+        Path original = Files.createDirectory(IOUtils.generateStudyAssetsPath("git-study"));
+        Path imported = assets(createGitStudy());
+        assertEquals("git-study_" + uuid.substring(0, 8), imported.getFileName().toString());
+        assertEquals("Git content", Files.readString(imported.resolve("index.html")));
+        assertFalse(Files.exists(original.resolve("index.html")));
+    }
+
     private String pullUrl(long id) {
         return "/jatos/api/v1/studies/" + id + "/connections/git/pull";
     }
 
     private Path assets(long id) throws IOException {
         String name = jpaApi.withTransaction(em -> {return em.find(Study.class, id).getDirName();});
-        return application.injector().instanceOf(IOUtils.class).getStudyAssetsDir(name);
+        return application.injector().instanceOf(StudyAssetsDirectoryService.class).resolve(name);
     }
 
     private void properties(String sourceUuid, String title) throws Exception {
@@ -358,7 +380,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
         Files.writeString(repository.resolve("assets/index.html"), "Must roll back");
         commit();
         var injector = application.injector();
-        var failingIO = new services.gui.importexport.StudyImportExportFileOperations(jpaApi, injector.instanceOf(IOUtils.class)) {
+        var failingIO = new services.gui.importexport.StudyImportExportFileOperations(jpaApi, injector.instanceOf(StudyAssetsDirectoryService.class)) {
             @Override
             public void replaceAssets(Path source, String dirName) throws IOException {
                 super.replaceAssets(source, dirName);
@@ -372,7 +394,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
                 injector.instanceOf(services.gui.importexport.StudyConnectionsService.class),
                 injector.instanceOf(json.common.DomainJsonMapper.class),
                 injector.instanceOf(general.common.StudyLogger.class),
-                injector.instanceOf(daos.common.UserDao.class), failingIO, injector.instanceOf(IOUtils.class));
+                injector.instanceOf(daos.common.UserDao.class), failingIO, injector.instanceOf(StudyAssetsDirectoryService.class));
         var sync = new services.gui.importexport.StudyConnectionsImportExport(jpaApi,
                 injector.instanceOf(daos.common.StudyDao.class), injector.instanceOf(daos.common.UserDao.class),
                 injector.instanceOf(AuthorizationService.class), failingIO, injector.instanceOf(general.common.StudyLogger.class),
@@ -413,7 +435,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
             assertFalse(source.getGitCredentials().encryptedSecret().contains("private-token-marker"));
             return study.getDirName();
         });
-        Path assets = application.injector().instanceOf(IOUtils.class).getStudyAssetsDir(dirName);
+        Path assets = application.injector().instanceOf(StudyAssetsDirectoryService.class).resolve(dirName);
         assertEquals("Git content", Files.readString(assets.resolve("index.html")));
         assertFalse(Files.exists(assets.resolve(".git")));
         assertFalse(Files.exists(assets.resolve("README.md")));
@@ -439,6 +461,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
         var propsOnly = api("/jatos/api/v1/studies").post(request());
         assertEquals(propsOnly.getBody(), 201, propsOnly.getStatus());
         assertTrue(propsOnly.asJson().path("message").asText().contains("properties only"));
+        assertEquals("Properties_only_" + uuid.substring(0, 8), propsOnly.asJson().at("/data/dirName").asText());
         noStaging();
     }
 
@@ -508,7 +531,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
                 injector.instanceOf(json.common.DomainJsonMapper.class),
                 injector.instanceOf(general.common.StudyLogger.class),
                 injector.instanceOf(daos.common.UserDao.class),
-                injector.instanceOf(services.gui.importexport.StudyImportExportFileOperations.class), injector.instanceOf(IOUtils.class));
+                injector.instanceOf(services.gui.importexport.StudyImportExportFileOperations.class), injector.instanceOf(StudyAssetsDirectoryService.class));
         var props = Json.newObject().put("url", "https://example.org/repo.git");
         props.putObject("credentials").put("username", "user").put("secret", "token");
         assertEquals("Failure after source configuration",
@@ -517,7 +540,7 @@ public class GitStudyCreationIntegrationTest extends JatosTest {
             for (String entity : new String[]{"Study"})
                 assertEquals(Long.valueOf(0), em.createQuery("select count(e) from " + entity + " e", Long.class).getSingleResult());
         });
-        try (var paths = Files.list(Path.of(Common.getStudyAssetsRootPath()))) {assertEquals(0, paths.count());}
+        assertThat(Path.of(Common.getStudyAssetsRootPath())).isEmptyDirectory();
         noStaging();
     }
 

@@ -4,6 +4,7 @@ import exceptions.common.BadRequestException;
 import exceptions.common.ConflictException;
 import general.common.Common;
 import general.common.JpaTransactions;
+import services.gui.StudyAssetsDirectoryService;
 import utils.common.IOUtils;
 
 import javax.inject.Inject;
@@ -24,12 +25,12 @@ public class StudyImportExportFileOperations {
     private static final Set<Path> ACTIVE = ConcurrentHashMap.newKeySet();
 
     private final JpaTransactions transactions;
-    private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirs;
 
     @Inject
-    public StudyImportExportFileOperations(JpaTransactions transactions, IOUtils ioUtils) {
+    public StudyImportExportFileOperations(JpaTransactions transactions, StudyAssetsDirectoryService studyAssetsDirs) {
         this.transactions = transactions;
-        this.ioUtils = ioUtils;
+        this.studyAssetsDirs = studyAssetsDirs;
     }
 
     public record ImportExportLock(Path file, FileChannel channel, FileLock lock) implements AutoCloseable {
@@ -73,11 +74,31 @@ public class StudyImportExportFileOperations {
      */
     public void checkSourceOutsideAssets(String localFolderPath, String dirName) throws IOException {
         Path source = Path.of(localFolderPath).toRealPath();
-        Path target = ioUtils.getStudyAssetsDir(dirName, false);
+        Path target = studyAssetsDirs.resolve(dirName, false);
         if (!Files.exists(target)) return;
         target = target.toRealPath();
         if (source.startsWith(target) || target.startsWith(source.resolve("assets")))
             throw new BadRequestException("The source folder and installed study assets must not overlap.");
+    }
+
+    /**
+     * Reserve the exact imported name. The installed folder remains live until commit.
+     */
+    public void replaceAssetsUnderNewName(Path source, String installedName, String importedName) throws IOException {
+        Path installed = studyAssetsDirs.resolve(installedName, false);
+        boolean installedExists = Files.exists(installed, LinkOption.NOFOLLOW_LINKS);
+        Path destination = studyAssetsDirs.resolve(importedName, false);
+        try {
+            Files.createDirectory(destination);
+        } catch (FileAlreadyExistsException e) {
+            throw new ConflictException("The imported assets folder name is already in use. Keep the installed name instead.");
+        }
+        transactions.afterCompletion("Finish archive assets rename",
+                () -> {
+                    if (installedExists) IOUtils.deleteRecursivelyIfExists(installed);
+                },
+                () -> IOUtils.deleteRecursivelyIfExists(destination));
+        IOUtils.copyRecursively(source, destination);
     }
 
     private static class ReplacementState {
@@ -91,7 +112,7 @@ public class StudyImportExportFileOperations {
      * deletes the backup; rollback restores it. Failed restoration retains the backup for manual recovery.
      */
     public void replaceAssets(Path source, String studyAssetsDirName) throws IOException {
-        Path destination = ioUtils.getStudyAssetsDir(studyAssetsDirName, false);
+        Path destination = studyAssetsDirs.resolve(studyAssetsDirName, false);
         // This temporary directory has to be in the same filesystem as the destination.
         Path tmp = Files.createTempDirectory(Path.of(Common.getStudyAssetsRootPath()), ".study-import-export-");
         Path replacement = tmp.resolve("new");

@@ -7,6 +7,7 @@ import daos.common.UserDao;
 import exceptions.common.BadRequestException;
 import exceptions.common.ForbiddenException;
 import http.common.Http.Context;
+import jakarta.persistence.EntityManager;
 import models.common.Batch;
 import models.common.Component;
 import models.common.Study;
@@ -20,7 +21,6 @@ import testutils.JatosTest;
 import utils.common.IOUtils;
 
 import javax.inject.Inject;
-import jakarta.persistence.EntityManager;
 import java.util.UUID;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
@@ -39,6 +39,9 @@ public class StudyServiceIntegrationTest extends JatosTest {
 
     @Inject
     private IOUtils ioUtils;
+
+    @Inject
+    private StudyAssetsDirectoryService studyAssetsDirs;
 
     @Inject
     private UserDao userDao;
@@ -64,10 +67,47 @@ public class StudyServiceIntegrationTest extends JatosTest {
         org.junit.Assert.assertThrows(IllegalStateException.class, () ->
                 transactions.withTransaction((java.util.function.Consumer<EntityManager>) em -> {
                     studyService.createAndPersistStudyAndAssetsDir(props, true);
-                    assertThat(ioUtils.checkStudyAssetsDirExists(props.getDirName())).isTrue();
+                    assertThat(studyAssetsDirs.exists(props.getDirName())).isTrue();
                     throw new IllegalStateException("rollback");
                 }));
-        assertThat(ioUtils.checkStudyAssetsDirExists(props.getDirName())).isFalse();
+        assertThat(studyAssetsDirs.exists(props.getDirName())).isFalse();
+    }
+
+    @Test
+    public void rollbackRemovesClonedAssetsAndPreservesSource() {
+        Long id = importExampleStudy();
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        Study source = studyDao.findByIdWithComponentsAndBatches(id);
+        var clonedStudy = new java.util.concurrent.atomic.AtomicReference<Study>();
+
+        var failure = org.junit.Assert.assertThrows(IllegalStateException.class, () ->
+                transactions.withTransaction((java.util.function.Consumer<EntityManager>) em -> {
+                    Study clone = studyService.cloneAndPersistStudy(source);
+                    em.flush();
+                    clonedStudy.set(clone);
+                    assertThat(ioUtils.checkFileInStudyAssetsDirExists(clone.getDirName(), "css/demographics.css")).isTrue();
+                    throw new IllegalStateException("force rollback");
+                }));
+
+        assertThat(failure).hasMessage("force rollback");
+        assertThat(studyDao.findByUuid(clonedStudy.get().getUuid())).isEmpty();
+        assertThat(studyAssetsDirs.exists(clonedStudy.get().getDirName())).isFalse();
+        assertThat(ioUtils.checkFileInStudyAssetsDirExists(source.getDirName(), "css/demographics.css")).isTrue();
+    }
+
+    @Test
+    public void cloneOfUuidDirectoryUsesOriginalTitleWithoutCloneLabel() {
+        Long id = importExampleStudy();
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        Study source = studyDao.findByIdWithComponentsAndBatches(id);
+        studyService.rename(source, source.getUuid());
+
+        Study clone = studyService.cloneAndPersistStudy(source);
+
+        assertThat(clone.getTitle()).isEqualTo("Potato Compass (clone)");
+        assertThat(clone.getDirName()).isEqualTo("Potato_Compass_" + clone.getUuid().substring(0, 8));
+        assertThat(ioUtils.checkFileInStudyAssetsDirExists(source.getUuid(), "css/demographics.css")).isTrue();
+        assertThat(ioUtils.checkFileInStudyAssetsDirExists(clone.getDirName(), "css/demographics.css")).isTrue();
     }
 
     /**
@@ -83,7 +123,7 @@ public class StudyServiceIntegrationTest extends JatosTest {
 
         Study study = studyDao.findByIdWithComponentsAndBatches(studyId);
 
-        Study clone = cloneAndPersistStudy(study);
+        Study clone = studyService.cloneAndPersistStudy(study);
 
         // Check properties equal in the original study and the clone
         assertThat(clone.getComponentList().size()).isEqualTo(study.getComponentList().size());
@@ -100,11 +140,14 @@ public class StudyServiceIntegrationTest extends JatosTest {
         assertThat(clone.isLocked()).isFalse();
         assertThat(clone.getId()).isNotEqualTo(study.getId());
         assertThat(clone.getId()).isPositive();
-        assertThat(clone.getDirName()).isEqualTo(study.getDirName() + "_clone");
+        assertThat(clone.getDirName()).isEqualTo(study.getDirName() + "_" + clone.getUuid().substring(0, 8));
         assertThat(clone.getUuid()).isNotEqualTo(study.getUuid());
         assertThat(clone.getUuid()).isNotEmpty();
 
-        assertThat(ioUtils.checkStudyAssetsDirExists(clone.getDirName())).isTrue();
+        Study second = studyService.cloneAndPersistStudy(studyDao.findByIdWithComponentsAndBatches(clone.getId()));
+        assertThat(second.getDirName()).isEqualTo(study.getDirName() + "_" + second.getUuid().substring(0, 8));
+        assertThat(studyAssetsDirs.exists(clone.getDirName())).isTrue();
+        assertThat(studyAssetsDirs.exists(second.getDirName())).isTrue();
     }
 
     /**
@@ -378,7 +421,7 @@ public class StudyServiceIntegrationTest extends JatosTest {
     }
 
     /**
-     * StudyService.renameStudyAssetsDir()
+     * StudyService.rename()
      */
     @Test
     public void checkRenameStudyAssetsDir() {
@@ -386,12 +429,12 @@ public class StudyServiceIntegrationTest extends JatosTest {
         String oldDirName = studyDao.findById(studyId).getDirName();
 
         Study study = studyDao.findById(studyId);
-        studyService.renameStudyAssetsDir(study, "changed_dirname");
+        studyService.rename(study, "changed_dirname");
 
         study = studyDao.findById(studyId);
         assertThat(study.getDirName()).isEqualTo("changed_dirname");
-        assertThat(ioUtils.checkStudyAssetsDirExists("changed_dirname")).isTrue();
-        assertThat(ioUtils.checkStudyAssetsDirExists(oldDirName)).isFalse();
+        assertThat(studyAssetsDirs.exists("changed_dirname")).isTrue();
+        assertThat(studyAssetsDirs.exists(oldDirName)).isFalse();
     }
 
     /**
@@ -425,7 +468,7 @@ public class StudyServiceIntegrationTest extends JatosTest {
         originalStudy.getUserList().forEach(u -> assertThat(userDao.findByUsername(u.getUsername()).hasStudy(originalStudy)).isFalse());
 
         // Check study assets are removed
-        assertThat(ioUtils.checkStudyAssetsDirExists(originalStudy.getDirName())).isFalse();
+        assertThat(studyAssetsDirs.exists(originalStudy.getDirName())).isFalse();
     }
 
     @Test
@@ -577,8 +620,4 @@ public class StudyServiceIntegrationTest extends JatosTest {
         assertThat(s.getComponent(toPosition)).isEqualTo(c);
     }
 
-    private Study cloneAndPersistStudy(Study studyToBeCloned) {
-        Study studyClone = studyService.clone(studyToBeCloned);
-        return studyService.createAndPersistStudy(studyClone);
-    }
 }

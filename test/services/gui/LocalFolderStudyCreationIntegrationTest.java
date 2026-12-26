@@ -107,6 +107,7 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
         jpaApi.withTransaction(em -> {
             Study study = em.find(Study.class, id);
             assertEquals("New study", study.getTitle());
+            assertEquals("New_study_" + study.getUuid().substring(0, 8), study.getDirName());
             assertFalse(study.getBatchList().isEmpty());
             assertTrue(Files.isDirectory(IOUtils.generateStudyAssetsPath(study.getDirName())));
         });
@@ -144,15 +145,25 @@ public class LocalFolderStudyCreationIntegrationTest extends JatosTest {
     }
 
     @Test
+    public void availableUuidDirectoryKeepsItsOriginalName() throws Exception {
+        String uuid = UUID.randomUUID().toString();
+        properties(uuid, uuid);
+        var result = service.createStudyFromLocalFolder(source.toString());
+        assertEquals(uuid, result.study().path("dirName").asText());
+        assertTrue(Files.isDirectory(IOUtils.generateStudyAssetsPath(uuid)));
+    }
+
+    @Test
     public void assetsCollisionAllocatesAnotherDirectory() throws Exception {
-        properties(UUID.randomUUID().toString(), "occupied");
+        String uuid = UUID.randomUUID().toString();
+        properties(uuid, "occupied");
         Path existing = IOUtils.generateStudyAssetsPath("occupied");
         Files.createDirectory(existing);
         Files.writeString(existing.resolve("keep.txt"), "keep");
         var result = service.createStudyFromLocalFolder(source.toString());
         var response = result.study();
         assertEquals("Study created from local folder: imported properties only.", result.message());
-        assertEquals("occupied_1", response.path("dirName").asText());
+        assertEquals("occupied_" + uuid.substring(0, 8), response.path("dirName").asText());
         assertEquals("keep", Files.readString(existing.resolve("keep.txt")));
         assertNoStaging();
     }

@@ -140,8 +140,7 @@ policy. Study creation requires the USER role or an enabled SUPERUSER role.
 A root `.jas` supplies study, component, and batch properties using the existing
 archive-import validation. Without one, creation uses the title `New study`, a
 fresh UUID, and the default batch. Missing assets creates an empty internal
-assets directory. Existing internal directory names are allocated a suffix;
-existing assets are never overwritten. The external folder is copied, not moved.
+assets directory. JATOS copies the external folder and leaves its contents unchanged.
 
 The initiating user owns the new study. Source database IDs and memberships are
 not imported. The local-folder source configuration is saved automatically, ready
@@ -154,6 +153,44 @@ roll back the database and delete newly allocated assets. Temporary staging is
 cleaned up after success or failure. API validation errors identify the folder
 field when staging fails. Session writes require CSRF protection.
 
+## Assets directory names
+
+When you create a study without specifying a directory name, JATOS uses the
+simplified title and the first eight characters of the UUID. For example,
+`记忆测试 第一组` becomes `记忆测试_第一组_74ce92a5`, and `Café / Test 🧪`
+becomes `Café_Test_74ce92a5`. JATOS normalizes the name to Unicode NFC
+and keeps letters, decimal digits, and their combining marks across scripts.
+It removes invisible formatting controls and separates words with a single
+underscore in place of spaces, punctuation, or symbols. If no letters or
+digits remain, it uses `study` for the title portion.
+Changing the title later leaves the folder name unchanged. Local folder and Git
+imports without a `.jas` file use the default title `New study`. When a `.jas`
+file omits `dirName`, new imports use the same title-based convention.
+
+New studies imported from archives, local folders, or Git keep the original assets
+directory name when available, including older UUID-only names. If a folder
+named after the study's full UUID is taken, JATOS uses the simplified title
+and UUID prefix instead. If the occupied name already ends in a matching
+UUID prefix, JATOS extends it. For example, `Memory_Test_74ce92a5` becomes
+`Memory_Test_74ce92a52` when the next UUID digit is `2`.
+For other collisions, JATOS appends an underscore
+and the first eight characters of the study UUID, for example `potatoCompass_74ce92a5`.
+
+Study Catalog imports and direct clones always use the new clone's UUID suffix,
+even when the source name is available.
+If the entire source folder name matches the source UUID, JATOS uses the
+simplified original study title and the clone's UUID prefix for the new folder.
+If the source folder already ends in an underscore followed by 8 to 32 digits
+matching the start of the source UUID (ignoring hyphens and case), JATOS
+replaces that suffix. For example, cloning `Memory_Test_74ce92a5` can produce
+`Memory_Test_b3f829ac`. Unrelated suffixes remain part of the name.
+
+Each further collision adds one more UUID digit, skipping hyphens. If the entire
+UUID suffix is taken, JATOS adds a counter starting at `_1`. JATOS shortens the
+original name at a character boundary to fit the suffix within 255 UTF-8 bytes.
+It reserves the folder when creating the study, so the final suffix can be longer
+than the archive preview if another import took that name. Existing folders are left untouched.
+
 ## Import implementation
 
 `StudyArchiveImportExport` handles `.jzip` uploads, confirmation, and archive exports.
@@ -163,6 +200,30 @@ authorization, per-study locking, transactions, and logging for existing-study i
 Both import paths use
 `StudyImportService` for shared study validation and content application, including
 assets-directory reservation and rollback cleanup. Git creation also uses this service.
+
+## Updating an installed study
+
+Local-folder imports, Git pulls and the archive dialog retain the installed
+assets directory name. The archive API defaults to `keepCurrentAssetsName=true`.
+Set it to `false` to use the archive's directory name when replacing assets,
+including when `keepProperties=true`. Keeping the assets or importing an archive
+without a directory name leaves the installed name unchanged.
+
+If the name changes, JATOS reserves the exact new name and copies the files
+there. An occupied name causes a conflict. Commit removes the previous folder
+and rollback removes the new one.
+
+The archive confirmation lets you keep the installed properties or assets.
+If the archive omits the assets folder, JATOS keeps the installed folder name
+and contents regardless of the archive flags. An explicitly empty folder clears
+the installed files unless you keep the assets. Study exports include an explicit
+folder entry even when the folder is empty. A new import without assets still
+gets an empty folder.
+
+For same-name updates, JATOS stages the replacement on the same filesystem and keeps the
+previous folder as a backup until the database transaction commits. On rollback,
+JATOS restores the previous folder. If restoration fails, the backup remains in
+`.study-import-export-*/old` under the assets root for manual recovery.
 
 ## Pending archive imports
 

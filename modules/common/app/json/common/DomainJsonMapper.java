@@ -332,8 +332,8 @@ public class DomainJsonMapper {
     private boolean hasResultUploadFiles(StudyResult studyResult) {
         Path dir = IOUtils.getResultUploadsDir(studyResult.getId());
         if (Files.isDirectory(dir)) {
-            try (Stream<Path> entries = Files.list(dir)) {
-                return entries.findFirst().isPresent();
+            try {
+                return !IOUtils.isDirectoryEmpty(dir);
             } catch (java.io.IOException e) {
                 LOGGER.warn("Cannot open directory " + dir);
             }

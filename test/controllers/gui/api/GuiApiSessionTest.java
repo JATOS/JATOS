@@ -376,7 +376,7 @@ public class GuiApiSessionTest extends JatosTest {
         assertThat(study.getOwner().getUsername()).isEqualTo(user.getUsername());
         assertThat(study.getBatchList()).hasSize(1);
         assertThat(study.getComponentList()).isEmpty();
-        assertThat(study.getDirName()).isEqualTo(study.getUuid());
+        assertThat(study.getDirName()).isEqualTo("New_study_ä_日本語_" + study.getUuid().substring(0, 8));
         assertThat(java.nio.file.Files.isDirectory(java.nio.file.Path.of(
                 general.common.Common.getStudyAssetsRootPath(), study.getDirName()))).isTrue();
         assertThat(route(application, request(user, GET, "/studies/" + study.getId() + "/properties"))
@@ -438,7 +438,7 @@ public class GuiApiSessionTest extends JatosTest {
                 .path("data").path("active").asBoolean()).isFalse();
         assertThat(ok(request(admin, GET, codePath)).path("data").path("active").asBoolean()).isFalse();
 
-        String componentPath = "/components/" + study.getComponentList().get(0).getId();
+        String componentPath = "/components/" + study.getComponentList().getFirst().getId();
         ok(request(admin, DELETE, componentPath));
         assertThatThrownBy(() -> route(application, request(admin, GET, componentPath)))
                 .isInstanceOf(NotFoundException.class);

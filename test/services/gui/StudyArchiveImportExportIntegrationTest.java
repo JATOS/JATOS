@@ -23,7 +23,6 @@ import utils.common.IOUtils;
 import javax.inject.Inject;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.stream.Stream;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
@@ -50,6 +49,8 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
 
     @Inject
     private IOUtils ioUtils;
+    @Inject
+    private StudyAssetsDirectoryService studyAssetsDirs;
 
     @Inject
     private StudyService studyService;
@@ -68,10 +69,184 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
                     studyArchiveImportExport.importStudyConfirmed(false, false, false, true);
                     throw new IllegalStateException("rollback");
                 }));
-        assertThat(ioUtils.checkStudyAssetsDirExists("potatoCompass")).isFalse();
+        assertThat(studyAssetsDirs.exists("potatoCompass")).isFalse();
         assertThat(Files.isDirectory(staging.resolve("content/potatoCompass"))).isTrue();
         assertThat(studyDao.findByUuid("74ce92a5-2250-445e-be6d-efd5ddbc9e61")).isEmpty();
         studyArchiveImportExport.cleanupAfterStudyImport();
+    }
+
+    @Test
+    public void rollbackRestoresInstalledAssetsPropertiesAndReleasesLock() throws Exception {
+        Long id = importExampleStudy();
+        alterStudy(id);
+        Context.setCurrent(new Context(Helpers.fakeRequest().build()));
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        Path folder = studyAssetsDirs.resolve("another_example_dirname");
+        Path marker = Files.writeString(folder.resolve("original.txt"), "preserve");
+        Path changed = Files.writeString(folder.resolve("css/demographics.css"), "original css");
+        studyArchiveImportExport.importStudy(exampleStudyArchive());
+        try {
+            var failure = Assert.assertThrows(IllegalStateException.class, () ->
+                    transactions.withTransaction((java.util.function.Consumer<jakarta.persistence.EntityManager>) em -> {
+                        Study updated = studyArchiveImportExport.importStudyConfirmed(false, false, true, true);
+                        assertThat(updated.getTitle()).isEqualTo("Potato Compass");
+                        assertThat(marker).doesNotExist();
+                        assertThat(changed).isRegularFile();
+                        throw new IllegalStateException("force rollback");
+                    }));
+            assertThat(failure).hasMessage("force rollback");
+            assertThat(Files.readString(marker)).isEqualTo("preserve");
+            assertThat(Files.readString(changed)).isEqualTo("original css");
+            assertThat(studyDao.findById(id).getTitle()).isEqualTo("Another Title");
+            assertThat(IOUtils.generateStudyAssetsPath("potatoCompass")).doesNotExist();
+            assertNoReplacementBackup(folder);
+            // Retry also verifies that the per-study lock was released.
+            studyArchiveImportExport.importStudyConfirmed(false, false, true, true);
+            assertThat(marker).doesNotExist();
+            assertThat(Files.readString(changed)).isNotEqualTo("original css");
+            assertNoReplacementBackup(folder);
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+        }
+    }
+
+    @Test
+    public void importedNameIsTransactionalEvenWhenKeepingProperties() throws Exception {
+        Long id = importExampleStudy();
+        alterStudy(id);
+        Context.setCurrent(new Context(Helpers.fakeRequest().build()));
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        Path installed = studyAssetsDirs.resolve("another_example_dirname");
+        Path marker = Files.writeString(installed.resolve("original.txt"), "preserve");
+        Path imported = IOUtils.generateStudyAssetsPath("potatoCompass");
+        studyArchiveImportExport.importStudy(exampleStudyArchive());
+        try {
+            Assert.assertThrows(IllegalStateException.class, () ->
+                    transactions.withTransaction((java.util.function.Consumer<jakarta.persistence.EntityManager>) em -> {
+                        Study updated = studyArchiveImportExport.importStudyConfirmed(true, false, false, true);
+                        assertThat(updated.getDirName()).isEqualTo("potatoCompass");
+                        assertThat(imported.resolve("css/demographics.css")).isRegularFile();
+                        assertThat(marker).isRegularFile();
+                        throw new IllegalStateException("force rollback");
+                    }));
+            assertThat(imported).doesNotExist();
+            assertThat(studyDao.findById(id).getDirName()).isEqualTo("another_example_dirname");
+            assertThat(Files.readString(marker)).isEqualTo("preserve");
+
+            studyArchiveImportExport.importStudyConfirmed(true, false, false, true);
+            assertThat(installed).doesNotExist();
+            Study updated = studyDao.findById(id);
+            assertThat(updated.getTitle()).isEqualTo("Another Title");
+            assertThat(updated.getDirName()).isEqualTo("potatoCompass");
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+        }
+    }
+
+    @Test
+    public void occupiedImportedNameLeavesBothFoldersUntouched() throws Exception {
+        Long id = importExampleStudy();
+        alterStudy(id);
+        Context.setCurrent(new Context(Helpers.fakeRequest().build()));
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        Path occupied = Files.createDirectory(IOUtils.generateStudyAssetsPath("potatoCompass"));
+        Path marker = Files.writeString(occupied.resolve("other.txt"), "preserve");
+        studyArchiveImportExport.importStudy(exampleStudyArchive());
+        try {
+            Assert.assertThrows(exceptions.common.ConflictException.class, () ->
+                    studyArchiveImportExport.importStudyConfirmed(false, false, false, true));
+            assertThat(Files.readString(marker)).isEqualTo("preserve");
+            assertThat(occupied.resolve("css")).doesNotExist();
+            assertThat(studyDao.findById(id).getDirName()).isEqualTo("another_example_dirname");
+            assertThat(ioUtils.checkFileInStudyAssetsDirExists("another_example_dirname", "css/demographics.css")).isTrue();
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+        }
+    }
+
+    private void assertNoReplacementBackup(Path folder) throws Exception {
+        try (Stream<Path> paths = Files.list(folder.getParent())) {
+            assertThat(paths.noneMatch(p -> p.getFileName().toString().startsWith(".study-import-export-"))).isTrue();
+        }
+    }
+
+    @Test
+    public void missingDirectoryNameUsesTitleAndUuidInPreviewAndImport() throws Exception {
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        Path archive = Files.createTempFile("missing-name-", ".jzip");
+        try {
+            try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(archive))) {
+                zip.putNextEntry(new java.util.zip.ZipEntry("study.jas"));
+                zip.write("""
+                        {"version":3,"data":{"uuid":"74ce92a5-2250-445e-be6d-efd5ddbc9e61","title":"记忆 Test"}}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            var preview = studyArchiveImportExport.importStudy(archive);
+            assertThat(preview.uploadedDirName()).isEqualTo("记忆_Test_74ce92a5");
+            Study imported = studyArchiveImportExport.importStudyConfirmed(false, false, false, false);
+            assertThat(imported.getDirName()).isEqualTo(preview.uploadedDirName());
+            assertThat(studyAssetsDirs.resolve(imported.getDirName())).isEmptyDirectory();
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+            Files.deleteIfExists(archive);
+        }
+    }
+
+    @Test
+    public void propertiesOnlyUpdatePreservesInstalledFilesAndNameEvenWhenRenameRequested() throws Exception {
+        Long id = importExampleStudy();
+        Context.setCurrent(new Context(Helpers.fakeRequest().build()));
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        Path folder = studyAssetsDirs.resolve("potatoCompass");
+        Path marker = Files.writeString(folder.resolve("installed.txt"), "keep");
+        Path archive = Files.createTempFile("properties-only-", ".jzip");
+        try {
+            try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(archive))) {
+                zip.putNextEntry(new java.util.zip.ZipEntry("study.jas"));
+                zip.write("""
+                        {"version":3,"data":{"uuid":"74ce92a5-2250-445e-be6d-efd5ddbc9e61",
+                         "title":"Updated title","dirName":"different"}}
+                        """.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
+            var preview = studyArchiveImportExport.importStudy(archive);
+            assertThat(preview.assetsAvailable()).isEqualTo(false);
+            studyArchiveImportExport.importStudyConfirmed(false, false, false, true);
+            Study updated = studyDao.findById(id);
+            assertThat(updated.getTitle()).isEqualTo("Updated title");
+            assertThat(updated.getDirName()).isEqualTo("potatoCompass");
+            assertThat(Files.readString(marker)).isEqualTo("keep");
+            assertThat(folder.resolve("css/demographics.css")).isRegularFile();
+            assertThat(IOUtils.generateStudyAssetsPath("different")).doesNotExist();
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+            Files.deleteIfExists(archive);
+        }
+    }
+
+    @Test
+    public void exportedEmptyFolderClearsInstalledAssetsOnlyWhenSelected() throws Exception {
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        var props = new models.gui.StudyProperties();
+        props.setTitle("Empty assets");
+        Study study = studyService.createAndPersistStudyAndAssetsDir(props, true);
+        Path folder = studyAssetsDirs.resolve(study.getDirName());
+        Path archive = studyArchiveImportExport.createStudyExportZipFile(study.getId());
+        try {
+            Path marker = Files.writeString(folder.resolve("installed.txt"), "keep");
+            var preview = studyArchiveImportExport.importStudy(archive);
+            assertThat(preview.assetsAvailable()).isEqualTo(true);
+            assertThat(preview.assetsEmpty()).isEqualTo(true);
+            studyArchiveImportExport.importStudyConfirmed(false, true, true, true);
+            assertThat(Files.readString(marker)).isEqualTo("keep");
+
+            studyArchiveImportExport.importStudy(archive);
+            studyArchiveImportExport.importStudyConfirmed(true, false, true, true);
+            assertThat(folder).isEmptyDirectory();
+            assertNoReplacementBackup(folder);
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+            Files.deleteIfExists(archive);
+        }
     }
 
     private Path exampleStudyArchive() {
@@ -83,13 +258,13 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         Context.current().args().put(SIGNEDIN_USER, admin);
 
         Path file = exampleStudyArchive();
-        Map<String, Object> resMap = studyArchiveImportExport.importStudy(file);
+        var preview = studyArchiveImportExport.importStudy(file);
 
-        assertThat(resMap.get("studyExists")).isEqualTo(Boolean.FALSE);
-        assertThat(resMap.get("uuid")).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
-        assertThat(resMap.get("uploadedStudyTitle")).isEqualTo("Potato Compass");
-        assertThat(resMap.get("uploadedDirName")).isEqualTo("potatoCompass");
-        assertThat(resMap.get("uploadedDirExists")).isEqualTo(Boolean.FALSE);
+        assertThat(preview.studyExists()).isEqualTo(Boolean.FALSE);
+        assertThat(preview.uuid()).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
+        assertThat(preview.uploadedStudyTitle()).isEqualTo("Potato Compass");
+        assertThat(preview.uploadedDirName()).isEqualTo("potatoCompass");
+        assertThat(preview.uploadedDirExists()).isEqualTo(Boolean.FALSE);
 
         // Session should contain temp dir name and that dir should exist in tmp
         String tempDirName = Context.current().response().getSession(SESSION_TEMP_IMPORT_STUDY_DIR).orElseThrow();
@@ -152,7 +327,7 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         assertThat(newStudy.getId()).isPositive();
 
         // Study should be persisted
-        checkExampleStudyPropertiesAndAssets(newStudy.getId());
+        checkExampleStudyPropertiesAndAssets(newStudy.getId(), "potatoCompass");
 
         // Clean up remaining temp dir/session if any
         studyArchiveImportExport.cleanupAfterStudyImport();
@@ -170,22 +345,21 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
 
         // Import part 1: call importStudy()
         Path file = exampleStudyArchive();
-        Map<String, Object> resMap = studyArchiveImportExport.importStudy(file);
+        var preview = studyArchiveImportExport.importStudy(file);
 
         // Check returned JSON object
-        assertThat(resMap.get("studyExists")).isEqualTo(Boolean.FALSE);
-        assertThat(resMap.get("uuid")).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
-        assertThat(resMap.get("currentStudyTitle")).isNull();
-        assertThat(resMap.get("currentDirName")).isNull();
-        assertThat(resMap.get("uploadedStudyTitle")).isEqualTo("Potato Compass");
-        assertThat(resMap.get("uploadedDirName")).isEqualTo("potatoCompass");
-        assertThat(resMap.get("uploadedDirExists")).isEqualTo(Boolean.FALSE);
+        assertThat(preview.studyExists()).isEqualTo(Boolean.FALSE);
+        assertThat(preview.uuid()).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
+        assertThat(preview.currentDirName()).isNull();
+        assertThat(preview.uploadedStudyTitle()).isEqualTo("Potato Compass");
+        assertThat(preview.uploadedDirName()).isEqualTo("potatoCompass");
+        assertThat(preview.uploadedDirExists()).isEqualTo(Boolean.FALSE);
 
         // Import part 2: call importStudyConfirmed()
         Study study = studyArchiveImportExport.importStudyConfirmed(false, false, false, false);
 
         // Check properties and assets of imported study
-        checkExampleStudyPropertiesAndAssets(study.getId());
+        checkExampleStudyPropertiesAndAssets(study.getId(), "potatoCompass");
     }
 
 
@@ -206,23 +380,23 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
 
         // Import part 1: call importStudy()
         Path file = exampleStudyArchive();
-        Map<String, Object> resMap = studyArchiveImportExport.importStudy(file);
+        var preview = studyArchiveImportExport.importStudy(file);
 
         // Check returned JSON object
-        assertThat(resMap.get("studyExists")).isEqualTo(Boolean.TRUE);
-        assertThat(resMap.get("uuid")).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
-        assertThat(resMap.get("currentStudyTitle")).isEqualTo("Another Title");
-        assertThat(resMap.get("currentDirName")).isEqualTo("another_example_dirname");
+        assertThat(preview.studyExists()).isEqualTo(Boolean.TRUE);
+        assertThat(preview.uuid()).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
+        assertThat(preview.currentDirName()).isEqualTo("another_example_dirname");
 
-        assertThat(resMap.get("uploadedStudyTitle")).isEqualTo("Potato Compass");
-        assertThat(resMap.get("uploadedDirName")).isEqualTo("potatoCompass");
-        assertThat(resMap.get("uploadedDirExists")).isEqualTo(Boolean.FALSE);
+        assertThat(preview.uploadedStudyTitle()).isEqualTo("Potato Compass");
+        assertThat(preview.uploadedDirName()).isEqualTo("potatoCompass");
+        assertThat(preview.uploadedDirExists()).isEqualTo(Boolean.FALSE);
 
         // Import part 2: call importStudyConfirmed(): Allow properties and assets to be overwritten
         studyArchiveImportExport.importStudyConfirmed(false, false, false, true);
 
         // Check properties and assets of updated study
-        checkExampleStudyPropertiesAndAssets(studyId);
+        checkExampleStudyPropertiesAndAssets(studyId, "potatoCompass");
+        assertThat(studyAssetsDirs.exists("another_example_dirname")).isFalse();
     }
 
     /**
@@ -252,7 +426,7 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         assertThat(updatedStudy.getTitle()).isEqualTo("Another Title");
 
         assertThat(updatedStudy.getDirName()).isEqualTo("another_example_dirname");
-        assertThat(ioUtils.checkStudyAssetsDirExists(updatedStudy.getDirName())).isTrue();
+        assertThat(studyAssetsDirs.exists(updatedStudy.getDirName())).isTrue();
     }
 
     /**
@@ -281,7 +455,7 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         Study importedStudy = studyDao.findById(studyId);
         assertThat(importedStudy.getTitle()).isEqualTo("Potato Compass");
         assertThat(importedStudy.getDirName()).isEqualTo("another_example_dirname");
-        assertThat(ioUtils.checkStudyAssetsDirExists(importedStudy.getDirName())).isTrue();
+        assertThat(studyAssetsDirs.exists(importedStudy.getDirName())).isTrue();
     }
 
     /**
@@ -302,7 +476,7 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         // We have to change the UUIDs of the study and its components and batches
         Study study = studyDao.findByIdWithComponentsAndBatches(studyId);
         study.setUuid("123");
-        Component component1 = study.getComponentList().get(0);
+        Component component1 = study.getComponentList().getFirst();
         component1.setUuid("123");
         componentDao.merge(component1);
         Component component2 = study.getComponentList().get(1);
@@ -311,21 +485,23 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         Component component3 = study.getComponentList().get(2);
         component3.setUuid("789");
         componentDao.merge(component3);
-        Batch batch = study.getBatchList().get(0);
+        Batch batch = study.getBatchList().getFirst();
         batch.setUuid("123");
         batchDao.merge(batch);
         studyDao.merge(study);
 
         // Import part 1: call importStudy()
         Path file = exampleStudyArchive();
-        Map<String, Object> resMap = studyArchiveImportExport.importStudy(file);
+        var preview = studyArchiveImportExport.importStudy(file);
 
         // Check returned JSON object
-        assertThat(resMap.get("studyExists")).isEqualTo(Boolean.FALSE);
-        assertThat(resMap.get("uuid")).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
-        assertThat(resMap.get("uploadedStudyTitle")).isEqualTo("Potato Compass");
-        assertThat(resMap.get("uploadedDirName")).isEqualTo("potatoCompass");
-        assertThat(resMap.get("uploadedDirExists")).isEqualTo(Boolean.TRUE);
+        assertThat(preview.studyExists()).isEqualTo(Boolean.FALSE);
+        assertThat(preview.uuid()).isEqualTo("74ce92a5-2250-445e-be6d-efd5ddbc9e61");
+        assertThat(preview.uploadedStudyTitle()).isEqualTo("Potato Compass");
+        assertThat(preview.uploadedDirName()).isEqualTo("potatoCompass");
+        assertThat(preview.uploadedDirExists()).isEqualTo(Boolean.TRUE);
+
+        assertThat(preview.newDirName()).isEqualTo("potatoCompass_74ce92a5");
 
         // Import part 2: call importStudyConfirmed(): allow renaming of uploaded assets dir
         studyArchiveImportExport.importStudyConfirmed(false, false, false, true);
@@ -333,9 +509,64 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         Study importedStudy = studyDao.findByUuid("74ce92a5-2250-445e-be6d-efd5ddbc9e61").orElseThrow();
         // Check that properties are unchanged
         assertThat(importedStudy.getTitle()).isEqualTo("Potato Compass");
-        // Check that assets are renamed (have '_1' suffix)
-        assertThat(importedStudy.getDirName()).isEqualTo("potatoCompass_1");
-        assertThat(ioUtils.checkStudyAssetsDirExists(importedStudy.getDirName())).isTrue();
+        // The confirmed directory matches the preview.
+        assertThat(importedStudy.getDirName()).isEqualTo("potatoCompass_74ce92a5");
+        assertThat(studyAssetsDirs.exists(importedStudy.getDirName())).isTrue();
+    }
+
+    @Test
+    public void occupiedUuidFolderUsesTitleInPreviewAndImport() throws Exception {
+        checkOccupiedImport("74ce92a5-2250-445e-be6d-efd5ddbc9e61", "记忆_Test_74ce92a5");
+    }
+
+    @Test
+    public void occupiedUuidSuffixIsExtendedInPreviewAndImport() throws Exception {
+        checkOccupiedImport("Memory_Test_74ce92a5", "Memory_Test_74ce92a52");
+    }
+
+    private void checkOccupiedImport(String directory, String expected) throws Exception {
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        String uuid = "74ce92a5-2250-445e-be6d-efd5ddbc9e61";
+        studyAssetsDirs.create(directory);
+        Path archive = Files.createTempFile("legacy-study-", ".jzip");
+        try {
+            try (var zip = new java.util.zip.ZipOutputStream(Files.newOutputStream(archive))) {
+                zip.putNextEntry(new java.util.zip.ZipEntry("study.jas"));
+                zip.write(play.libs.Json.newObject().put("version", "3")
+                        .set("data", play.libs.Json.newObject().put("uuid", uuid).put("dirName", directory)
+                                .put("title", "记忆 / Test")).toString().getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                zip.putNextEntry(new java.util.zip.ZipEntry(directory + "/index.html"));
+                zip.write(42);
+            }
+            var preview = studyArchiveImportExport.importStudy(archive);
+            assertThat(preview.newDirName()).isEqualTo(expected);
+            Study imported = studyArchiveImportExport.importStudyConfirmed(false, false, false, true);
+            assertThat(imported.getDirName()).isEqualTo(preview.newDirName());
+            assertThat(ioUtils.checkFileInStudyAssetsDirExists(imported.getDirName(), "index.html")).isTrue();
+            assertThat(IOUtils.generateStudyAssetsPath(directory)).isEmptyDirectory();
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+            Files.deleteIfExists(archive);
+        }
+    }
+
+    @Test
+    public void collisionAfterPreviewExtendsSuffixAndPreservesExistingAssets() throws Exception {
+        Context.current().args().put(SIGNEDIN_USER, admin);
+        studyAssetsDirs.create("potatoCompass");
+        var preview = studyArchiveImportExport.importStudy(exampleStudyArchive());
+        String proposed = preview.newDirName();
+        assertThat(proposed).isEqualTo("potatoCompass_74ce92a5");
+        studyAssetsDirs.create(proposed);
+        Path existing = IOUtils.generateStudyAssetsPath(proposed);
+        Files.writeString(existing.resolve("existing.txt"), "keep");
+
+        Study imported = studyArchiveImportExport.importStudyConfirmed(false, false, false, true);
+
+        assertThat(studyDao.findById(imported.getId()).getDirName()).isEqualTo("potatoCompass_74ce92a52");
+        assertThat(ioUtils.checkFileInStudyAssetsDirExists(imported.getDirName(), "css/demographics.css")).isTrue();
+        assertThat(Files.readString(existing.resolve("existing.txt"))).isEqualTo("keep");
+        assertThat(existing.resolve("css")).doesNotExist();
     }
 
     @Test
@@ -371,7 +602,8 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         assertThat(header[1]).isEqualTo((byte) 'K');
     }
 
-    private void checkExampleStudyPropertiesAndAssets(Long studyId) {
+    @SuppressWarnings("SameParameterValue")
+    private void checkExampleStudyPropertiesAndAssets(Long studyId, String expectedName) {
         Study updatedStudy = studyDao.findByIdWithUsersAndComponents(studyId);
         assertThat(updatedStudy).isNotNull();
         assertThat(updatedStudy.getId()).isPositive();
@@ -384,11 +616,11 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
         assertThat(updatedStudy.getLastComponent().orElseThrow().getTitle()).isEqualTo("Drag and Drop Potatoes (results in JSON)");
         assertThat(updatedStudy.getUserList().contains(admin)).isTrue();
 
-        assertThat(updatedStudy.getDirName()).isEqualTo("potatoCompass");
-        assertThat(ioUtils.checkStudyAssetsDirExists(updatedStudy.getDirName())).isTrue();
+        assertThat(updatedStudy.getDirName()).isEqualTo(expectedName);
+        assertThat(studyAssetsDirs.exists(updatedStudy.getDirName())).isTrue();
 
         // Check the number of files and directories in the study assets
-        try (Stream<Path> stream = unchecked(() -> Files.list(ioUtils.getStudyAssetsDir(updatedStudy.getDirName())))) {
+        try (Stream<Path> stream = unchecked(() -> Files.list(studyAssetsDirs.resolve(updatedStudy.getDirName())))) {
             long numOfFiles = stream.count();
             assertThat(numOfFiles).isEqualTo(6);
         }
@@ -407,11 +639,11 @@ public class StudyArchiveImportExportIntegrationTest extends JatosTest {
             study.setGroupSessionWriteScope(GroupSessionWriteScope.MEMBER);
             study.setLinearStudy(true);
             study.setAllowPreview(true);
-            study.getComponentList().remove(0);
+            study.getComponentList().removeFirst();
             study.getLastComponent().orElseThrow().setTitle("Another Component Title");
 
             studyDao.merge(study);
-            studyService.renameStudyAssetsDir(study, "another_example_dirname");
+            studyService.rename(study, "another_example_dirname");
         });
     }
 }

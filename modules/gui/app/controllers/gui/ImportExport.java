@@ -21,7 +21,6 @@ import services.gui.importexport.StudyArchiveImportExport;
 import javax.inject.Inject;
 import javax.inject.Singleton;
 import java.nio.file.Path;
-import java.util.Map;
 
 import static messaging.common.FlashMessagingHelper.SUCCESS;
 import static models.common.User.Role.SUPERUSER;
@@ -67,8 +66,8 @@ public class ImportExport extends Controller {
 
         try {
             Path file = filePart.getRef().path();
-            Map<String, Object> resultInfo = studyArchiveImportExport.importStudy(file);
-            return ok(defaultJson.objAsJsonNode(resultInfo));
+            var preview = studyArchiveImportExport.importStudy(file);
+            return ok(defaultJson.objAsJsonNode(preview));
         } catch (Exception e) {
             studyArchiveImportExport.cleanupAfterStudyImport();
             throw e;
@@ -76,23 +75,18 @@ public class ImportExport extends Controller {
     }
 
     /**
-     * POST request that does the actual import of a JATOS study archive. This endpoint gets called always after
-     * importStudy(). It's only used by the GUI.
+     * Confirms and imports the study archive staged by {@link #importStudy(Http.Request)}. Used by the GUI.
      *
-     * It expects the following parameters in a JSON object in the request body:
-     * 1) keepProperties - If true and the study exists already in JATOS the current properties are kept.
-     *                             Default is `false` (properties are overwritten by default). If the study doesn't
-     *                             already exist, this parameter has no effect.
-     * 2) keepAssets - If true and the study exists already in JATOS the current study assets directory is
-     *                 kept. Default is `false` (assets are overwritten by default). If the study doesn't
-     *                 already exist, this parameter has no effect.
-     * 3) keepCurrentAssetsName - If the assets are going to be overwritten (`keepAssets=false`), this flag indicates
-     *                            if the name of the currently installed assets directory should be kept. A `false`
-     *                            indicates that the name should be taken from the uploaded one. Default is `true`.
-     * 4) renameAssets - If the study assets directory already exists in JATOS but belongs to a different
-     *                   study, it cannot be overwritten. In this case you can set `renameAssets=true` to let
-     *                   JATOS add a suffix to the assets directory name (original name + "_" + a number).
-     *                   Default is `true`.
+     * The JSON request body accepts four flags.
+     * <ol>
+     *   <li>{@code keepProperties} preserves the installed study properties on update when true. Defaults to false.</li>
+     *   <li>{@code keepAssets} preserves installed assets on update when true. Defaults to false. A missing archive
+     *       assets directory always preserves installed assets. An empty directory clears them when this flag is false.</li>
+     *   <li>{@code keepCurrentAssetsName} keeps the installed directory name when replacing assets. Defaults to true,
+     *       which the GUI uses by omitting the flag. Set it to false to use the archive's directory name if supplied.</li>
+     *   <li>{@code renameAssets} allows a new study to use an available directory name derived from its UUID when the
+     *       requested name is taken. Defaults to false. The GUI sends true when the preview reports a naming conflict.</li>
+     * </ol>
      */
     @Async(Executor.IO)
     @Auth(roles = {USER, SUPERUSER})
@@ -107,7 +101,7 @@ public class ImportExport extends Controller {
         }
         boolean keepProperties = json.findPath("keepProperties").asBoolean();
         boolean keepAssets = json.findPath("keepAssets").asBoolean();
-        boolean keepCurrentAssetsName = json.findPath("keepCurrentAssetsName").booleanValue();
+        boolean keepCurrentAssetsName = json.path("keepCurrentAssetsName").asBoolean(true);
         boolean renameAssets = json.findPath("renameAssets").booleanValue();
 
         long importedStudyId;

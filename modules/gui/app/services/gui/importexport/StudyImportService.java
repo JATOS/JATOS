@@ -13,8 +13,8 @@ import models.gui.StudyConnectionsImportExportProperties;
 import org.hibernate.exception.ConstraintViolationException;
 import services.gui.BatchService;
 import services.gui.ComponentService;
+import services.gui.StudyAssetsDirectoryService;
 import services.gui.StudyService;
-import utils.common.IOUtils;
 
 import javax.inject.Inject;
 import javax.inject.Singleton;
@@ -38,7 +38,7 @@ public class StudyImportService {
     private final StudyService studyService;
     private final BatchService batchService;
     private final ComponentService componentService;
-    private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirectoryService;
     private final StudyDao studyDao;
     private final ComponentDao componentDao;
     private final StudyDeserializer studyDeserializer;
@@ -48,7 +48,7 @@ public class StudyImportService {
                               StudyService studyService,
                               BatchService batchService,
                               ComponentService componentService,
-                              IOUtils ioUtils,
+                              StudyAssetsDirectoryService studyAssetsDirectoryService,
                               StudyDao studyDao,
                               ComponentDao componentDao,
                               StudyDeserializer studyDeserializer) {
@@ -56,7 +56,7 @@ public class StudyImportService {
         this.studyService = studyService;
         this.batchService = batchService;
         this.componentService = componentService;
-        this.ioUtils = ioUtils;
+        this.studyAssetsDirectoryService = studyAssetsDirectoryService;
         this.studyDao = studyDao;
         this.componentDao = componentDao;
         this.studyDeserializer = studyDeserializer;
@@ -125,7 +125,7 @@ public class StudyImportService {
         } else {
             study = new Study();
             study.setTitle("New study");
-            study.setDirName(study.getUuid());
+            study.setDirName(null); // Generate the directory after the final UUID is assigned.
         }
         // Database identities and memberships belong to this instance, never to the source.
         study.setId(null);
@@ -140,12 +140,13 @@ public class StudyImportService {
      */
     public Study importAsClone(StagedStudySource staged) {
         Study study = prepareStudyFromStagedSource(staged);
+        String sourceStudyUuid = study.getUuid();
         study.setUuid(UUID.randomUUID().toString());
         study.getComponentList().forEach(component -> component.setUuid(UUID.randomUUID().toString()));
         study.getBatchList().forEach(batch -> batch.setUuid(UUID.randomUUID().toString()));
         study.setLocked(false);
         study.setConfiguration(ConfigurationService.forExport(study.getConfiguration()));
-        return transactions.withTransaction(em -> (createStudyFromStagedSource(staged, study)));
+        return transactions.withTransaction(em -> (createStudyFromStagedSource(staged, study, sourceStudyUuid)));
     }
 
     /**
@@ -153,11 +154,15 @@ public class StudyImportService {
      * staged source.
      */
     public Study createStudyFromStagedSource(StagedStudySource staged, Study study) {
+        return createStudyFromStagedSource(staged, study, null);
+    }
+
+    private Study createStudyFromStagedSource(StagedStudySource staged, Study study, String sourceStudyUuid) {
         if (studyDao.findByUuid(study.getUuid()).isPresent()) {
             throw studySourceUuidConflict();
         }
         checkForExistingComponents(study);
-        return createNewStudy(study, staged.getAssets().orElse(null), true);
+        return createNewStudy(study, staged.getAssets().orElse(null), true, sourceStudyUuid);
     }
 
     /**
@@ -217,11 +222,22 @@ public class StudyImportService {
      * allocated for this study.
      */
     public Study createNewStudy(Study study, Path assets, boolean renameAssets) {
-        if (renameAssets) {
-            study.setDirName(unchecked(() -> ioUtils.reserveStudyAssetsDirectory(study.getDirName(), study.getUuid())));
+        return createNewStudy(study, assets, renameAssets, null);
+    }
+
+    // Only Study Catalog clones pass the original study's UUID for assets directory naming.
+    private Study createNewStudy(Study study, Path assets, boolean renameAssets, String sourceStudyUuid) {
+        if (study.getDirName() == null) {
+            study.setDirName(unchecked(() -> studyAssetsDirectoryService.reserveForNewStudy(study.getTitle(), study.getUuid())));
+        } else if (sourceStudyUuid != null) {
+            study.setDirName(unchecked(() -> studyAssetsDirectoryService.reserveForClone(
+                    study.getDirName(), sourceStudyUuid, study.getTitle(), study.getUuid())));
+        } else if (renameAssets) {
+            study.setDirName(unchecked(() -> studyAssetsDirectoryService.reserve(
+                    study.getDirName(), study.getUuid(), study.getTitle())));
         } else {
             try {
-                ioUtils.createStudyAssetsDir(study.getDirName());
+                studyAssetsDirectoryService.create(study.getDirName());
             } catch (FileAlreadyExistsException e) {
                 throw new ForbiddenException("Cannot import study: a study assets directory with the same name exists already, but 'renameAssets' is set to false.");
             } catch (IOException e) {
@@ -230,8 +246,8 @@ public class StudyImportService {
         }
         String dirName = study.getDirName();
         transactions.afterCompletion("Clean up assets after failed study import", () -> {},
-                () -> ioUtils.removeStudyAssetsDir(dirName));
-        if (assets != null) unchecked(() -> ioUtils.copyStagedStudyAssets(assets, dirName));
+                () -> studyAssetsDirectoryService.remove(dirName));
+        if (assets != null) unchecked(() -> studyAssetsDirectoryService.copyContents(assets, dirName));
         return studyService.createAndPersistStudy(study);
     }
 

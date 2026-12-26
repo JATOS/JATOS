@@ -17,6 +17,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static org.junit.Assume.assumeTrue;
 import static org.mockito.Mockito.mockStatic;
@@ -79,8 +80,8 @@ public class LocalFolderStudySourceIOTest {
         return stageWithRoots(source.toString(), List.of(source.toString()));
     }
 
-    private void assertStagingEmpty() throws IOException {
-        try (var entries = Files.list(staging)) {assertEquals(0, entries.count());}
+    private void assertStagingEmpty() {
+        assertThat(staging).isEmptyDirectory();
     }
 
     @Test
@@ -120,7 +121,7 @@ public class LocalFolderStudySourceIOTest {
         try (var staged = stage()) {
             assertTrue(staged.getProperties().isEmpty());
             assertTrue(Files.isDirectory(staged.getAssets().orElseThrow()));
-            try (var entries = Files.list(staged.getAssets().orElseThrow())) {assertEquals(0, entries.count());}
+            assertThat(staged.getAssets().orElseThrow()).isEmptyDirectory();
         }
         assertStagingEmpty();
     }
@@ -255,6 +256,6 @@ public class LocalFolderStudySourceIOTest {
         Path assets = Files.createDirectory(source.resolve("assets"));
         common.when(Common::getTmpPath).thenReturn(assets.toString());
         assertThrows(IOException.class, this::stage);
-        try (var entries = Files.list(assets)) {assertEquals(0, entries.count());}
+        assertThat(assets).isEmptyDirectory();
     }
 }

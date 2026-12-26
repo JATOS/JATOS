@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.CALLS_REAL_METHODS;
 import static org.mockito.Mockito.mockStatic;
@@ -86,7 +87,7 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
     }
 
     @Test
-    public void folderImportPreservesConcurrentGitConnection() throws Exception {
+    public void folderImportPreservesConcurrentGitConnection() {
         jpaApi.withTransaction(em -> {
             var connection = new StudyConnectionsAccessor(em.find(Study.class, studyId).getConfiguration());
             connection.setGitUrl("https://example.org/study.git");
@@ -150,7 +151,7 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
         Files.delete(source.resolve("assets/old.txt"));
         assertFalse(preview().propertiesAvailable());
         importExport.importFromFolder(studyId, selection(false, true));
-        try (var paths = Files.list(assets)) {assertEquals(0, paths.count());}
+        assertThat(assets).isEmptyDirectory();
         jpaApi.withTransaction(em -> {
             Study study = em.find(Study.class, studyId);
             assertEquals("Original", study.getTitle());
@@ -208,7 +209,7 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
     public void rollbackRestoresOldAssetsAndPropertiesAfterReplacementFailure() throws Exception {
         properties(uuid, "Must roll back");
         Files.writeString(source.resolve("assets/new.txt"), "new");
-        StudyImportExportFileOperations failingIO = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)) {
+        StudyImportExportFileOperations failingIO = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(StudyAssetsDirectoryService.class)) {
             @Override
             public void replaceAssets(Path path, String name) throws java.io.IOException {
                 super.replaceAssets(path, name);
@@ -222,7 +223,8 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
                 new LocalFolderStudyImportExport(injector.instanceOf(LocalFolderStudySourceIO.class),
                         injector.instanceOf(StudyImportService.class),
                         injector.instanceOf(services.gui.importexport.StudyConnectionsService.class), jpaApi,
-                        injector.instanceOf(json.common.DomainJsonMapper.class), injector.instanceOf(IOUtils.class), failingIO),
+                        injector.instanceOf(json.common.DomainJsonMapper.class), injector.instanceOf(IOUtils.class),
+                        injector.instanceOf(StudyAssetsDirectoryService.class), failingIO),
                 injector.instanceOf(services.gui.importexport.GitStudyPullPush.class));
         assertThrows(exceptions.common.JatosException.class, () -> failing.importFromFolder(studyId, selection(true, true)));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
@@ -240,7 +242,7 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
     public void commitFailureRestoresAssetsAndMetadata() throws Exception {
         properties(uuid, "Must not commit");
         Files.writeString(source.resolve("assets/new.txt"), "new");
-        StudyImportExportFileOperations failingIO = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)) {
+        StudyImportExportFileOperations failingIO = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(StudyAssetsDirectoryService.class)) {
             @Override
             public void replaceAssets(Path path, String name) throws java.io.IOException {
                 super.replaceAssets(path, name);
@@ -264,7 +266,8 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
                 new LocalFolderStudyImportExport(injector.instanceOf(LocalFolderStudySourceIO.class),
                         injector.instanceOf(StudyImportService.class),
                         injector.instanceOf(services.gui.importexport.StudyConnectionsService.class), jpaApi,
-                        injector.instanceOf(json.common.DomainJsonMapper.class), injector.instanceOf(IOUtils.class), failingIO),
+                        injector.instanceOf(json.common.DomainJsonMapper.class), injector.instanceOf(IOUtils.class),
+                        injector.instanceOf(StudyAssetsDirectoryService.class), failingIO),
                 injector.instanceOf(services.gui.importexport.GitStudyPullPush.class));
         assertThrows(RuntimeException.class, () -> failing.importFromFolder(studyId, selection(true, true)));
         assertEquals("old", Files.readString(assets.resolve("old.txt")));
@@ -324,7 +327,7 @@ public class StudyConnectionsImportExportIntegrationTest extends JatosTest {
 
     @Test
     public void concurrentSyncIsRejectedWithoutTouchingAssets() throws Exception {
-        try (var held = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(IOUtils.class)).lock(studyId)) {
+        try (var held = new StudyImportExportFileOperations(jpaApi, application.injector().instanceOf(StudyAssetsDirectoryService.class)).lock(studyId)) {
             assertTrue(held.lock().isValid());
             assertEquals(409, assertThrows(ConflictException.class, () -> importExport.importFromFolder(studyId, selection(false, true))).getHttpStatus());
         }

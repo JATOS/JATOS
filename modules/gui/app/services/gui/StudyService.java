@@ -21,7 +21,6 @@ import models.gui.StudyProperties;
 import play.Logger;
 import play.Logger.ALogger;
 import play.data.validation.ValidationError;
-import utils.common.IOUtils;
 import utils.common.StringUtils;
 
 import javax.inject.Inject;
@@ -50,7 +49,7 @@ public class StudyService {
     private final StudyDao studyDao;
     private final UserDao userDao;
     private final BatchDao batchDao;
-    private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirectoryService;
     private final StudyLogger studyLogger;
     private final ResultRemover resultRemover;
 
@@ -61,7 +60,7 @@ public class StudyService {
                  StudyDao studyDao,
                  UserDao userDao,
                  BatchDao batchDao,
-                 IOUtils ioUtils,
+                 StudyAssetsDirectoryService studyAssetsDirectoryService,
                  StudyLogger studyLogger,
                  ResultRemover resultRemover,
                  AuthorizationService authorizationService) {
@@ -71,10 +70,20 @@ public class StudyService {
         this.studyDao = studyDao;
         this.userDao = userDao;
         this.batchDao = batchDao;
-        this.ioUtils = ioUtils;
+        this.studyAssetsDirectoryService = studyAssetsDirectoryService;
         this.studyLogger = studyLogger;
         this.resultRemover = resultRemover;
         this.authorizationService = authorizationService;
+    }
+
+    public Study cloneAndPersistStudy(Study source) {
+        return transactions.withTransaction(em -> {
+            Study clone = clone(source);
+            String dirName = clone.getDirName();
+            transactions.afterCompletion("Clean up assets after failed study cloning", () -> {},
+                    () -> studyAssetsDirectoryService.remove(dirName));
+            return createAndPersistStudy(clone);
+        });
     }
 
     /**
@@ -89,7 +98,6 @@ public class StudyService {
         clone.setDescription(study.getDescription());
         // Copy only exportable settings, excluding Git credentials, anonymous access, and connection locations.
         clone.setConfiguration(ConfigurationService.forExport(study.getConfiguration()));
-        clone.setDirName(study.getDirName());
         clone.setComments(study.getComments());
         clone.setEndRedirectUrl(study.getEndRedirectUrl());
         clone.setStudyEntryMsg(study.getStudyEntryMsg());
@@ -107,7 +115,8 @@ public class StudyService {
         }
 
         // Clone assets directory
-        String destDirName = unchecked(() -> ioUtils.cloneStudyAssetsDirectory(study.getDirName()));
+        String destDirName = unchecked(() -> studyAssetsDirectoryService.copyForClone(
+                study.getDirName(), study.getUuid(), study.getTitle(), clone.getUuid()));
         clone.setDirName(destDirName);
 
         return clone;
@@ -257,16 +266,15 @@ public class StudyService {
     public Study createAndPersistStudyAndAssetsDir(StudyProperties props, boolean renameAssets) {
         Study study = new Study();
         bindToStudy(study, props);
-        if (Strings.isNullOrEmpty(study.getDirName())) {
-            study.setDirName(study.getUuid());
-        }
 
         return transactions.withTransaction(em -> {
-            if (renameAssets) {
-                study.setDirName(unchecked(() -> ioUtils.reserveStudyAssetsDirectory(study.getDirName(), study.getUuid())));
+            if (Strings.isNullOrEmpty(study.getDirName())) {
+                study.setDirName(unchecked(() -> studyAssetsDirectoryService.reserveForNewStudy(study.getTitle(), study.getUuid())));
+            } else if (renameAssets) {
+                study.setDirName(unchecked(() -> studyAssetsDirectoryService.reserve(study.getDirName(), study.getUuid())));
             } else {
                 try {
-                    ioUtils.createStudyAssetsDir(study.getDirName());
+                    studyAssetsDirectoryService.create(study.getDirName());
                 } catch (FileAlreadyExistsException e) {
                     throw new ForbiddenException("Cannot create study: a study assets directory with the same name exists already, but 'renameAssets' is set to false.");
                 } catch (IOException e) {
@@ -275,7 +283,7 @@ public class StudyService {
             }
             String dirName = study.getDirName();
             transactions.afterCompletion("Clean up assets after failed study creation", () -> {},
-                    () -> ioUtils.removeStudyAssetsDir(dirName));
+                    () -> studyAssetsDirectoryService.remove(dirName));
             return createAndPersistStudy(study);
         });
     }
@@ -387,7 +395,7 @@ public class StudyService {
             studyProperties.setDirName(study.getDirName());
         }
         if (!Objects.equals(study.getDirName(), studyProperties.getDirName())) {
-            ioUtils.renameStudyAssetsDir(study.getDirName(), studyProperties.getDirName());
+            studyAssetsDirectoryService.rename(study.getDirName(), studyProperties.getDirName());
         }
 
         boolean isDescriptionHashChanged = !Objects.equals(study.getDescription(), studyProperties.getDescription());
@@ -430,8 +438,8 @@ public class StudyService {
     /**
      * Renames the directory in the file system and persists the study's property.
      */
-    public void renameStudyAssetsDir(Study study, String newDirName) {
-        unchecked(() -> ioUtils.renameStudyAssetsDir(study.getDirName(), newDirName));
+    public void rename(Study study, String newDirName) {
+        unchecked(() -> studyAssetsDirectoryService.rename(study.getDirName(), newDirName));
         study.setDirName(newDirName);
         studyDao.merge(study);
     }
@@ -492,7 +500,7 @@ public class StudyService {
             String dirName = managedStudy.getDirName();
             if (dirName != null) {
                 transactions.afterCommit("Remove study assets directory " + dirName,
-                        () -> ioUtils.removeStudyAssetsDir(dirName));
+                        () -> studyAssetsDirectoryService.remove(dirName));
             }
             String studyUuid = managedStudy.getUuid();
             String userName = signedinUser.getName();

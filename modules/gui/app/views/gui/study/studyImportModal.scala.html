@@ -23,7 +23,7 @@
                             </label></div>
                         </div>
                         <div class="row mb-2">
-                            <label class="col-sm-4 col-form-label" for="confirmStudyImportDir" data-bs-tooltip="Should the study assets directory be replaced? This directory contains the study's files like HTML, CSS, and JavaScript files and images. Selected assets are replaced completely, never merged. An empty assets/ directory removes all existing assets.">Assets</label>
+                            <label class="col-sm-4 col-form-label" for="confirmStudyImportDir" data-bs-tooltip="Should the study assets directory be replaced? This directory contains the study's files like HTML, CSS, and JavaScript files and images. Selected assets are replaced completely, never merged. An empty folder clears existing assets when selected. A missing folder preserves them.">Assets</label>
                             <div class="col-sm-8 pt-2"><label class="switch no-info-icon">
                                 <input class="form-check-input checkbox-study" id="confirmStudyImportDir" name="assets" type="checkbox">
                                 <span class="slider slider-study round"></span>
@@ -86,69 +86,32 @@
     });
 
     function importStudyConfirm(response) {
-        if (response.studyExists && response.uploadedDirExists && response.uploadedDirName == response.currentDirName) {
-            // 1) study exists  -  udir exists - udir == cdir : ask confirmation to overwrite study and/or dir
-            askConfirmationForStudyExists(response.uploadedStudyTitle, response.uuid, response.uploadedDirName);
-        } else if (response.studyExists && response.uploadedDirExists && response.uploadedDirName != response.currentDirName) {
-            // 2) study exists  -  udir exists - udir != cdir : ask confirmation to overwrite study and/or (dir && rename to cdir)
-            askConfirmationForStudyExistsAndRenameDir(response.uploadedStudyTitle, response.uuid, response.uploadedDirName, response.currentDirName);
-        } else if (response.studyExists && !response.uploadedDirExists) {
-            // 3) study exists  - !udir exists : can only happen if someone deleted/renamed the study's folder - ask confirmation to overwrite study
-            askConfirmationForStudyExistsDirNotExists(response.uploadedStudyTitle, response.uuid, response.uploadedDirName, response.currentDirName)
-        } else if (!response.studyExists && response.uploadedDirExists) {
-            // 4) !study exists -  udir exists : ask to rename dir (generate new dir name)
+        if (response.studyExists) {
+            askConfirmationForStudyExists(response);
+        } else if (response.uploadedDirExists) {
             askConfirmationForStudyNotExistsDirExists(response.uploadedStudyTitle, response.uuid, response.uploadedDirName, response.newDirName);
-        } else if (!response.studyExists && !response.uploadedDirExists) {
-            // 5) !study exists - !udir exists : write both
+        } else {
             askConfirmationForStudyNotExistsDirNotExists(response.uploadedStudyTitle, response.uuid, response.uploadedDirName);
         }
     }
 
-    function askConfirmationForStudyExists(uploadedStudyTitle, uuid, uploadedDirName) {
-        const infoCard = getStudyInfoCard(uploadedStudyTitle, uuid, uploadedDirName);
+    function askConfirmationForStudyExists({uploadedStudyTitle, uuid, currentDirName, assetsAvailable, assetsEmpty}) {
+        const infoCard = getStudyInfoCard(uploadedStudyTitle, uuid, currentDirName);
+        let assetsMessage = "The archive will replace the contents of the installed assets folder.";
+        if (!assetsAvailable) {
+            assetsMessage = "The archive has no assets folder. Only the study properties will be updated.";
+        } else if (assetsEmpty) {
+            assetsMessage = "<strong>The archive contains an empty assets folder. Replacing assets will delete all installed study files.</strong>";
+        }
         const description = `
-            <p>You are about to import the study:</p>
+            <p>A study with this UUID already exists. Importing will update that study.</p>
             ${infoCard}
-            <p>But a study with this UUID and this study assets directory already exists in this JATOS.</p>
-            <p>What do you want to do?</p>`;
+            <p>${assetsMessage}</p>
+            ${assetsAvailable ? "<p>Open Details to choose what to replace.</p>" : ""}`;
         $('#confirmStudyImportDescription').html(description);
-        $('#confirmStudyImportDetails').prop('open', false);
+        $('#confirmStudyImportDetails').prop('open', false).toggle(assetsAvailable);
         $('#confirmStudyImportProperties').prop('checked', true);
-        $('#confirmStudyImportDir').prop('checked', true);
-        confirmButton.prop("disabled", false);
-        $('#confirmStudyImportModal').modal('show');
-
-        confirmButton.off('click.confirm').one('click.confirm', function() {
-            const propertiesConfirm = $('#confirmStudyImportProperties').is(':checked');
-            const dirConfirm = $('#confirmStudyImportDir').is(':checked');
-            // Keep the current study assets dir name if the properties aren't overwritten
-            confirmExistingStudyImport({
-                "keepProperties": !propertiesConfirm,
-                "keepAssets": !dirConfirm,
-                "keepCurrentAssetsName": !propertiesConfirm
-            });
-        });
-    }
-
-    function askConfirmationForStudyExistsAndRenameDir(uploadedStudyTitle, uuid, uploadedDirName, currentDirName) {
-        const infoCard = getStudyInfoCard(uploadedStudyTitle, uuid, uploadedDirName);
-        const description = `
-            <p>You are about to import the study:</p>
-            ${infoCard}
-            <p>
-                But it seems a study with this UUID already exists in this JATOS.
-            </p>
-            <p>
-                Additionally the assets directory of the imported study is named "${Helpers.escapeHtml(uploadedDirName)}"
-                - but the directory name of the currently installed one is "${Helpers.escapeHtml(currentDirName)}". Usually, in this case,
-                the directory is renamed to the imported version, but unfortunately this one already
-                exists and belongs to another study.
-            </p>
-            <p>If you agree, the <b>current directory name will be kept</b>. What do you want to do?</p>`;
-        $('#confirmStudyImportDescription').html(description);
-        $('#confirmStudyImportDetails').prop('open', false);
-        $('#confirmStudyImportProperties').prop('checked', true);
-        $('#confirmStudyImportDir').prop('checked', true);
+        $('#confirmStudyImportDir').prop('checked', assetsAvailable);
         confirmButton.prop("disabled", false);
         $('#confirmStudyImportModal').modal('show');
 
@@ -157,26 +120,9 @@
             const dirConfirm = $('#confirmStudyImportDir').is(':checked');
             confirmExistingStudyImport({
                 "keepProperties": !propertiesConfirm,
-                "keepAssets": !dirConfirm,
-                "keepCurrentAssetsName": dirConfirm
+                "keepAssets": !dirConfirm
             });
         });
-    }
-
-    function askConfirmationForStudyExistsDirNotExists(uploadedStudyTitle, uuid, uploadedDirName, currentDirName) {
-        const title = 'Study import';
-        const infoCard = getStudyInfoCard(uploadedStudyTitle, uuid, uploadedDirName);
-        const htmlText = `
-            <p>You are about to import the study:</p>
-            ${infoCard}
-            <p>A study with this UUID already exists in this JATOS.</p>
-            <p>
-                But currently the study doesn't seem to have a study assets directory associated with it. The directory's
-                name was "${Helpers.escapeHtml(currentDirName)}" but it doesn't exist on the disk any more. Maybe someone changed its name or deleted it?
-            </p>
-            <p>If you continue the uploaded study assets directory will be used instead of the non-existing current one.</p>
-            <p>Do you want to proceed?</p>`;
-        showArchiveConfirmation(title, htmlText, true);
     }
 
     function askConfirmationForStudyNotExistsDirExists(uploadedStudyTitle, uuid, uploadedDirName, newDirName) {
@@ -185,10 +131,9 @@
         const htmlText = `
             <p>You are about to import the study:</p>
             ${infoCard}
-            <p>
-                Unfortunately, a study assets directory with this name already exists in this JATOS. If you proceed,
-                the study assets directory of your uploaded study will be renamed to "${Helpers.escapeHtml(newDirName)}".
-            </p>
+            <p>The assets folder already exists. Its contents will stay unchanged.</p>
+            <p>JATOS will import the assets into a new folder named
+                <code class="text-break">${Helpers.escapeHtml(newDirName)}</code>.</p>
             <p>Do you want to proceed?</p>`;
         showArchiveConfirmation(title, htmlText, true);
     }

@@ -1,21 +1,21 @@
 package utils.common;
 
+import com.google.common.base.Strings;
+import general.common.Common;
+import org.apache.commons.lang3.StringUtils;
 import org.apache.pekko.stream.IOResult;
 import org.apache.pekko.stream.javadsl.FileIO;
 import org.apache.pekko.stream.javadsl.Source;
 import org.apache.pekko.util.ByteString;
-import com.google.common.base.Strings;
-import general.common.Common;
-import org.apache.commons.lang3.StringUtils;
 
 import javax.inject.Singleton;
 import java.io.IOException;
 import java.nio.file.*;
 import java.nio.file.attribute.BasicFileAttributes;
 import java.time.Duration;
-import java.util.UUID;
 import java.util.List;
 import java.util.Optional;
+import java.util.UUID;
 import java.util.concurrent.CompletionStage;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
@@ -248,7 +248,7 @@ public class IOUtils {
      * together build the full path (like path/filePath). baseDirPath must be a directory. Accepts '/' only as a file
      * separator - Windows' '\' leads to an IOException.
      */
-    private Path getFileSecurely(Path baseDirPath, String filePathStr) throws IOException {
+    public Path getFileSecurely(Path baseDirPath, String filePathStr) throws IOException {
         if (!baseDirPath.isAbsolute()) {
             throw new IOException("Path \"" + baseDirPath + "\" must be absolute.");
         }
@@ -279,7 +279,7 @@ public class IOUtils {
      * Gets the File object of the directory while preventing a path traversal attack and checks if the directory
      * actually exists.
      */
-    private Path getExistingDirSecurely(Path fullPath) throws IOException {
+    public Path getExistingDirSecurely(Path fullPath) throws IOException {
         if (!fullPath.isAbsolute()) {
             throw new IOException("Path \"" + fullPath + "\" must be absolute.");
         }
@@ -309,10 +309,6 @@ public class IOUtils {
             if (allowed.isAbsolute() && path.startsWith(allowed.toRealPath())) return Optional.of(path);
         }
         return Optional.empty();
-    }
-
-    public boolean checkStudyAssetsDirExists(String dirName) {
-        return Files.exists(generateStudyAssetsPath(dirName));
     }
 
     public boolean checkFileInStudyAssetsDirExists(String dirName, String filePath) {
@@ -376,37 +372,12 @@ public class IOUtils {
     }
 
     /**
-     * Gets an existing study assets directory, rejecting links, junctions, and paths outside the assets root.
-     */
-    public Path getStudyAssetsDir(String dirName) throws IOException {
-        return getStudyAssetsDir(dirName, true);
-    }
-
-    /**
-     * Checks for an existing file or directory of the requested type, rejecting links and junctions.
-     * Expects an absolute path with an already resolved parent; the target itself must match its real path.
+     * Checks for an existing file or directory of the requested type, rejecting links and junctions. Expects an
+     * absolute path with an already resolved parent; the target itself must match its real path.
      */
     public static boolean isRegularFileOrDirectory(Path path, boolean directory) throws IOException {
         return (directory ? Files.isDirectory(path, LinkOption.NOFOLLOW_LINKS)
                 : Files.isRegularFile(path, LinkOption.NOFOLLOW_LINKS)) && path.toRealPath().equals(path);
-    }
-
-    /**
-     * Resolves a direct child of the real assets root. Existing targets must be directories without links or
-     * junctions. Missing targets are allowed only when mustExist is false.
-     */
-    public Path getStudyAssetsDir(String dirName, boolean mustExist) throws IOException {
-        Path root = Path.of(Common.getStudyAssetsRootPath()).toRealPath();
-        if (dirName == null || dirName.isBlank() || !checkFilename(dirName))
-            throw new IOException("Invalid installed study assets directory name.");
-        Path target = root.resolve(dirName).normalize();
-        if (!root.equals(target.getParent()))
-            throw new IOException("Study assets must be a directory inside the assets root.");
-        if (Files.exists(target, LinkOption.NOFOLLOW_LINKS)
-                && !isRegularFileOrDirectory(target, true))
-            throw new IOException("Installed study assets must be a regular directory, without links or junctions.");
-        if (mustExist) return getExistingDirSecurely(target);
-        return target;
     }
 
     /**
@@ -444,21 +415,6 @@ public class IOUtils {
     }
 
     /**
-     * Remove study assets' directory if exists.
-     */
-    public void removeStudyAssetsDir(String dirName) throws IOException {
-        Path studyAssetsRootPath = Path.of(Common.getStudyAssetsRootPath());
-        Path dir = getFileSecurely(studyAssetsRootPath, dirName);
-        if (!Files.exists(dir)) {
-            return;
-        }
-        if (!Files.isDirectory(dir)) {
-            throw new IOException("Directory path \"" + dir.getFileName().toString() + "\" doesn't lead to a directory.");
-        }
-        deleteRecursively(dir);
-    }
-
-    /**
      * Copies a component's HTML file.
      *
      * @param studyAssetsDirName Name of the study assets
@@ -478,22 +434,6 @@ public class IOUtils {
         // Get the relative path of the HTML file in the study assets directory.
         Path studyAssetsPath = generateStudyAssetsPath(studyAssetsDirName);
         return studyAssetsPath.relativize(clonedHtmlFile).toString();
-    }
-
-    /**
-     * Copies study assets' directory. Adds suffix '_clone' to the name of the new assets dir. If a dir with suffix
-     * '_clone' already exists, it adds '_' + number instead.
-     */
-    public String cloneStudyAssetsDirectory(String srcDirName) throws IOException {
-        Path studyAssetsRootPath = Path.of(Common.getStudyAssetsRootPath());
-        Path srcDir = getFileSecurely(studyAssetsRootPath, srcDirName);
-        if (!Files.isDirectory(srcDir)) {
-            throw new IOException("Directory path \"" + srcDir.getFileName().toString() + "\" doesn't lead to a directory.");
-        }
-
-        Path destDir = generateCloneFile(srcDir);
-        copyRecursively(srcDir, destDir);
-        return destDir.getFileName().toString();
     }
 
     /**
@@ -517,68 +457,6 @@ public class IOUtils {
             i++;
         }
         return clonedFile;
-    }
-
-    /**
-     * Suggests an available name for previews only; creation must reserve the directory.
-     */
-    public String findNonExistingStudyAssetsDirName(String dirName) {
-        int i = 1;
-        String newDirName = dirName;
-        while (checkStudyAssetsDirExists(newDirName)) {
-            newDirName = dirName + "_" + i;
-            i++;
-        }
-        return newDirName;
-    }
-
-    /**
-     * Moves study assets dir into the assets root dir.
-     *
-     * @param srcDir        The source dir File can be anywhere in the file system.
-     * @param targetDirName Name of the target dir within the assets root dir
-     */
-    public void moveStudyAssetsDir(Path srcDir, String targetDirName) throws IOException {
-        Path studyAssetsRootPath = Path.of(Common.getStudyAssetsRootPath());
-        Path targetDir = getFileSecurely(studyAssetsRootPath, targetDirName);
-        if (Files.exists(targetDir)) {
-            throw new IOException("Study assets' directory (" + targetDir.getFileName().toString() + ") couldn't be created because the destination already exists.");
-        }
-        moveRecursively(srcDir, targetDir);
-    }
-
-    /**
-     * Atomically reserves an unused assets directory; concurrent creations cannot overwrite each other.
-     */
-    public String reserveStudyAssetsDirectory(String preferredName, String studyUuid) throws IOException {
-        Path root = Path.of(Common.getStudyAssetsRootPath());
-        String base = preferredName == null || preferredName.isBlank() ? studyUuid : preferredName;
-        // Apply the same path checks as ordinary assets creation.
-        getFileSecurely(root, base);
-        for (int suffix = 0; ; suffix++) {
-            String name = suffix == 0 ? base : base + "_" + suffix;
-            try {
-                Files.createDirectory(getFileSecurely(root, name));
-                return name;
-            } catch (FileAlreadyExistsException e) {
-                // Another study owns this name; reserve the next one.
-            }
-        }
-    }
-
-    public void copyStagedStudyAssets(Path assets, String dirName) throws IOException {
-        copyRecursively(assets, getFileSecurely(Path.of(Common.getStudyAssetsRootPath()), dirName));
-    }
-
-    /**
-     * Creates a study assets dir.
-     *
-     * @param dirName Name of the new study assets dir.
-     */
-    public void createStudyAssetsDir(String dirName) throws IOException {
-        Path studyAssetsRootPath = Path.of(Common.getStudyAssetsRootPath());
-        Path dir = getFileSecurely(studyAssetsRootPath, dirName);
-        Files.createDirectory(dir);
     }
 
     /**
@@ -606,46 +484,9 @@ public class IOUtils {
         }
     }
 
-    /**
-     * Renames a study assets dir.
-     */
-    public void renameStudyAssetsDir(String oldDirName, String newDirName) throws IOException {
-        Path oldDir = generateStudyAssetsPath(oldDirName);
-        Path newDir = generateStudyAssetsPath(newDirName);
-        if (Files.exists(oldDir) && oldDirName.equals(newDirName)) {
-            return;
-        }
-        if (Files.exists(newDir)) {
-            throw new IOException("Study assets directory \"" + oldDirName + "\" couldn't be renamed to \"" + newDirName
-                + "\" because the destination already exists.");
-        }
-        if (!Files.exists(oldDir)) {
-            createStudyAssetsDir(newDirName);
-            return;
-        }
-        moveRecursively(oldDir, newDir);
-    }
-
-    /**
-     * Returns the disk size in Bytes of all files inside the given study assets directory. It does not count the size
-     * of directories themselves (e.g., on Linux, each directory takes 4kB).
-     */
-    public long getStudyAssetsDirSize(String dirName) {
-        try {
-            Path path = getStudyAssetsDir(dirName);
-            if (!Files.exists(path)) return 0;
-
-            try (Stream<Path> stream = Files.walk(path)) {
-                long sum = 0L;
-                for (Path p : (Iterable<Path>) stream::iterator) {
-                    if (Files.isRegularFile(p)) {
-                        sum += Files.size(p);
-                    }
-                }
-                return sum;
-            }
-        } catch (IOException e) {
-            return 0;
+    public static boolean isDirectoryEmpty(Path directory) throws IOException {
+        try (Stream<Path> entries = Files.list(directory)) {
+            return entries.findAny().isEmpty();
         }
     }
 
@@ -667,7 +508,7 @@ public class IOUtils {
 
         if (Files.exists(newHtmlFile)) {
             throw new IOException("HTML file \"" + oldHtmlFilePath + "\" couldn't be renamed to \"" + newHtmlFilePath
-                + "\" because the destination already exists.");
+                    + "\" because the destination already exists.");
         }
 
         moveFile(oldHtmlFile, newHtmlFile, false);

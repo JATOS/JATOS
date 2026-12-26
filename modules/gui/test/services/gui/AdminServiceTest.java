@@ -41,6 +41,7 @@ public class AdminServiceTest {
     private WorkerDao workerDao;
     private StudyResultDao studyResultDao;
     private IOUtils ioUtils;
+    private StudyAssetsDirectoryService studyAssetsDirs;
     private AdminService adminService;
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -66,8 +67,9 @@ public class AdminServiceTest {
         studyResultDao = Mockito.mock(StudyResultDao.class);
         ComponentResultDao componentResultDao = Mockito.mock(ComponentResultDao.class);
         ioUtils = Mockito.mock(IOUtils.class);
+        studyAssetsDirs = Mockito.mock(StudyAssetsDirectoryService.class);
         DefaultJson defaultJson = new DefaultJson();
-        adminService = new AdminService(transactions, userDao, studyDao, workerDao, studyResultDao, componentResultDao, ioUtils, defaultJson);
+        adminService = new AdminService(transactions, userDao, studyDao, workerDao, studyResultDao, componentResultDao, ioUtils, studyAssetsDirs, defaultJson);
 
         JPAMocker.mockTransactions(null, transactions);
 
@@ -100,7 +102,7 @@ public class AdminServiceTest {
                 "alice");
 
         when(studyDao.findAllAdminStudyData(true)).thenReturn(Collections.singletonList(studyData));
-        when(ioUtils.getStudyAssetsDirSize("study-dir")).thenReturn(100L);
+        when(studyAssetsDirs.sizeInBytes("study-dir")).thenReturn(100L);
         when(studyResultDao.findIdsByStudyId(1L)).thenReturn(Arrays.asList(11L, 12L));
         when(ioUtils.getResultUploadDirSize(11L)).thenReturn(30L);
         when(ioUtils.getResultUploadDirSize(12L)).thenReturn(50L);
@@ -182,7 +184,7 @@ public class AdminServiceTest {
         assertDisabledSize(study.get("resultFileSize"));
 
         Mockito.verify(studyDao).findAdminStudyDataByUsername("bob", false);
-        Mockito.verify(ioUtils, Mockito.never()).getStudyAssetsDirSize(Mockito.anyString());
+        Mockito.verify(studyAssetsDirs, Mockito.never()).sizeInBytes(Mockito.anyString());
         Mockito.verify(studyResultDao, Mockito.never()).findIdsByStudyId(Mockito.anyLong());
     }
 

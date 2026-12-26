@@ -25,7 +25,7 @@ import static play.test.Helpers.*;
 public class StudyApiTest extends JatosTest {
 
     @Test
-    public void savedCredentialSourceDoesNotExposeSecrets() throws Exception {
+    public void savedCredentialSourceDoesNotExposeSecrets() {
         Study study = importAndGetExampleStudy();
         String base = "/jatos/api/v1/studies/" + study.getId() + "/connections";
         assertThat(api("/jatos/api/v1/users/" + admin.getId()).patch(Json.parse("""
@@ -47,6 +47,7 @@ public class StudyApiTest extends JatosTest {
                 .token(createApiToken(member)).get().getStatus()).isEqualTo(FORBIDDEN);
     }
 
+    @SuppressWarnings("DataFlowIssue")
     @Test
     public void membershipGuiIdentifiesOwnerAndInitiallyHidesManagementControls() throws Exception {
         Study study = importAndGetExampleStudy();
@@ -217,6 +218,18 @@ public class StudyApiTest extends JatosTest {
     }
 
     @Test
+    public void createStudy_respectsRenameAssetsOnCollision() {
+        ObjectNode body = Json.newObject().put("title", "New study").put("dirName", "shared");
+        assertThat(api("/jatos/api/v1/studies").post(body).getStatus()).isEqualTo(CREATED);
+        assertThat(api("/jatos/api/v1/studies?renameAssets=false").post(body).getStatus()).isEqualTo(FORBIDDEN);
+
+        WSResponse response = api("/jatos/api/v1/studies").post(body);
+        assertThat(response.getStatus()).isEqualTo(CREATED);
+        JsonNode study = response.asJson().path("data");
+        assertThat(study.path("dirName").asText()).isEqualTo("shared_" + study.path("uuid").asText().substring(0, 8));
+    }
+
+    @Test
     public void createStudy_withEmptyTitle_returnsFieldErrorsForCreatorForm() {
         WSResponse response = api("/jatos/api/v1/studies?renameAssets=false")
                 .post(Json.newObject().put("title", ""));
@@ -225,6 +238,27 @@ public class StudyApiTest extends JatosTest {
         JsonNode error = response.asJson().path("error");
         assertThat(error.path("code").asText()).isEqualTo("VALIDATION_ERROR");
         assertThat(error.path("fields").path("title").get(0).asText()).isEqualTo("Missing title");
+    }
+
+    @Test
+    public void archiveUpdateKeepsInstalledNameByDefaultAndUsesImportedNameWhenRequested() throws Exception {
+        Study study = importAndGetExampleStudy();
+        String url = "/jatos/api/v1/studies/" + study.getId() + "/properties";
+        assertThat(api(url).patch(Json.newObject().put("dirName", "installed")).getStatus()).isEqualTo(OK);
+        Path archive = Path.of("test/resources/potato_compass.jzip");
+        for (boolean keepName : new boolean[]{true, false}) {
+            var request = api("/jatos/api/v1/studies");
+            if (!keepName) request.queryParam("keepCurrentAssetsName", "false");
+            WSResponse response = request.raw()
+                    .addHeader("Content-Length", Long.toString(Files.size(archive)))
+                    .setBody(new SourceBodyWritable(FileIO.fromPath(archive), "application/zip"))
+                    .execute("POST").toCompletableFuture().get(30, TimeUnit.SECONDS);
+            assertThat(response.getStatus()).as(response.getBody()).isEqualTo(OK);
+            String expected = keepName ? "installed" : "potatoCompass";
+            assertThat(response.asJson().at("/data/dirName").asText()).isEqualTo(expected);
+            assertThat(getStudy(study.getId()).getDirName()).isEqualTo(expected);
+            assertThat(Path.of(Common.getStudyAssetsRootPath(), expected, "css/demographics.css")).isRegularFile();
+        }
     }
 
     /** Existing-study imports must serialize lazy associations after the import transaction has committed. */

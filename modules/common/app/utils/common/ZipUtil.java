@@ -93,6 +93,12 @@ public class ZipUtil {
 
             for (Path file : filesToZip) {
                 if (Files.exists(file)) {
+                    // Explicitly add directory entries so empty directories survive zipping. Study imports distinguish
+                    // between a missing assets directory (keep existing assets) and an empty one (clear existing assets).
+                    if (Files.isDirectory(file)) {
+                        out.putNextEntry(new ZipEntry(file.getFileName() + ZIP_FILE_SEPARATOR));
+                        out.closeEntry();
+                    }
                     addToZip(out, file.getFileName(), file);
                 }
             }

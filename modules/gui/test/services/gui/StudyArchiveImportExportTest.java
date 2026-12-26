@@ -2,6 +2,7 @@ package services.gui;
 
 import daos.common.ComponentDao;
 import daos.common.StudyDao;
+import exceptions.common.ConflictException;
 import exceptions.common.ForbiddenException;
 import exceptions.common.ImportExportException;
 import general.common.Common;
@@ -15,10 +16,7 @@ import org.junit.*;
 import org.junit.rules.TemporaryFolder;
 import org.mockito.MockedStatic;
 import play.test.Helpers;
-import services.gui.importexport.StudyArchiveImportExport;
-import services.gui.importexport.StudyArchiveImportStorage;
-import services.gui.importexport.StudyDeserializer;
-import services.gui.importexport.StudyImportService;
+import services.gui.importexport.*;
 import testutils.gui.JPAMocker;
 import utils.common.IOUtils;
 import utils.common.ZipUtil;
@@ -26,7 +24,6 @@ import utils.common.ZipUtil;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.Map;
 import java.util.Optional;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipOutputStream;
@@ -53,6 +50,8 @@ public class StudyArchiveImportExportTest {
     private ComponentService componentService;
     private DomainJsonMapper domainJsonMapper;
     private IOUtils ioUtils;
+    private StudyAssetsDirectoryService studyAssetsDirs;
+    private StudyImportExportFileOperations files;
     private StudyDao studyDao;
     private ComponentDao componentDao;
     private StudyDeserializer studyDeserializer;
@@ -77,6 +76,7 @@ public class StudyArchiveImportExportTest {
         if (commonStatic != null) commonStatic.close();
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Before
     public void setup() {
         String tmp = temporaryFolder.getRoot().getAbsolutePath();
@@ -93,14 +93,16 @@ public class StudyArchiveImportExportTest {
         componentService = mock(ComponentService.class);
         domainJsonMapper = mock(DomainJsonMapper.class);
         ioUtils = mock(IOUtils.class);
+        studyAssetsDirs = mock(StudyAssetsDirectoryService.class);
+        files = mock(StudyImportExportFileOperations.class, RETURNS_DEEP_STUBS);
         studyDao = mock(StudyDao.class);
         componentDao = mock(ComponentDao.class);
         studyDeserializer = mock(StudyDeserializer.class);
 
         StudyImportService studyImportService = new StudyImportService(transactions, studyService, batchService,
-                componentService, ioUtils, studyDao, componentDao, studyDeserializer);
+                componentService, studyAssetsDirs, studyDao, componentDao, studyDeserializer);
         studyArchiveImportExport = new StudyArchiveImportExport(transactions, authorizationService, studyService,
-                domainJsonMapper, ioUtils, studyDao, studyImportService, new StudyArchiveImportStorage());
+                domainJsonMapper, ioUtils, studyAssetsDirs, studyDao, studyImportService, new StudyArchiveImportStorage(), files);
 
         user = new User();
         user.setUsername("tester");
@@ -149,6 +151,7 @@ public class StudyArchiveImportExportTest {
         assertNoPendingImport(archive);
     }
 
+    @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
     public void entryLimitIncludesDirectoriesAndRemovesPendingImport() throws IOException {
         commonStatic.when(Common::getStudyArchiveMaxEntries).thenReturn(1);
@@ -232,25 +235,78 @@ public class StudyArchiveImportExportTest {
         Path fakeZip = prepareFakeUploadAndDeserializierer(uploaded);
 
         when(studyDao.findByUuid("u-123")).thenReturn(Optional.empty());
-        when(ioUtils.checkStudyAssetsDirExists("assetsA")).thenReturn(false);
+        when(studyAssetsDirs.exists("assetsA")).thenReturn(false);
 
-        Map<String, Object> resultMap = studyArchiveImportExport.importStudy(fakeZip);
+        var preview = studyArchiveImportExport.importStudy(fakeZip);
 
-        assertThat(resultMap.get("studyExists")).isEqualTo(Boolean.FALSE);
-        assertThat(resultMap.get("uuid")).isEqualTo("u-123");
-        assertThat(resultMap.get("uploadedStudyTitle")).isEqualTo("My Study");
-        assertThat(resultMap.get("uploadedDirName")).isEqualTo("assetsA");
-        assertThat(resultMap.get("uploadedDirExists")).isEqualTo(Boolean.FALSE);
+        assertThat(preview.studyExists()).isEqualTo(Boolean.FALSE);
+        assertThat(preview.uuid()).isEqualTo("u-123");
+        assertThat(preview.uploadedStudyTitle()).isEqualTo("My Study");
+        assertThat(preview.uploadedDirName()).isEqualTo("assetsA");
+        assertThat(preview.uploadedDirExists()).isEqualTo(Boolean.FALSE);
 
         // Session contains generated temp dir name
         String tempDirName = Context.current().response()
                 .getSession(StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR).orElseThrow();
         assertThat(tempDirName).isNotEmpty();
+        assertThat(Context.current().response().getSession(StudyArchiveImportExport.SESSION_IMPORT_EXPECTED_STUDY_ID)).contains("new");
 
         // Cleanup should clear the session
         studyArchiveImportExport.cleanupAfterStudyImport();
         assertThat(Context.current().response()
                 .getSession(StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR).isPresent()).isFalse();
+        assertThat(Context.current().response().getSession(StudyArchiveImportExport.SESSION_IMPORT_EXPECTED_STUDY_ID)).isEmpty();
+    }
+
+    @Test
+    public void confirmationRejectsStudyCreatedAfterPreview() throws Exception {
+        assertImportConflict(null, makeStudy("u-123", 10L, "Created", "created"));
+    }
+
+    @Test
+    public void confirmationRejectsStudyDeletedAfterPreview() throws Exception {
+        assertImportConflict(makeStudy("u-123", 10L, "Original", "original"), null);
+    }
+
+    @Test
+    public void confirmationRejectsStudyRecreatedWithSameUuid() throws Exception {
+        assertImportConflict(makeStudy("u-123", 10L, "Original", "original"),
+                makeStudy("u-123", 11L, "Replacement", "replacement"));
+    }
+
+    private void assertImportConflict(Study before, Study after) throws Exception {
+        Path archive = prepareFakeUploadAndDeserializierer(exampleUploadedStudy());
+        when(studyDao.findByUuid("u-123")).thenReturn(Optional.ofNullable(before)).thenReturn(Optional.ofNullable(after));
+        when(ioUtils.findDirectories(any(Path.class))).thenReturn(new Path[0]);
+        if (before != null) when(authorizationService.isMemberOrSuperuser(before, user)).thenReturn(true);
+        studyArchiveImportExport.importStudy(archive);
+        try {
+            Assert.assertThrows(ConflictException.class, () ->
+                    studyArchiveImportExport.importStudyConfirmed(false, false, true, true));
+            verify(files, never()).lock(anyLong());
+            verify(studyService, never()).createAndPersistStudy(any());
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+        }
+    }
+
+    @Test
+    public void confirmationRejectsMissingExpectedStudyId() throws Exception {
+        studyArchiveImportExport.importStudy(prepareFakeUploadAndDeserializierer(exampleUploadedStudy()));
+        Context.current().response().removeSession(StudyArchiveImportExport.SESSION_IMPORT_EXPECTED_STUDY_ID);
+        try {
+            Assert.assertThrows(ConflictException.class, () ->
+                    studyArchiveImportExport.importStudyConfirmed(false, false, true, true));
+        } finally {
+            studyArchiveImportExport.cleanupAfterStudyImport();
+        }
+    }
+
+    @Test
+    public void cancellationClearsExpectedStudyId() throws Exception {
+        studyArchiveImportExport.importStudy(prepareFakeUploadAndDeserializierer(exampleUploadedStudy()));
+        studyArchiveImportExport.cancelStudyImport();
+        assertThat(Context.current().response().getSession(StudyArchiveImportExport.SESSION_IMPORT_EXPECTED_STUDY_ID)).isEmpty();
     }
 
     @Test(expected = ForbiddenException.class)
@@ -262,7 +318,7 @@ public class StudyArchiveImportExportTest {
         Study existing = new Study();
         existing.setUuid("u-123");
         when(studyDao.findByUuid("u-123")).thenReturn(Optional.of(existing));
-        when(ioUtils.checkStudyAssetsDirExists("assetsA")).thenReturn(true);
+        when(studyAssetsDirs.exists("assetsA")).thenReturn(true);
 
         // The existing study does not have the user as a member (has no members at all).
         // Therefore, ForbiddenException is expected.
@@ -302,6 +358,7 @@ public class StudyArchiveImportExportTest {
         // put temp dir name into session
         Context.current().response()
                 .putSession(StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR, temp.dir.getParent().getFileName().toString());
+        Context.current().response().putSession(StudyArchiveImportExport.SESSION_IMPORT_EXPECTED_STUDY_ID, "10");
 
         Study uploaded = makeStudy("uuid-1", null, "Uploaded", "uploadedDir");
         Study current = makeStudy("uuid-1", 10L, "Current", "currentDir");
@@ -327,9 +384,8 @@ public class StudyArchiveImportExportTest {
         assertThat(importedStudy.getId()).isEqualTo(10L);
         // permissions checked
         verify(authorizationService).canUserAccessStudy(eq(current), eq(user), eq(true));
-        // assets handling: remove old and move new with current dir name
-        verify(ioUtils).removeStudyAssetsDir("currentDir");
-        verify(ioUtils).moveStudyAssetsDir(eq(temp.assetsSubdir), eq("currentDir"));
+        verify(files).replaceAssets(temp.assetsSubdir, "currentDir");
+        verify(studyAssetsDirs, never()).remove(anyString());
         // properties updated without changing dir name
         verify(studyService).updateStudyWithoutDirName(eq(current), eq(uploaded));
         // components updating called (we verify the interactions of componentService indirectly)
@@ -337,7 +393,7 @@ public class StudyArchiveImportExportTest {
         verify(studyDao).merge(eq(current));
 
         // no rename of assets dir should be tried in overwrite case
-        verify(ioUtils, never()).findNonExistingStudyAssetsDirName(anyString());
+        verify(studyAssetsDirs, never()).previewName(anyString(), anyString(), anyString());
     }
 
     @Test
@@ -346,16 +402,17 @@ public class StudyArchiveImportExportTest {
         TempUnzipped temp = createUnzippedDirWithSingleAssetsDirAndJas();
         Context.current().response()
                 .putSession(StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR, temp.dir.getParent().getFileName().toString());
+        Context.current().response().putSession(StudyArchiveImportExport.SESSION_IMPORT_EXPECTED_STUDY_ID, "new");
 
         Study uploaded = makeStudy("uuid-2", null, "Uploaded2", "uploadedDir");
         when(ioUtils.findFiles(eq(temp.dir), eq(""), eq("jas"))).thenReturn(new Path[]{temp.jasFile});
         when(studyDeserializer.deserialize(temp.jasFile)).thenReturn(uploaded);
         when(studyDao.findByUuid("uuid-2")).thenReturn(Optional.empty());
-        when(ioUtils.checkStudyAssetsDirExists("uploadedDir")).thenReturn(true);
-        when(ioUtils.reserveStudyAssetsDirectory("uploadedDir", "uuid-2")).thenReturn("uploadedDir_2");
+        when(studyAssetsDirs.exists("uploadedDir")).thenReturn(true);
+        when(studyAssetsDirs.reserve("uploadedDir", "uuid-2", "Uploaded2")).thenReturn("uploadedDir_uuid2");
         when(ioUtils.findDirectories(temp.dir)).thenReturn(new Path[]{temp.assetsSubdir});
 
-        Study persisted = makeStudy("uuid-2", 42L, "Persisted", "uploadedDir_2");
+        Study persisted = makeStudy("uuid-2", 42L, "Persisted", "uploadedDir_uuid2");
         when(studyService.createAndPersistStudy(any(Study.class))).thenReturn(persisted);
 
         // Act
@@ -365,11 +422,11 @@ public class StudyArchiveImportExportTest {
         assertThat(importedStudy).isEqualTo(persisted);
         assertThat(importedStudy.getId()).isEqualTo(42L);
         // assets copied into reserved directory
-        verify(ioUtils).copyStagedStudyAssets(eq(temp.assetsSubdir), eq("uploadedDir_2"));
+        verify(studyAssetsDirs).copyContents(eq(temp.assetsSubdir), eq("uploadedDir_uuid2"));
         // study persisted with possibly renamed dir name
         org.mockito.ArgumentCaptor<Study> studyCaptor = org.mockito.ArgumentCaptor.forClass(Study.class);
         verify(studyService).createAndPersistStudy(studyCaptor.capture());
-        assertThat(studyCaptor.getValue().getDirName()).isEqualTo("uploadedDir_2");
+        assertThat(studyCaptor.getValue().getDirName()).isEqualTo("uploadedDir_uuid2");
     }
 
     @Test(expected = RuntimeException.class)
@@ -384,6 +441,7 @@ public class StudyArchiveImportExportTest {
         TempUnzipped temp = createUnzippedDirWithSingleAssetsDirAndJas();
         Context.current().response()
                 .putSession(StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR, temp.dir.getParent().getFileName().toString());
+        Context.current().response().putSession(StudyArchiveImportExport.SESSION_IMPORT_EXPECTED_STUDY_ID, "77");
         Study uploaded = makeStudy("uuid-3", null, "U", "udir");
         Study current = makeStudy("uuid-3", 77L, "C", "cdir");
         when(ioUtils.findFiles(eq(temp.dir), eq(""), eq("jas"))).thenReturn(new Path[]{temp.jasFile});

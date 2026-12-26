@@ -364,94 +364,8 @@ public class IOUtilsTest {
     }
 
     @Test
-    public void concurrentReservationsClaimDifferentDirectories() throws Exception {
-        Path root = tmp.newFolder("concurrentAssets").toPath();
-        var executor = java.util.concurrent.Executors.newFixedThreadPool(2);
-        var start = new java.util.concurrent.CyclicBarrier(2);
-        java.util.concurrent.Callable<String> reserve = () -> {
-            // Mockito static mocks are scoped to the calling thread.
-            try (MockedStatic<Common> config = mockStatic(Common.class)) {
-                config.when(Common::getStudyAssetsRootPath).thenReturn(root.toString());
-                start.await(10, java.util.concurrent.TimeUnit.SECONDS);
-                return ioUtils.reserveStudyAssetsDirectory("shared", "study-uuid");
-            }
-        };
-        try {
-            var first = executor.submit(reserve);
-            var second = executor.submit(reserve);
-            String firstName = first.get(10, java.util.concurrent.TimeUnit.SECONDS);
-            String secondName = second.get(10, java.util.concurrent.TimeUnit.SECONDS);
-            assertNotEquals(firstName, secondName);
-            assertTrue(Files.isDirectory(root.resolve(firstName)));
-            assertTrue(Files.isDirectory(root.resolve(secondName)));
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    @Test
-    public void reservationUsesStudyUuidAndPreservesOccupiedDirectory() throws Exception {
-        Path root = tmp.newFolder("reservedAssets").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(root.toString());
-        assertEquals("study-uuid", ioUtils.reserveStudyAssetsDirectory(null, "study-uuid"));
-        Files.writeString(root.resolve("study-uuid/keep.txt"), "original");
-        assertEquals("study-uuid_1", ioUtils.reserveStudyAssetsDirectory(null, "study-uuid"));
-        assertThrows(FileAlreadyExistsException.class, () -> ioUtils.createStudyAssetsDir("study-uuid"));
-        assertEquals("original", Files.readString(root.resolve("study-uuid/keep.txt")));
-    }
-
-    @Test
-    public void testValidatedStudyAssetsPaths() throws Exception {
-        Path root = tmp.newFolder("validatedAssets").toPath().toRealPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(root.toString());
-        assertEquals(root.resolve("missing"), ioUtils.getStudyAssetsDir("missing", false));
-        assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir("missing"));
-        Files.createDirectory(root.resolve("existing"));
-        assertEquals(root.resolve("existing"), ioUtils.getStudyAssetsDir("existing"));
-        for (String name : new String[]{null, "", " ", ".", "..", "../outside", "nested/study"}) {
-            assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir(name, false));
-            assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir(name));
-        }
-        Files.writeString(root.resolve("file"), "not a directory");
-        assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir("file", false));
-        assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir("file"));
-    }
-
-    @Test
-    public void testStudyAssetsPathsRejectSymbolicLinks() throws Exception {
-        Path root = tmp.newFolder("linkedAssets").toPath().toRealPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(root.toString());
-        Path outside = tmp.newFolder("outsideAssets").toPath().toRealPath();
-        try {
-            Files.createSymbolicLink(root.resolve("linked"), outside);
-        } catch (UnsupportedOperationException | IOException e) {
-            org.junit.Assume.assumeNoException("Symbolic links unavailable", e);
-        }
-        assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir("linked", false));
-        assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir("linked"));
-        Files.delete(outside);
-        assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir("linked", false));
-        assertThrows(IOException.class, () -> ioUtils.getStudyAssetsDir("linked"));
-    }
-
-    @Test
-    public void testStudyAssetsDirOperations() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRoot").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        // createStudyAssetsDir + check + generateStudyAssetsPath
-        String dirName = "studyA";
-        ioUtils.createStudyAssetsDir(dirName);
-        assertTrue(ioUtils.checkStudyAssetsDirExists(dirName));
-        assertEquals(assetsRoot.resolve(dirName), IOUtils.generateStudyAssetsPath(dirName));
-
-        // findNonExistingStudyAssetsDirName
-        assertEquals("studyA_1", ioUtils.findNonExistingStudyAssetsDirName("studyA"));
-
-        // getStudyAssetsDir
-        Path dir = ioUtils.getStudyAssetsDir(dirName);
-        assertTrue(Files.exists(dir));
-
+    public void testFindFilesAndDirectories() throws Exception {
+        Path dir = tmp.newFolder("findFiles").toPath();
         // findFiles / findDirectories
         Path subdir = dir.resolve("sub");
         Files.createDirectories(subdir);
@@ -462,19 +376,6 @@ public class IOUtilsTest {
         assertEquals(1, files.length);
         Path[] dirs = ioUtils.findDirectories(dir);
         assertEquals(1, dirs.length);
-
-        // renameStudyAssetsDir: rename to new name
-        ioUtils.renameStudyAssetsDir("studyA", "studyB");
-        assertFalse(Files.exists(assetsRoot.resolve("studyA")));
-        assertTrue(Files.exists(assetsRoot.resolve("studyB")));
-
-        // renameStudyAssetsDir: renaming to same name is a no-op
-        ioUtils.renameStudyAssetsDir("studyB", "studyB");
-        assertTrue(Files.exists(assetsRoot.resolve("studyB")));
-
-        // removeStudyAssetsDir
-        ioUtils.removeStudyAssetsDir("studyB");
-        assertFalse(Files.exists(assetsRoot.resolve("studyB")));
     }
 
     @Test
@@ -482,7 +383,7 @@ public class IOUtilsTest {
         Path assetsRoot = tmp.newFolder("assetsRootCheckFileExists").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
-        ioUtils.createStudyAssetsDir("studyCheckFile");
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("studyCheckFile"));
         Path file = assetsRoot.resolve("studyCheckFile").resolve("nested/file.txt");
         Files.createDirectories(file.getParent());
         Files.writeString(file, "content");
@@ -623,7 +524,7 @@ public class IOUtilsTest {
         Path assetsRoot = tmp.newFolder("assetsRoot2").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
-        ioUtils.createStudyAssetsDir("studyX");
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("studyX"));
         Path target = assetsRoot.resolve("studyX").resolve("nested/file.txt");
         Files.createDirectories(target.getParent());
         Files.writeString(target, "x");
@@ -644,7 +545,7 @@ public class IOUtilsTest {
         Path assetsRoot = tmp.newFolder("assetsRootGetFileMissing").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
-        ioUtils.createStudyAssetsDir("studyMissing");
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("studyMissing"));
 
         try {
             ioUtils.getFileInStudyAssetsDir("studyMissing", null);
@@ -673,7 +574,7 @@ public class IOUtilsTest {
         Path assetsRoot = tmp.newFolder("assetsRootGetFileTraversal").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
-        ioUtils.createStudyAssetsDir("studyTraversal");
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("studyTraversal"));
         Path outside = tmp.newFolder("outsideTraversalGetFile").toPath();
         Path secret = outside.resolve("secret.txt");
         Files.writeString(secret, "secret");
@@ -691,7 +592,7 @@ public class IOUtilsTest {
         Path assetsRoot = tmp.newFolder("assetsRootGetFileAbsolute").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
-        ioUtils.createStudyAssetsDir("studyAbsolute");
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("studyAbsolute"));
         Path absolute = tmp.newFile("absoluteGetFile.txt").toPath();
         Files.writeString(absolute, "abs");
 
@@ -708,7 +609,7 @@ public class IOUtilsTest {
         Path assetsRoot = tmp.newFolder("assetsRootGetFileRelative").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
-        ioUtils.createStudyAssetsDir("studyRelative");
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("studyRelative"));
         Path target = assetsRoot.resolve("studyRelative").resolve("subdir/file.txt");
         Files.createDirectories(target.getParent());
         Files.writeString(target, "relative");
@@ -789,37 +690,12 @@ public class IOUtilsTest {
     }
 
     @Test
-    public void testRemoveStudyAssetsDirDoesNothingIfDirectoryDoesNotExist() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRootRemoveMissing").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        ioUtils.removeStudyAssetsDir("missingStudyAssetsDir");
-
-        assertFalse(Files.exists(assetsRoot.resolve("missingStudyAssetsDir")));
-    }
-
-    @Test
-    public void testRemoveStudyAssetsDirThrowsIfPathIsFile() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRootRemoveFile").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        Files.writeString(assetsRoot.resolve("notADirectory"), "file");
-
-        try {
-            ioUtils.removeStudyAssetsDir("notADirectory");
-            fail("Expected IOException because study assets path is a file");
-        } catch (IOException expected) {
-            // ok
-        }
-    }
-
-    @Test
     public void testCloneComponentHtmlFileClonesRootHtmlFile() throws Exception {
         Path assetsRoot = tmp.newFolder("assetsRootCloneRoot").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
         String studyDir = "studyDir";
-        ioUtils.createStudyAssetsDir(studyDir);
+        Files.createDirectory(IOUtils.generateStudyAssetsPath(studyDir));
 
         Path original = assetsRoot.resolve(studyDir).resolve("index.html");
         Files.writeString(original, "<html>original</html>");
@@ -840,7 +716,7 @@ public class IOUtilsTest {
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
         String studyDir = "studyNested";
-        ioUtils.createStudyAssetsDir(studyDir);
+        Files.createDirectory(IOUtils.generateStudyAssetsPath(studyDir));
 
         Path original = assetsRoot.resolve(studyDir).resolve("comp/sub/index.html");
         Files.createDirectories(original.getParent());
@@ -862,7 +738,7 @@ public class IOUtilsTest {
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
         String studyDir = "studySuffix";
-        ioUtils.createStudyAssetsDir(studyDir);
+        Files.createDirectory(IOUtils.generateStudyAssetsPath(studyDir));
 
         Path original = assetsRoot.resolve(studyDir).resolve("index.html");
         Files.writeString(original, "<html>original</html>");
@@ -884,7 +760,7 @@ public class IOUtilsTest {
         Path assetsRoot = tmp.newFolder("assetsRootCloneMissing").toPath();
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
-        ioUtils.createStudyAssetsDir("studyMissing");
+        Files.createDirectory(IOUtils.generateStudyAssetsPath("studyMissing"));
 
         try {
             ioUtils.cloneComponentHtmlFile("studyMissing", "missing.html");
@@ -900,7 +776,7 @@ public class IOUtilsTest {
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
 
         String studyDir = "studyDir";
-        ioUtils.createStudyAssetsDir(studyDir);
+        Files.createDirectory(IOUtils.generateStudyAssetsPath(studyDir));
         Files.createDirectories(assetsRoot.resolve(studyDir).resolve("comp"));
 
         try {
@@ -912,127 +788,11 @@ public class IOUtilsTest {
     }
 
     @Test
-    public void testCloneStudyAssetsDirectory() throws Exception {
-        File assetsRoot = tmp.newFolder("assetsRoot_clone");
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.getAbsolutePath());
-        String srcName = "srcStudy";
-        ioUtils.createStudyAssetsDir(srcName);
-        File srcDir = new File(assetsRoot, srcName);
-        // add content
-        File sub = new File(srcDir, "sub");
-        assertTrue(sub.mkdirs());
-        Files.write(new File(srcDir, "a.txt").toPath(), new byte[]{1, 2});
-        Files.write(new File(sub, "b.txt").toPath(), new byte[]{3});
-
-        String cloneName = ioUtils.cloneStudyAssetsDirectory(srcName);
-        // First attempt should use _clone suffix
-        assertEquals(srcName + "_clone", cloneName);
-        File cloneDir = new File(assetsRoot, cloneName);
-        assertTrue(cloneDir.isDirectory());
-        assertTrue(new File(cloneDir, "a.txt").exists());
-        assertTrue(new File(cloneDir, "sub/b.txt").exists());
-
-        // Second clone should fall back to numeric suffix (since _clone already exists)
-        String cloneName2 = ioUtils.cloneStudyAssetsDirectory(srcName);
-        assertTrue(cloneName2.matches(srcName + "_\\d+"));
-    }
-
-    @Test
-    public void testMoveStudyAssetsDirMovesDirectoryIntoStudyAssetsRoot() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRootMoveStudyAssets").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        Path source = tmp.newFolder("externalStudyAssetsSource").toPath();
-        Files.createDirectories(source.resolve("nested"));
-        Files.writeString(source.resolve("nested/file.txt"), "asset");
-
-        ioUtils.moveStudyAssetsDir(source, "movedStudyAssets");
-
-        Path target = assetsRoot.resolve("movedStudyAssets");
-        assertFalse(Files.exists(source));
-        assertTrue(Files.isDirectory(target));
-        assertEquals("asset", Files.readString(target.resolve("nested/file.txt")));
-    }
-
-    @Test
-    public void testMoveStudyAssetsDirThrowsIfTargetAlreadyExists() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRootMoveStudyAssetsExists").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        Path source = tmp.newFolder("externalStudyAssetsExistingSource").toPath();
-        ioUtils.createStudyAssetsDir("existingTarget");
-
-        try {
-            ioUtils.moveStudyAssetsDir(source, "existingTarget");
-            fail("Expected IOException because target study assets dir already exists");
-        } catch (IOException expected) {
-            // ok
-        }
-
-        assertTrue(Files.exists(source));
-        assertTrue(Files.exists(assetsRoot.resolve("existingTarget")));
-    }
-
-    @Test
-    public void testRenameStudyAssetsDirCreatesNewDirectoryIfOldDirectoryDoesNotExist() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRootRenameMissing").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        ioUtils.renameStudyAssetsDir("missingOldDir", "createdNewDir");
-
-        assertFalse(Files.exists(assetsRoot.resolve("missingOldDir")));
-        assertTrue(Files.isDirectory(assetsRoot.resolve("createdNewDir")));
-    }
-
-    @Test
-    public void testRenameStudyAssetsDirThrowsIfNewDirectoryAlreadyExists() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRootRenameExisting").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        ioUtils.createStudyAssetsDir("oldDir");
-        ioUtils.createStudyAssetsDir("newDir");
-
-        try {
-            ioUtils.renameStudyAssetsDir("oldDir", "newDir");
-            fail("Expected IOException because new study assets dir already exists");
-        } catch (IOException expected) {
-            // ok
-        }
-
-        assertTrue(Files.exists(assetsRoot.resolve("oldDir")));
-        assertTrue(Files.exists(assetsRoot.resolve("newDir")));
-    }
-
-    @Test
-    public void testGetStudyAssetsDirSize() throws Exception {
-        File assetsRoot = tmp.newFolder("assetsRoot3");
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.getAbsolutePath());
-        ioUtils.createStudyAssetsDir("studySize");
-        File base = new File(assetsRoot, "studySize");
-        File a = new File(base, "a.bin");
-        File b = new File(base, "sub/b.bin");
-        assertTrue(b.getParentFile().mkdirs());
-        Files.write(a.toPath(), new byte[5]);
-        Files.write(b.toPath(), new byte[7]);
-
-        long size = ioUtils.getStudyAssetsDirSize("studySize");
-        assertEquals(12, size);
-    }
-
-    @Test
-    public void testGetStudyAssetsDirSizeReturnsZeroForMissingDirectory() throws Exception {
-        Path assetsRoot = tmp.newFolder("assetsRootSizeMissing").toPath();
-        commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.toAbsolutePath().toString());
-
-        assertEquals(0, ioUtils.getStudyAssetsDirSize("missingStudyAssetsDir"));
-    }
-
-    @Test
     public void testRenameHtmlFile() throws Exception {
         File assetsRoot = tmp.newFolder("assetsRoot4");
         commonStatic.when(Common::getStudyAssetsRootPath).thenReturn(assetsRoot.getAbsolutePath());
         String dirName = "studyHtml";
-        ioUtils.createStudyAssetsDir(dirName);
+        Files.createDirectory(IOUtils.generateStudyAssetsPath(dirName));
         File base = new File(assetsRoot, dirName);
         File src = new File(base, "comp/index.html");
         assertTrue(src.getParentFile().mkdirs());

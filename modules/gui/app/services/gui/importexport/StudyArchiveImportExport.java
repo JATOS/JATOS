@@ -2,6 +2,7 @@ package services.gui.importexport;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import daos.common.StudyDao;
+import exceptions.common.ConflictException;
 import exceptions.common.ForbiddenException;
 import exceptions.common.ImportExportException;
 import exceptions.common.JatosException;
@@ -16,6 +17,7 @@ import models.common.User;
 import play.Logger;
 import play.Logger.ALogger;
 import services.gui.AuthorizationService;
+import services.gui.StudyAssetsDirectoryService;
 import services.gui.StudyService;
 import utils.common.IOUtils;
 import utils.common.ZipUtil;
@@ -26,7 +28,9 @@ import javax.validation.ValidationException;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
-import java.util.*;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.Optional;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
 import static exceptions.common.JatosException.unchecked;
@@ -41,15 +45,18 @@ public class StudyArchiveImportExport {
     private static final ALogger LOGGER = Logger.of(StudyArchiveImportExport.class);
 
     public static final String SESSION_TEMP_IMPORT_STUDY_DIR = "tempImportStudyDir";
+    public static final String SESSION_IMPORT_EXPECTED_STUDY_ID = "importExpectedStudyId";
 
     private final JpaTransactions transactions;
     private final AuthorizationService authorizationService;
     private final StudyService studyService;
     private final DomainJsonMapper domainJsonMapper;
     private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirectoryService;
     private final StudyDao studyDao;
     private final StudyImportService studyImportService;
-    private final StudyArchiveImportStorage pendingImports;
+    private final StudyArchiveImportStorage studyArchiveImportStorage;
+    private final StudyImportExportFileOperations studyImportExportFileOperations;
 
     @Inject
     public StudyArchiveImportExport(JpaTransactions transactions,
@@ -57,47 +64,58 @@ public class StudyArchiveImportExport {
                                     StudyService studyService,
                                     DomainJsonMapper domainJsonMapper,
                                     IOUtils ioUtils,
+                                    StudyAssetsDirectoryService studyAssetsDirectoryService,
                                     StudyDao studyDao,
                                     StudyImportService studyImportService,
-                                    StudyArchiveImportStorage pendingImports) {
+                                    StudyArchiveImportStorage studyArchiveImportStorage,
+                                    StudyImportExportFileOperations studyImportExportFileOperations) {
         this.transactions = transactions;
         this.authorizationService = authorizationService;
         this.studyService = studyService;
         this.domainJsonMapper = domainJsonMapper;
         this.ioUtils = ioUtils;
+        this.studyAssetsDirectoryService = studyAssetsDirectoryService;
         this.studyDao = studyDao;
         this.studyImportService = studyImportService;
-        this.pendingImports = pendingImports;
+        this.studyArchiveImportStorage = studyArchiveImportStorage;
+        this.studyImportExportFileOperations = studyImportExportFileOperations;
     }
 
-    // @formatter:off
+    public record StudyImportPreview(boolean studyExists, String uuid, String uploadedStudyTitle,
+                                     String uploadedDirName, boolean uploadedDirExists,
+                                     String currentDirName,
+                                     Boolean assetsAvailable, Boolean assetsEmpty, String newDirName) {}
+
     /**
-     * Prepares an uploaded study archive and returns information for import confirmation.
+     * Stages an uploaded study archive for confirmation and stores the pending upload reference in the session. Unpacks
+     * the archive, reads the study properties, and checks for component conflicts and permission to overwrite an
+     * installed study with the same UUID.
      *
-     * "Study exists" means its UUID already exists in JATOS.
-     * "Directory exists" means the uploaded assets directory name already exists in JATOS' assets root.
+     * A study matches by UUID. Directory names are checked against the study assets root. For updates, the preview
+     * reports whether the archive's assets directory is missing, empty, or populated.
      *
-     * 1) Study and directory exist, names match: confirm which content to overwrite.
-     * 2) Study and directory exist, names differ: confirm which content to overwrite and which directory name to use.
-     * 3) Study exists, directory does not: confirm which content to overwrite and which directory name to use.
-     * 4) New study, directory exists: suggest a new directory name to avoid overwriting existing assets.
-     * 5) New study, directory does not exist: import the study and assets without a naming conflict.
+     * <ol>
+     *   <li>Existing study, archive names the installed directory. Preview the update using the installed name.</li>
+     *   <li>Existing study, archive names a different directory whose name is already in use.
+     *       The GUI keeps the installed directory name.</li>
+     *   <li>Existing study, archive names a directory that is free or omits the name. Preview the update
+     *       using the installed name.</li>
+     *   <li>New study, requested directory name is taken. Propose an available name.</li>
+     *   <li>New study, requested directory name is free or absent. Preview the requested name if supplied,
+     *       or propose one based on the study title and UUID.</li>
+     * </ol>
      */
-    // @formatter:on
-    public Map<String, Object> importStudy(Path file) {
+    public StudyImportPreview importStudy(Path file) {
         cleanupAfterStudyImport();
-        return pendingImports.prepare(tempUnzippedStudyDir -> {
+        return studyArchiveImportStorage.prepare(tempUnzippedStudyDir -> {
             unzipUploadedFile(file, tempUnzippedStudyDir);
             Study uploadedStudy = deserializeStudy(tempUnzippedStudyDir);
-
-            // Remember the study assets' dir name for the confirmation request
-            Context.current().response().putSession(
-                    StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR, tempUnzippedStudyDir.getParent().getFileName().toString());
 
             studyImportService.checkForExistingComponents(uploadedStudy);
 
             Optional<Study> currentStudy = studyDao.findByUuid(uploadedStudy.getUuid());
-            boolean uploadedDirExists = ioUtils.checkStudyAssetsDirExists(uploadedStudy.getDirName());
+            String uploadedName = uploadedStudy.getDirName();
+            boolean uploadedDirExists = uploadedName != null && studyAssetsDirectoryService.exists(uploadedName);
             User signedinUser = Context.current().args().get(SIGNEDIN_USER);
             if (currentStudy.isPresent() && !authorizationService.isMemberOrSuperuser(currentStudy.get(), signedinUser)) {
                 throw new ForbiddenException("Import failed: the study already exists, but you are not a member and " +
@@ -105,24 +123,42 @@ public class StudyArchiveImportExport {
                         "there, then export and re-import it here.");
             }
 
-            Map<String, Object> importInfo = new HashMap<>();
-            importInfo.put("studyExists", currentStudy.isPresent());
+            Boolean assetsAvailable = null;
+            Boolean assetsEmpty = null;
             if (currentStudy.isPresent()) {
-                importInfo.put("uuid", currentStudy.get().getUuid());
-                importInfo.put("currentStudyTitle", currentStudy.get().getTitle());
-                importInfo.put("currentDirName", currentStudy.get().getDirName());
-            } else {
-                importInfo.put("uuid", uploadedStudy.getUuid());
+                Path assets = archiveAssets(tempUnzippedStudyDir);
+                assetsAvailable = assets != null;
+                assetsEmpty = assets != null && unchecked(() -> IOUtils.isDirectoryEmpty(assets));
             }
-            importInfo.put("uploadedStudyTitle", uploadedStudy.getTitle());
-            importInfo.put("uploadedDirName", uploadedStudy.getDirName());
-            importInfo.put("uploadedDirExists", uploadedDirExists);
+            if (uploadedName == null) {
+                uploadedName = currentStudy.map(Study::getDirName).orElseGet(() ->
+                        studyAssetsDirectoryService.previewName(null, uploadedStudy.getUuid(), uploadedStudy.getTitle()));
+            }
+            String newDirName = null;
             if (currentStudy.isEmpty() && uploadedDirExists) {
-                String newDirName = ioUtils.findNonExistingStudyAssetsDirName(uploadedStudy.getDirName());
-                importInfo.put("newDirName", newDirName);
+                newDirName = studyAssetsDirectoryService.previewName(
+                        uploadedStudy.getDirName(), uploadedStudy.getUuid(), uploadedStudy.getTitle());
             }
-            return importInfo;
+            // Remember the pending upload and the study the user expects to update, if any.
+            var response = Context.current().response();
+            response.putSession(SESSION_TEMP_IMPORT_STUDY_DIR, tempUnzippedStudyDir.getParent().getFileName().toString());
+            response.putSession(SESSION_IMPORT_EXPECTED_STUDY_ID, importTargetId(currentStudy));
+            return new StudyImportPreview(
+                    currentStudy.isPresent(),
+                    currentStudy.map(Study::getUuid).orElse(uploadedStudy.getUuid()),
+                    uploadedStudy.getTitle(),
+                    uploadedName,
+                    uploadedDirExists,
+                    currentStudy.map(Study::getDirName).orElse(null),
+                    assetsAvailable,
+                    assetsEmpty,
+                    newDirName);
         });
+    }
+
+    // A replacement study can have the same UUID but a different local database ID.
+    private static String importTargetId(Optional<Study> study) {
+        return study.map(installed -> installed.getId().toString()).orElse("new");
     }
 
     /**
@@ -130,26 +166,34 @@ public class StudyArchiveImportExport {
      *
      * @param keepProperties        keep existing properties when the study UUID matches
      * @param keepAssets            keep existing assets when the study UUID matches
-     * @param keepCurrentAssetsName keep the installed assets directory name when replacing assets
+     * @param keepCurrentAssetsName keep the installed folder name when replacing assets
      * @param renameAssets          choose another directory name if the imported name belongs to another study
      */
     public Study importStudyConfirmed(boolean keepProperties, boolean keepAssets,
                                       boolean keepCurrentAssetsName, boolean renameAssets) {
-        return pendingImports.use(getPendingImportDirectory(), tempUnzippedStudyDir -> transactions.withTransaction(em -> {
+        return studyArchiveImportStorage.use(getPendingImportDirectory(), tempUnzippedStudyDir -> transactions.withTransaction(em -> {
             Study uploadedStudy = deserializeStudy(tempUnzippedStudyDir);
             Optional<Study> currentStudy = studyDao.findByUuid(uploadedStudy.getUuid());
 
-            // 1) study exists & udir exists & udir == cdir
-            // 2) study exists & udir exists & udir != cdir
-            // 3) study exists & !udir exists
-            if (currentStudy.isPresent()) {
-                overwriteExistingStudy(keepProperties, keepAssets,
-                        keepCurrentAssetsName, tempUnzippedStudyDir, uploadedStudy, currentStudy.get());
-                return currentStudy.get();
+            String expectedId = Context.current().response().getSession(SESSION_IMPORT_EXPECTED_STUDY_ID)
+                    .orElseThrow(() -> new ConflictException("The import preview has expired. Please import the archive again."));
+            if (!expectedId.equals(importTargetId(currentStudy))) {
+                throw new ConflictException("The study has changed since the import preview. Please import the archive again.");
             }
 
-            // 4) !study exists & udir exists
-            // 5) !study exists & !udir exists
+            if (currentStudy.isPresent()) {
+                Study installed = currentStudy.get();
+                var lock = unchecked(() -> studyImportExportFileOperations.lock(installed.getId()));
+                try {
+                    overwriteExistingStudy(keepProperties, keepAssets, keepCurrentAssetsName,
+                            tempUnzippedStudyDir, uploadedStudy, installed);
+                    return installed;
+                } finally {
+                    // Hold the lock through the outer API transaction and any filesystem rollback.
+                    transactions.afterCompletion("Release study import lock", lock::close, lock::close);
+                }
+            }
+
             return importNewStudy(tempUnzippedStudyDir, uploadedStudy, renameAssets);
         }));
     }
@@ -159,7 +203,7 @@ public class StudyArchiveImportExport {
      *
      * @param keepProperties        keep existing properties when the study UUID matches
      * @param keepAssets            keep existing assets when the study UUID matches
-     * @param keepCurrentAssetsName keep the installed assets directory name when replacing assets
+     * @param keepCurrentAssetsName keep the installed folder name when replacing assets
      * @param renameAssets          choose another directory name if the imported name belongs to another study
      */
     public JsonNode importStudyConfirmedForApi(boolean keepProperties, boolean keepAssets,
@@ -173,46 +217,70 @@ public class StudyArchiveImportExport {
     public void cleanupAfterStudyImport() {
         Path tempUnzippedStudyDir = getPendingImportDirectory();
         try {
-            pendingImports.remove(tempUnzippedStudyDir);
+            studyArchiveImportStorage.remove(tempUnzippedStudyDir);
         } catch (Exception e) {
             LOGGER.error("cleanupAfterStudyImport: deleting temp directory failed", e);
         }
-        Context.current().response().removeSession(StudyArchiveImportExport.SESSION_TEMP_IMPORT_STUDY_DIR);
+        clearImportSession();
     }
 
-    private void overwriteExistingStudy(boolean keepProperties, boolean keepAssets,
-                                        boolean keepCurrentAssetsName, Path tempUnzippedStudyDir, Study uploadedStudy, Study currentStudy) {
+    private void clearImportSession() {
+        Context.current().response().removeSession(SESSION_TEMP_IMPORT_STUDY_DIR);
+        Context.current().response().removeSession(SESSION_IMPORT_EXPECTED_STUDY_ID);
+    }
+
+    private void overwriteExistingStudy(boolean keepProperties, boolean keepAssets, boolean keepCurrentAssetsName,
+                                        Path tempUnzippedStudyDir, Study uploadedStudy, Study currentStudy) {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessStudy(currentStudy, signedinUser, true);
 
         if (!keepAssets) {
-            String dirName = keepCurrentAssetsName ? currentStudy.getDirName() : uploadedStudy.getDirName();
-            unchecked(() -> moveStudyAssetsDir(tempUnzippedStudyDir, currentStudy, dirName));
-            RequestScopeMessaging.success("Assets \"" + dirName + "\" of study \"" + currentStudy.getTitle() + "\" (ID " + currentStudy.getId()
-                    + ") were overwritten. <a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
+            replaceAssetsWithArchiveAssets(
+                    tempUnzippedStudyDir, currentStudy, uploadedStudy.getDirName(), keepCurrentAssetsName);
         }
-
         if (!keepProperties) {
-            if (keepCurrentAssetsName || keepAssets) {
-                studyService.updateStudyWithoutDirName(currentStudy, uploadedStudy);
-            } else {
-                studyService.updateStudyAndRenameAssets(currentStudy, uploadedStudy);
-            }
-            studyImportService.updateStudysComponents(currentStudy, uploadedStudy);
-            RequestScopeMessaging.success("Properties of study \"" + currentStudy.getTitle() + "\" (ID " + currentStudy.getId() + ") were overwritten. "
-                    + "<a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
+            replacePropertiesWithArchiveProperties(currentStudy, uploadedStudy);
         }
     }
 
+    private void replaceAssetsWithArchiveAssets(Path archiveDir, Study currentStudy, String uploadedDirName,
+                                                boolean keepCurrentAssetsName) {
+        // A missing folder carries no asset update. An explicit empty folder replaces all files.
+        Path assets = archiveAssets(archiveDir);
+        if (assets == null) return;
+
+        String installedName = currentStudy.getDirName();
+        String dirName = keepCurrentAssetsName || uploadedDirName == null
+                ? installedName
+                : uploadedDirName;
+        try {
+            if (installedName.equals(dirName)) {
+                studyImportExportFileOperations.replaceAssets(assets, dirName);
+            } else {
+                studyImportExportFileOperations.replaceAssetsUnderNewName(assets, installedName, dirName);
+                // The folder follows the assets even when the caller keeps the other properties.
+                currentStudy.setDirName(dirName);
+            }
+        } catch (IOException e) {
+            throw new JatosException("Could not replace the study assets.", e, IO_ERROR);
+        }
+        RequestScopeMessaging.success("Assets \"" + dirName + "\" of study \"" + currentStudy.getTitle() + "\" (ID " + currentStudy.getId()
+                + ") were overwritten. <a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
+    }
+
+    private void replacePropertiesWithArchiveProperties(Study currentStudy, Study uploadedStudy) {
+        studyService.updateStudyWithoutDirName(currentStudy, uploadedStudy);
+        studyImportService.updateStudysComponents(currentStudy, uploadedStudy);
+        RequestScopeMessaging.success("Properties of study \"" + currentStudy.getTitle() + "\" (ID " + currentStudy.getId() + ") were overwritten. "
+                + "<a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + currentStudy.getId() + "\">Go to this study.</a>");
+    }
+
     private Study importNewStudy(Path tempUnzippedStudyDir, Study importedStudy, boolean renameAssets) {
-        Path[] directories = unchecked(() -> ioUtils.findDirectories(tempUnzippedStudyDir));
-        if (directories.length > 1)
-            throw new JatosException("There are more than one directory in the ZIP file.", IO_ERROR);
-        if (directories.length == 0) {
+        Path assets = archiveAssets(tempUnzippedStudyDir);
+        if (assets == null) {
             RequestScopeMessaging.warning("There is no directory in the ZIP file - new study assets created.");
         }
-        Study newStudy = studyImportService.createNewStudy(importedStudy,
-                directories.length == 0 ? null : directories[0], renameAssets);
+        Study newStudy = studyImportService.createNewStudy(importedStudy, assets, renameAssets);
         RequestScopeMessaging.success("Newly imported study \"" + importedStudy.getTitle() + "\" (ID " + importedStudy.getId() + ") with study assets \"" + importedStudy.getDirName()
                 + "\". <a href=\"" + Common.getJatosUrlBasePath() + "jatos/" + importedStudy.getId() + "\">Go to this study.</a>");
         return newStudy;
@@ -249,40 +317,27 @@ public class StudyArchiveImportExport {
         }
     }
 
-    /**
-     * Replaces the installed study assets with the imported directory.
-     */
-    private void moveStudyAssetsDir(Path unzippedStudyDir, Study currentStudy, String studyAssetsDirName) throws IOException {
-        if (currentStudy != null) {
-            ioUtils.removeStudyAssetsDir(currentStudy.getDirName());
-        }
-
-        Path[] dirArray = ioUtils.findDirectories(unzippedStudyDir);
-        if (dirArray.length == 0) {
-            // If a study assets dir is missing, create a new one.
-            ioUtils.createStudyAssetsDir(studyAssetsDirName);
-            RequestScopeMessaging.warning("There is no directory in the ZIP file - new study assets created.");
-        } else if (dirArray.length == 1) {
-            Path studyAssetsDir = dirArray[0];
-            ioUtils.moveStudyAssetsDir(studyAssetsDir, studyAssetsDirName);
-        } else {
-            throw new JatosException("There are more than one directory in the ZIP file.", IO_ERROR);
-        }
+    private Path archiveAssets(Path directory) {
+        Path[] directories = unchecked(() -> ioUtils.findDirectories(directory));
+        if (directories.length > 1)
+            throw new JatosException("The ZIP file contains more than one directory.", IO_ERROR);
+        return directories.length == 0 ? null : directories[0];
     }
 
     /**
      * Returns the pending import directory and removes its reference from the session.
      */
     private Path getPendingImportDirectory() {
-        return pendingImports.resolve(Context.current().response().getSession(SESSION_TEMP_IMPORT_STUDY_DIR).orElse(null));
+        return studyArchiveImportStorage.resolve(
+                Context.current().response().getSession(SESSION_TEMP_IMPORT_STUDY_DIR).orElse(null));
     }
 
     /**
      * Cancels the session's pending upload; an absent or expired upload is harmless.
      */
     public void cancelStudyImport() {
-        pendingImports.remove(getPendingImportDirectory());
-        Context.current().response().removeSession(SESSION_TEMP_IMPORT_STUDY_DIR);
+        studyArchiveImportStorage.remove(getPendingImportDirectory());
+        clearImportSession();
     }
 
     /**

@@ -37,6 +37,7 @@ import java.util.Base64;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.mockStatic;
@@ -186,8 +187,8 @@ public class GitHttpsAccessTest {
         };
     }
 
-    private void noStaging() throws IOException {
-        try (var files = Files.list(tmp)) {assertEquals(0, files.count());}
+    private void noStaging() {
+        assertThat(tmp).isEmptyDirectory();
     }
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
@@ -228,7 +229,7 @@ public class GitHttpsAccessTest {
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
-    public void rejectsRedirectsAndUntrustedCertificatesAndTimesOut() throws Exception {
+    public void rejectsRedirectsAndUntrustedCertificatesAndTimesOut() {
         try (var access = credentials("token")) {
             assertThrows(BadRequestException.class, () -> new GitStudyRepositoryIO().stage(url, "main", access));
             noStaging();
@@ -262,7 +263,7 @@ public class GitHttpsAccessTest {
 
     @SuppressWarnings("ResultOfMethodCallIgnored")
     @Test
-    public void rejectsOversizedDownloadsAndObjectsAndCleansUp() throws Exception {
+    public void rejectsOversizedDownloadsAndObjectsAndCleansUp() {
         try (var access = credentials("token")) {
             common.when(Common::getStudyConnectionsGitMaxDownloadSize).thenReturn(32L);
             var download = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));
@@ -277,7 +278,7 @@ public class GitHttpsAccessTest {
     }
 
     @Test
-    public void rejectsLooseObjectFetches() throws Exception {
+    public void rejectsLooseObjectFetches() {
         try (var access = credentials("token")) {
             legacy = true;
             var error = assertThrows(BadRequestException.class, () -> trustedIO().stage(url, "main", access));

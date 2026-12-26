@@ -26,6 +26,7 @@ import java.util.List;
 import java.util.UUID;
 
 import static auth.gui.AuthAction.SIGNEDIN_USER;
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.Assert.*;
 import static org.mockito.Mockito.*;
 
@@ -125,7 +126,7 @@ public class LocalFolderStudyExportIntegrationTest extends JatosTest {
         assertTrue(Files.exists(folder.resolve("assets/keep.txt")));
         Files.delete(assets.resolve("new.txt"));
         sync.exportToFolder(studyId, selection(false, true));
-        try (var files = Files.list(folder.resolve("assets"))) {assertEquals(0, files.count());}
+        assertThat(folder.resolve("assets")).isEmptyDirectory();
         noTemporaryFiles();
     }
 

@@ -179,9 +179,10 @@ public final class McpTools {
             ),
             new Tool(
                     "study_import",
-                    "Return HTTP instructions to import a local study archive{studyArchiveExtension}. Does not upload or import it. "
-                            + "The client must send the binary file directly to the API with USER permission. "
-                            + "Existing study properties and assets are overwritten unless the keep options are enabled.",
+                    "Return HTTP instructions to import a local study archive{studyArchiveExtension}. Does not upload "
+                            + "or import it. The client must send the binary file directly to the API with USER "
+                            + "permission. Existing properties and any supplied assets replace installed content unless"
+                            + " kept. An empty assets folder clears files.",
                     List.of(optionalBoolean("keep_properties", "Preserve existing study properties on overwrite."),
                             optionalBoolean("keep_assets", "Preserve existing study assets on overwrite."),
                             optionalBoolean("keep_current_assets_name", "Keep the existing assets directory name on overwrite.", true),
@@ -468,7 +469,9 @@ public final class McpTools {
         return tool.resolve(arguments);
     }
 
-    /** Adds raw archive upload requirements and the configured API file limit. */
+    /**
+     * Adds raw archive upload requirements and the configured API file limit.
+     */
     private static JsonNode studyImportInstructions(JsonNode request) {
         return ((ObjectNode) request).put("contentType", "application/zip")
                 .put("bodyInstructions", "Send the local ." + Common.getStudyArchiveSuffix()
@@ -477,7 +480,9 @@ public final class McpTools {
                 .put("overwriteBehavior", "An existing study is overwritten; keepProperties and keepAssets preserve the corresponding existing content.");
     }
 
-    /** Adds the multipart field required by the asset API and its configured file limit. */
+    /**
+     * Adds the multipart field required by the asset API and its configured file limit.
+     */
     private static JsonNode assetUploadInstructions(JsonNode request) {
         return ((ObjectNode) request).put("contentType", "multipart/form-data")
                 .put("fileField", "studyAssetsFile")

@@ -569,25 +569,23 @@ paths:
             type: boolean
             default: false
           description: >-
-            If the study exists already in JATOS, should the current assets
-            directory be kept? Default is `false` (assets are overwritten by
-            default). If the study doesn't already exist this parameter has no
-            effect.
+            Defaults to `false`. Set to `true` to preserve installed assets.
+            At the default, an archive directory replaces all installed files,
+            including clearing them if the directory is empty. A missing directory
+            always preserves the installed assets. This option has no effect
+            on new studies.
         - in: query
           name: keepCurrentAssetsName
           required: false
           schema:
             type: boolean
-            default: false
+            default: true
           description: >-
-            If the assets are going to be overwritten (`keepAssets=false`), this
-            flag indicates if the assets directory name is taken from the
-            current or the uploaded one. In the common case that both names are
-            the same this has no effect. But if the current asset directory name
-            is different from the uploaded one a `keepCurrentAssetsName=true`
-            indicates that the name of the currently installed assets directory
-            should be kept. A `false` indicates that the name should be taken
-            from the uploaded one. Default is `false`.
+            When replacing an existing study's assets, keep the installed directory
+            name by default. Set to `false` to use the archive's directory name,
+            even when keeping other properties. If that name is already in use by
+            another folder, the update fails. If the archive omits
+            the name or `keepAssets=true`, the installed name is preserved.
         - in: query
           name: renameAssets
           required: false
@@ -598,10 +596,9 @@ paths:
             If the specified study assets directory already exists in JATOS and
             is associated with a different study, it cannot be overwritten. To
             handle this case, you can set `renameAssets=true`. JATOS will then
-            automatically rename the assets directory by appending a numeric
-            suffix to the original name (for example, `assets_1`, `assets_2`,
-            etc.). If `renameAssets=false`, the import will fail and the API
-            will return HTTP 403 (Forbidden). Default is `true`.
+            find a different name appending a suffix with the study UUID
+            (e.g., `assets_74ce92a5`).  If `renameAssets=false`, the import will
+            fail. Default is `true`.
       requestBody:
         description: >-
           A JSON object containing study properties or a source definition, or
@@ -3668,7 +3665,9 @@ components:
           type: string
           deprecated: true
           description: >-
-            **Optional** study assets directory name. If omitted, the server uses the study **UUID**.
+            **Optional** study assets directory name. On creation, omitting this field
+            generates a name from the simplified title and the first eight UUID digits
+            (for example, `记忆测试_第一组_74ce92a5`).
             **Recommended: omit this field unless you have a specific reason to control the directory name.**
         comments: {type: string, nullable: true, description: Some comments}
         studyInput:

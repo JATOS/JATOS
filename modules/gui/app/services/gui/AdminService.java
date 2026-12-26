@@ -39,6 +39,7 @@ public class AdminService {
     private final StudyResultDao studyResultDao;
     private final ComponentResultDao componentResultDao;
     private final IOUtils ioUtils;
+    private final StudyAssetsDirectoryService studyAssetsDirectoryService;
     private final DefaultJson defaultJson;
 
     @Inject
@@ -49,6 +50,7 @@ public class AdminService {
                  StudyResultDao studyResultDao,
                  ComponentResultDao componentResultDao,
                  IOUtils ioUtils,
+                 StudyAssetsDirectoryService studyAssetsDirectoryService,
                  DefaultJson defaultJson) {
         this.transactions = transactions;
         this.userDao = userDao;
@@ -57,6 +59,7 @@ public class AdminService {
         this.studyResultDao = studyResultDao;
         this.componentResultDao = componentResultDao;
         this.ioUtils = ioUtils;
+        this.studyAssetsDirectoryService = studyAssetsDirectoryService;
         this.defaultJson = defaultJson;
     }
 
@@ -126,12 +129,8 @@ public class AdminService {
         }).collect(Collectors.toList());
     }
 
-    public Map<String, Object> getStudyAssetDirSize(Study study) {
-        return getStudyAssetDirSize(study.getDirName());
-    }
-
     public Map<String, Object> getStudyAssetDirSize(String dirName) {
-        long size = ioUtils.getStudyAssetsDirSize(dirName);
+        long size = studyAssetsDirectoryService.sizeInBytes(dirName);
         return ImmutableMap.of(
                 "humanReadable", StringUtils.humanReadableByteCount(size),
                 "size", size);

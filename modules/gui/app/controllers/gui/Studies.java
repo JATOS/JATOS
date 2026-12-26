@@ -113,8 +113,7 @@ public class Studies extends Controller {
         User signedinUser = Context.current().args().get(SIGNEDIN_USER);
         authorizationService.canUserAccessStudy(study, signedinUser);
 
-        Study clone = studyService.clone(study);
-        clone = studyService.createAndPersistStudy(clone);
+        Study clone = studyService.cloneAndPersistStudy(study);
 
         JsonNode json = defaultJson.objAsJsonNode(ImmutableMap.of("id", clone.getId(), "title", clone.getTitle()));
         return ok(json);

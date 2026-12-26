@@ -42,6 +42,8 @@ public class StudyDeserializer {
             case 3 -> mapper.jsonNodeAsObj(node.path("data"), Study.class);
             default -> throw new ImportExportException("This study is from an unsupported version of JATOS.");
         };
+        // Study's constructor defaults dirName to a temporary UUID before JSON binding.
+        if (!node.path("data").hasNonNull("dirName")) study.setDirName(null);
         return study;
     }
 
