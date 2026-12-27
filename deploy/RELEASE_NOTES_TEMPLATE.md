@@ -32,13 +32,49 @@ Try out the new version on [cortex.jatos.org](https://cortex.jatos.org/).
 
 ### Old H2 1.x databases require an explicit migration
 
-**Embedded H2 1.x database** files cannot be opened by H2 2.x. For an H2 upgrade,
-export the stopped database using the old H2 version and import
-that SQL into a separate database using the new H2 version. Keep the original files
-and validate the converted copy before deploying it. See the
-[H2 migration instructions](https://h2database.com/html/migration.html).
-If you have a custom H2 JDBC URL in JATOS' config: remove `SELECT_FOR_UPDATE_MVCC=FALSE`
-and include `NON_KEYWORDS=USER`
+H2 2.x cannot open an embedded H2 1.x database file. The commands below were
+tested with a stopped JATOS 3.11.3 installation (H2 1.4.197) and a staged
+JATOS 4.0 build (H2 2.4.240). Back up the old installation, keep it stopped
+during export, and import into a separate database path that does not yet
+contain a database. Adjust the paths and use your configured database
+credentials if you changed the default empty username and password.
+
+```bash
+old_jatos=/absolute/path/to/jatos-3.11.3
+new_jatos=/absolute/path/to/jatos-4.0
+migration_dir=/absolute/path/to/h2-migration
+mkdir -p "$migration_dir" "$new_jatos/database"
+
+old_url="jdbc:h2:$old_jatos/database/jatos;MODE=MYSQL;DATABASE_TO_UPPER=FALSE;IGNORECASE=TRUE;IFEXISTS=TRUE;SELECT_FOR_UPDATE_MVCC=FALSE;ACCESS_MODE_DATA=r"
+new_url="jdbc:h2:$new_jatos/database/jatos;MODE=MYSQL;DATABASE_TO_UPPER=FALSE;IGNORECASE=TRUE;NON_KEYWORDS=USER;CASE_INSENSITIVE_IDENTIFIERS=TRUE"
+
+java -cp "$old_jatos/lib/com.h2database.h2-1.4.197.jar" org.h2.tools.Script \
+  -url "$old_url" -user '' -script "$migration_dir/export.sql"
+
+sed -E 's/^(    [A-Z_]+ )DATETIME([[:space:],]|$)/\1TIMESTAMP(3)\2/' \
+  "$migration_dir/export.sql" > "$migration_dir/precision.sql"
+
+java -cp "$new_jatos/lib/com.h2database.h2-2.4.240.jar" org.h2.tools.RunScript \
+  -url "$new_url" -user '' -script "$migration_dir/precision.sql" -options FROM_1X
+```
+
+The `sed` command adjusts the column declarations in the tested H2 dump format.
+The first import rounded a fractional timestamp to whole seconds. Explicit
+`TIMESTAMP(3)` declarations preserved the fixture's millisecond precision.
+Review the changed declarations and check your source timestamps before
+importing. If your data has finer precision, use a matching timestamp precision
+and verify the converted values.
+
+Configure JATOS 4.0 to use the imported database. Put the same URL used for
+`new_url` in `jatos.db.url` in `conf/jatos.conf` or set `JATOS_DB_URL` when
+starting JATOS. Keep `NON_KEYWORDS=USER` and `CASE_INSENSITIVE_IDENTIFIERS=TRUE`.
+The latter lets JATOS query the uppercase identifiers from the legacy export.
+`SELECT_FOR_UPDATE_MVCC=FALSE` is used only on the H2 1.x export connection.
+
+Start 4.0 to apply the JATOS database evolutions, compare the converted data
+with the backup, and restart to verify it opens again. See the
+[H2 migration instructions](https://h2database.com/html/migration.html) for
+background.
 
 **MySQL and MariaDB do not need an H2 conversion.**
 
