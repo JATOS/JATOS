@@ -78,15 +78,12 @@ public class Updates extends Controller {
 
     /**
      * Initializes the actual JATOS update and later restart. This method is not supposed to actually return.
-     *
-     * @param backupAll If true, everything in the JATOS directory will be copied into a backup folder.
-     *                  If false, only the conf directory and the loader scripts.
      */
     @Async(Executor.IO)
     @Auth(roles = ADMIN)
-    public Result updateAndRestart(Boolean backupAll) {
+    public Result updateAndRestart() {
         try {
-            jatosUpdater.updateAndRestart(backupAll);
+            jatosUpdater.updateAndRestart();
         } catch (IOException e) {
             LOGGER.error("An error occurred while updating to the new JATOS release.", e);
             return badRequest("An error occurred while updating to the new JATOS release.");

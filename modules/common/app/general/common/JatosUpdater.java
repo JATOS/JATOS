@@ -28,7 +28,6 @@ import javax.inject.Singleton;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.io.OutputStream;
-import java.nio.file.DirectoryStream;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Duration;
@@ -76,7 +75,6 @@ import java.util.stream.Stream;
 public class JatosUpdater {
 
     private static final Logger.ALogger LOGGER = Logger.of(JatosUpdater.class);
-    private static final String BACKUP_DIR_PREFIX = "backup_";
     private static final int UPDATE_RESTART_EXIT_CODE = 46;
 
     enum UpdateState {
@@ -442,12 +440,9 @@ public class JatosUpdater {
     }
 
     /**
-     * Backups, updates files and restarts JATOS
-     *
-     * @param backupAll If true, everything in the JATOS directory will be copied into a backup folder. If false, only
-     *                  the conf directory and the loader scripts.
+     * Stages the update and restarts JATOS.
      */
-    public void updateAndRestart(boolean backupAll) throws IOException {
+    public void updateAndRestart() throws IOException {
         if (state == UpdateState.MOVING || state == UpdateState.RESTARTING) {
             return;
         }
@@ -469,12 +464,11 @@ public class JatosUpdater {
             return;
         }
 
-        // Execute backup, update and restart in a shutdown hook. This ensures that all resources have been closed
+        // Stage the update in a shutdown hook. This ensures that all resources have been closed
         // beforehand (e.g. a database closed and no more changing of study assets). It's especially important that the
         // H2 doesn't write into its files anymore; otherwise they might get corrupted.
         applicationLifecycle.addStopHook(() -> {
             state = UpdateState.MOVING;
-            backupCurrentJatosFiles(backupAll);
             updateFiles();
 
             state = UpdateState.RESTARTING;
@@ -486,38 +480,6 @@ public class JatosUpdater {
         FutureConverters
                 .asJava(actorSystem.terminate())
                 .thenAccept((t) -> System.exit(UPDATE_RESTART_EXIT_CODE));
-    }
-
-    /**
-     * Makes backups of current JATOS files. Depending on configOnly copies only loader scripts and config/ - or
-     * everything.
-     */
-    private void backupCurrentJatosFiles(boolean backupAll) throws IOException {
-        String bkpDirName = BACKUP_DIR_PREFIX + Common.getJatosVersion();
-        Path bkpDir = Path.of(Common.getBasepath(), bkpDirName);
-        int i = 2;
-        while (Files.exists(bkpDir)) {
-            bkpDir = Path.of(Common.getBasepath(), bkpDirName + "_" + i);
-            i++;
-        }
-        Files.createDirectories(bkpDir);
-
-        if (backupAll) {
-            DirectoryStream.Filter<Path> filter = entry -> {
-                String name = entry.getFileName().toString();
-                return !name.equals("RUNNING_PID") && !name.startsWith(BACKUP_DIR_PREFIX);
-            };
-            IOUtils.copyRecursively(Path.of(Common.getBasepath()), bkpDir, filter);
-            LOGGER.info("Backup of current JATOS files into " + bkpDir.getFileName());
-        } else {
-            IOUtils.copyRecursively(Path.of(Common.getBasepath(), "conf"), bkpDir.resolve("conf"));
-            Files.copy(Path.of(Common.getBasepath(), "loader.sh"), bkpDir.resolve("loader.sh"));
-            // JATOS Docker has no loader.bat
-            if (Files.exists(Path.of(Common.getBasepath(), "loader.bat"))) {
-                Files.copy(Path.of(Common.getBasepath(), "loader.bat"), bkpDir.resolve("loader.bat"));
-            }
-            LOGGER.info("Backup of current version of loader scripts and conf/ into " + bkpDir.getFileName());
-        }
     }
 
     private void updateFiles() throws IOException {

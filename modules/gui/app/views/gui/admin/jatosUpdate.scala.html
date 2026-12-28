@@ -198,7 +198,7 @@
         $("#updateJatosModal .modal-title").text("Update & Restart");
         Helpers.generateModalSubtitles("#updateJatosModal",
                 {"Current version": window.common.jatosVersion, "Update version": version}, true);
-        $("#updateJatosModal .confirmation-text").text(`Downloaded. Now, do you really want to update to version ${version} and restart?`);
+        $("#updateJatosModal .confirmation-text").text(`Before updating to version ${version}, back up your installation and database. JATOS will restart to apply the update.`);
         $("#updateJatosModal .confirmation-text").removeClass("d-none");
         $("#updateJatosModal .modal-footer").removeClass("d-none");
 
@@ -217,7 +217,7 @@
         $("#updateJatosModal .modal-footer").addClass("d-none");
 
         $.ajax({
-            url: window.routes.Updates.updateAndRestart(false),
+            url: window.routes.Updates.updateAndRestart(),
             timeout: 0, // Do not timeout
             success: function() {
                 Alerts.info(`Restarting now to finish the update to version ${version}. It usually takes under a minute. Refresh this page every now and then.`, 0, true);
