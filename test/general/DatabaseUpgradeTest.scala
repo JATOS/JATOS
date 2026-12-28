@@ -70,15 +70,16 @@ class DatabaseUpgradeTest {
       sql(db, "INSERT INTO Study (id,uuid,title,locked,groupStudy,linearStudy,active) VALUES (100,'upgrade-study','Grüße',0,0,0,1)")
       sql(db, "INSERT INTO Batch (id,uuid,title,active,study_id,batchSessionVersion) VALUES (100,'upgrade-batch','batch',1,100,0)")
       sql(db, "INSERT INTO Component (id,uuid,title,active,reloadable,study_id,htmlFilePath) VALUES (100,'upgrade-component','component',1,0,100,'index.html')")
-      sql(db, "INSERT INTO Worker (id,workerType) VALUES (100,'PersonalSingle')")
+      sql(db, "INSERT INTO Worker (id,workerType,comment) VALUES (100,'PersonalSingle','legacy comment')")
       sql(db, "INSERT INTO BatchWorkerMap (batch_id,worker_id) VALUES (100,100)")
-      sql(db, "INSERT INTO StudyResult (id,uuid,study_id,batch_id,worker_id,quotaReached) VALUES (100,'upgrade-result',100,100,100,0)")
+      sql(db, "INSERT INTO StudyLink (studyCode,workerType,batch_id,worker_id,active) VALUES ('legacy-code','PersonalSingle',100,100,1)")
+      sql(db, "INSERT INTO StudyResult (id,uuid,study_id,batch_id,worker_id,quotaReached,openAiApiCount) VALUES (100,'upgrade-result',100,100,100,0,7)")
       sql(db, "INSERT INTO ComponentResult (id,component_id,studyResult_id,data,quotaReached) VALUES (100,100,100,'legacy result',0)")
       sql(db, "INSERT INTO ApiToken (id,tokenHash,name,user_username,creationDate,expires,active) VALUES (100,'test-hash','test-token','admin',CURRENT_TIMESTAMP,0,1)")
     } finally db.shutdown()
 
     // Use actual application startup for evolutions, charset repair, data migrations and JPA.
-    for (_ <- 1 to 2) {
+    for (startup <- 1 to 2) {
       val root = temp.getRoot.getAbsolutePath
       val app = new GuiceApplicationBuilder()
         .configure("db.default.driver", driver).configure("db.default.url", url)
@@ -91,7 +92,7 @@ class DatabaseUpgradeTest {
       try {
         Helpers.start(app)
         val current = app.injector().instanceOf(classOf[Database])
-        assertEquals("26", scalar(current, "SELECT MAX(id) FROM play_evolutions"))
+        assertEquals("30", scalar(current, "SELECT MAX(id) FROM play_evolutions"))
         assertEquals("0", scalar(current, "SELECT COUNT(*) FROM play_evolutions WHERE state <> 'applied'"))
         assertEquals("admin", scalar(current, "SELECT owner_username FROM Study WHERE id=100"))
         assertEquals("1", scalar(current, "SELECT COUNT(*) FROM StudyUserMap WHERE study_id=100 AND user_username='admin'"))
@@ -99,6 +100,10 @@ class DatabaseUpgradeTest {
         assertEquals("legacy result", scalar(current, "SELECT data FROM ComponentResult WHERE id=100"))
         assertEquals("13", scalar(current, "SELECT dataSize FROM ComponentResult WHERE id=100"))
         assertEquals("1", scalar(current, "SELECT COUNT(*) FROM StudyLink WHERE batch_id=100 AND worker_id=100"))
+        assertEquals("legacy comment", scalar(current, "SELECT comment FROM StudyLink WHERE studyCode='legacy-code'"))
+        assertEquals("legacy-code", scalar(current, "SELECT studyLink_studyCode FROM StudyResult WHERE id=100"))
+        assertEquals("7", scalar(current, "SELECT `usage` FROM StudyResultUsage WHERE studyResultId=100 AND metric='ai.openai.proxy.calls'"))
+        checkNewSettingsAndUsage(current, startup == 1)
         assertEquals("test-hash", scalar(current, "SELECT tokenHash FROM ApiToken WHERE id=100"))
         assertEquals("21232f297a57a5a743894a0e4a801fc3", scalar(current, "SELECT passwordHash FROM User WHERE username='admin'"))
       } finally Helpers.stop(app)
@@ -110,10 +115,31 @@ class DatabaseUpgradeTest {
       sql(upgraded, "DELETE FROM Study WHERE id=100")
       for (table <- Seq("Batch", "Component", "StudyResult", "ComponentResult"))
         assertEquals(table, "0", scalar(upgraded, s"SELECT COUNT(*) FROM `$table` WHERE id=100"))
+      assertEquals("0", scalar(upgraded, "SELECT COUNT(*) FROM StudyResultUsage WHERE studyResultId=100"))
       assertEquals("0", scalar(upgraded, "SELECT COUNT(*) FROM StudyLink WHERE batch_id=100"))
       assertEquals("1", scalar(upgraded, "SELECT COUNT(*) FROM Worker WHERE id=100"))
       assertEquals("1", scalar(upgraded, "SELECT COUNT(*) FROM ApiToken WHERE id=100"))
     } finally upgraded.shutdown()
+  }
+
+  private def checkNewSettingsAndUsage(db: Database, firstStartup: Boolean): Unit = {
+    val userConfig = """{"ai":{"openai":{"proxy":{"allowed":false}}}}"""
+    val studyConfig = """{"connections":{"git":{"anonymous":true}}}"""
+    val readUser = "SELECT configuration FROM `User` WHERE username='admin'"
+    val readStudy = "SELECT configuration FROM Study WHERE id=100"
+    val readVersion = "SELECT sessionVersion FROM `User` WHERE username='admin'"
+    if (firstStartup) {
+      assertNull(scalar(db, readUser))
+      assertNull(scalar(db, readStudy))
+      assertEquals("0", scalar(db, readVersion))
+      sql(db, s"UPDATE `User` SET configuration='$userConfig', sessionVersion=sessionVersion+1 WHERE username='admin'")
+      sql(db, s"UPDATE Study SET configuration='$studyConfig' WHERE id=100")
+      sql(db, "INSERT INTO StudyResultUsage (studyResultId,metric) VALUES (100,'ai.anthropic.proxy.calls')")
+    }
+    assertEquals(userConfig, scalar(db, readUser))
+    assertEquals(studyConfig, scalar(db, readStudy))
+    assertEquals("1", scalar(db, readVersion))
+    assertEquals("0", scalar(db, "SELECT `usage` FROM StudyResultUsage WHERE studyResultId=100 AND metric='ai.anthropic.proxy.calls'"))
   }
 
   private def sql(db: Database, statement: String): Unit = {

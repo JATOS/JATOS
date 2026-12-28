@@ -123,14 +123,12 @@ update() {
     # Check that we have exactly one update folder
     case "${#update_dirs[@]}" in
             0)
-                update_msg="update_folder_not_found"
-                fail_update "No update folder found. Start JATOS without update."
+                fail_update "No update folder found."
                 ;;
             1)
                 ;;
             *)
-                update_msg="more_than_one_update_folder"
-                fail_update "There is more than one folder with a JATOS update. Remove the undesirable ones and start JATOS again."
+                fail_update "There is more than one folder with a JATOS update. Keep only the intended update folder."
                 ;;
     esac
 
@@ -192,56 +190,7 @@ update() {
 }
 
 fail_update() {
-    if [[ -z "$update_msg" ]]; then
-        update_msg="update_failed"
-    fi
-
-    log "$update_log" both-stderr "JATOS update failed: $*"
-
-    restore_loader_from_backup || die "$update_log" "Could not restore old loader.sh. Stop JATOS."
-
-    log "$update_log" both "Restarting JATOS with restored loader.sh."
-
-    # Restart the restored loader.sh
-    # shellcheck disable=SC2093
-    exec "$dir/loader.sh" start "${base_args[@]}" "-DJATOS_UPDATE_MSG=$update_msg"
-
-    die "$update_log" "Could not execute restored loader.sh. Stop JATOS."
-}
-
-restore_loader_from_backup() {
-    local -a backup_dirs=()
-    local backup_dir
-    local old_loader=""
-
-    shopt -s nullglob
-
-    for backup_dir in "$dir"/backup_*; do
-        if [[ -f "$backup_dir/loader.sh" ]]; then
-            backup_dirs+=("$backup_dir")
-        fi
-    done
-
-    shopt -u nullglob
-
-    if [[ "${#backup_dirs[@]}" -eq 0 ]]; then
-        log "$update_log" both-stderr "Could not restore old loader.sh: no backup loader found."
-        return 1
-    fi
-
-    old_loader="${backup_dirs[${#backup_dirs[@]} - 1]}/loader.sh"
-
-    cp -f -- "$old_loader" "$dir/loader.sh" || {
-        log "$update_log" both-stderr "Could not restore old loader.sh from $old_loader."
-        return 1
-    }
-
-    chmod u+x "$dir/loader.sh" || {
-        log "$update_log" both-stderr "Could not make restored loader.sh executable."
-        return 1
-    }
-
-    log "$update_log" both "Restored old loader.sh from $old_loader."
+    die "$update_log" "JATOS update failed: $* Review the update log before restarting JATOS."
 }
 
 isRunning() {
@@ -279,20 +228,17 @@ validate_update_allowed() {
 
     current_version="$(read_jatos_version "$dir/VERSION")" || {
         log "$update_log" both-stderr "Could not determine the current JATOS version."
-        update_msg="invalid_current_version"
         return 1
     }
 
     update_version="$(read_jatos_version "$update_dir/VERSION")" || {
         log "$update_log" both-stderr "Could not determine the update JATOS version."
-        update_msg="invalid_update_version"
         return 1
     }
 
     if is_version_less_than "$update_version" "$current_version"; then
         log "$update_log" both-stderr \
             "Cannot update from JATOS $current_version to JATOS $update_version: downgrading is not allowed."
-        update_msg="downgrade_not_allowed"
         return 1
     fi
 }
