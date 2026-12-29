@@ -14,7 +14,9 @@ The main sources are `src/index.js`, the standard-build entry point
 - `../public/javascripts/heartbeat.js`
 - `../public/javascripts/heartbeat.min.js`
 
-Install the pinned build and test dependencies (Node.js 18 or newer):
+The build and tests require Node.js 22.22.2 or newer in the 22.x line,
+24.15.0 or newer in the 24.x line, or Node.js 26 and newer. Install the pinned
+dependencies with npm.
 
 ```bash
 npm ci

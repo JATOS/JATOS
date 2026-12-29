@@ -38,8 +38,8 @@ including variants with bundled Java runtimes, use the release script below.
 ### JavaScript development
 
 The generated `jatos.js` bundles are committed to the repository, so Node.js is
-not required for a normal sbt build. When changing their sources, install Node.js
-18 or newer and npm, then run:
+not required for a normal sbt build. When changing their sources, install npm and
+a [supported Node.js version](modules/publix/jatos-js/README.md), then run:
 
 ```bash
 cd modules/publix/jatos-js
