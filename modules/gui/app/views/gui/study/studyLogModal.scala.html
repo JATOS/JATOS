@@ -46,8 +46,7 @@
             url: window.routes.Api.studyLog(window.study.id, 100, false),
             success: showStudyLogModal,
             error: (err) => {
-                const message = err?.responseJSON?.error?.message ?? "Couldn't get study log.";
-                alerts.error(message, 0, true);
+                alerts.ajaxError(err, "Couldn't get study log.");
             }
         });
     });

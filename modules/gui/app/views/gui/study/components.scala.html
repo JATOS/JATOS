@@ -85,7 +85,7 @@
         componentsTable = $('#componentsTable').DataTable({
             "ajax": {
                 "url" : window.routes.Studies.tableDataByStudy(window.study.id),
-                error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Cannot read component data.", 0, true)
+                error: (err) => Alerts.ajaxError(err, "Cannot read component data.")
             },
             "pageLength": 100,
             "dom": 't',
@@ -188,7 +188,7 @@
                 headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
                 success: () => componentsTable.ajax.reload(),
                 error: function(err) {
-                    Alerts.error(err.responseJSON?.error?.message ?? "Couldn't change component order", 0, true);
+                    Alerts.ajaxError(err, "Couldn't change component order");
                     componentsTable.ajax.reload();
                 }
             });
@@ -204,7 +204,7 @@
                 Alerts.success(`The component was cloned successfully.`, 5000, true);
                 componentsTable.ajax.reload();
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't clone component", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't clone component")
         });
     });
 
@@ -225,7 +225,7 @@
                     Alerts.success("Component deleted. Its files (including its HTML file) remain in the study assets directory.", 5000, true);
                     componentsTable.ajax.reload();
                 },
-                error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't delete component", 0, true)
+                error: (err) => Alerts.ajaxError(err, "Couldn't delete component")
             });
         };
         ConfirmationModal.show({ title, text: htmlText, btnText: 'Delete', pendingText: 'Deleting…', safetyCheck: true, action });
@@ -251,8 +251,7 @@
                 $(checkbox).prop('checked', active);
             },
             error: (err) => {
-                const message = err?.responseJSON?.error?.message ?? "Couldn't toggle component activation";
-                Alerts.error(message, 0, true);
+                Alerts.ajaxError(err, "Couldn't toggle component activation");
             }
         });
     });

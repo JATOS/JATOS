@@ -171,7 +171,7 @@
     function cancelUpdate() {
         $.ajax({
             url: window.routes.Updates.cancelUpdate,
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't cancel the update", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't cancel the update")
         });
     }
 
@@ -185,7 +185,7 @@
             timeout: 0, // Do not time out
             success: showUpdateJatosModalDownloaded,
             error: function(err) {
-                err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Something went wrong during the JATOS downloading: check the application logs", 0, true);
+                Alerts.ajaxError(err, "Something went wrong during the JATOS downloading: check the application logs");
             },
             complete: WaitingModal.hide
         });
@@ -227,7 +227,7 @@
                     // JATOS is restarting - nothing to do here
                     Alerts.info(`Restarting now to finish the update to version ${version}. It usually takes under a minute. Refresh this page every now and then.`, 0, true);
                 } else {
-                    err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Something went wrong during update and restart: check the application logs", 0, true)
+                    Alerts.ajaxError(err, "Something went wrong during update and restart: check the application logs");
                 }
             }
         });

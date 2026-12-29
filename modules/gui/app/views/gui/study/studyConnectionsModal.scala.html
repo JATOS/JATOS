@@ -169,7 +169,7 @@
             url: window.routes.Api.getStudyConnections(window.study.id),
             success: (response) => fillStudyConnectionsForm(response.data),
             error: function(response) {
-                alerts.error(response.responseJSON?.error?.message || response.responseText || "Could not load study connection settings.", 0, true);
+                alerts.ajaxError(response, "Could not load study connection settings.");
             }
         });
     });
@@ -287,7 +287,7 @@
                 if (details?.fields) {
                     FormValidation.show("#studyConnectionsForm", details.fields);
                 } else {
-                    alerts.error(details?.message || response.responseText || "Could not save study connection settings.", 0, true);
+                    alerts.ajaxError(response, "Could not save study connection settings.");
                 }
             }
         });

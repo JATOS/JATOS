@@ -75,8 +75,7 @@
                 importStudyConfirm(response);
             },
             error : function(err) {
-                const errMsg = err.responseText ? err.responseText : "Something went wrong during study import";
-                alerts.error(errMsg, 0, true);
+                alerts.ajaxError(err, "Something went wrong during study import");
             },
             complete: function() {
                 WaitingModal.hide();
@@ -189,7 +188,7 @@
                     return;
                 }
                 // The server deletes the uploaded archive even when confirmation fails.
-                const message = err.responseText || "Could not import the study.";
+                const message = Helpers.ajaxErrorMessage(err, "Could not import the study.");
                 Alerts.error(message + " Select the study archive again to retry.", 0, true);
             }
         });

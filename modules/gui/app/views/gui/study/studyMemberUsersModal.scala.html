@@ -96,7 +96,7 @@
                     $("#changeMemberUsersAddAll").toggleClass("d-none", !isOwner || !isAllowedToAddAllUsers);
                     return response.data;
                 },
-                "error": () => Alerts.error("Cannot read member users data.", 0, true)
+                "error": err => Alerts.ajaxError(err, "Cannot read member users data.")
             },
             "dom": "t<'row'<'mt-2'p>>",
             "order": [[ 0, "asc" ]],
@@ -159,7 +159,7 @@
             success: function(user) {
                 memberUserTable.ajax.reload();
             },
-            error: (err) => err.responseText ? alerts.error(err.responseText, 0, true) : alerts.error("Couldn't add all users", 0, true)
+            error: (err) => alerts.ajaxError(err, "Couldn't add all users")
         });
     });
 
@@ -169,7 +169,7 @@
             type : "DELETE",
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
             success: () => memberUserTable.ajax.reload(),
-            error: (err) => err.responseText ? alerts.error(err.responseText, 0, true) : alerts.error("Couldn't remove all users", 0, true)
+            error: (err) => alerts.ajaxError(err, "Couldn't remove all users")
         });
     });
 
@@ -185,7 +185,7 @@
                 $("#changeMemberUsersForm")[0].reset();
                 alterTableAfterUserAdding(user);
             },
-            error: (err) => err.responseText ? alerts.error(err.responseText, 0, true) : alerts.error("Couldn't toggle member user", 0, true)
+            error: (err) => alerts.ajaxError(err, "Couldn't toggle member user")
         });
     });
 
@@ -228,7 +228,7 @@
             type: 'PUT',
             headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
             success: () => window.location.reload(),
-            error: err => alerts.error(err?.responseJSON?.error?.message ?? 'Could not transfer ownership.', 0, true),
+            error: err => alerts.ajaxError(err, 'Could not transfer ownership.'),
             complete: () => button.prop('disabled', false)
         });
     });
@@ -254,7 +254,7 @@
                 }
                 memberUserTable.row(tr).data(user);
             },
-            error: (err) => err.responseText ? alerts.error(err.responseText, 0, true) : alerts.error("Couldn't toggle member user", 0, true)
+            error: (err) => alerts.ajaxError(err, "Couldn't toggle member user")
         });
     });
 </script>

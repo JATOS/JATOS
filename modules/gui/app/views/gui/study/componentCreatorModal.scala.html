@@ -89,7 +89,7 @@
                 if (error?.fields) {
                     FormValidation.show("#componentCreatorForm", error.fields);
                 } else {
-                    alerts.error(error?.message ?? "Couldn't add component", 0, true);
+                    alerts.ajaxError(err, "Couldn't add component");
                 }
             }
         });

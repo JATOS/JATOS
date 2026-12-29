@@ -67,8 +67,7 @@
             url: dataUrl,
             success: fillSessionModal,
             error: (err) => {
-                const message = err?.responseJSON?.error?.message ?? "Couldn't load session data";
-                alerts.error(message, 0, true);
+                alerts.ajaxError(err, "Couldn't load session data");
             }
         });
     }
@@ -131,12 +130,7 @@
                 finish();
                 FormValidation.clear("#sessionForm");
                 alerts.warning("The session data were not saved.", 10000, true);
-                const message = err?.responseJSON?.error?.message;
-                if (message) {
-                    alerts.error(message, 0, true);
-                } else {
-                    alerts.error("Couldn't change session data", 0, true);
-                }
+                alerts.ajaxError(err, "Couldn't change session data");
             }
         });
     }

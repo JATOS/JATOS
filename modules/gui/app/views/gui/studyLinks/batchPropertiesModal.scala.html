@@ -143,7 +143,7 @@
                 fillBatchPropertiesForm(batch, response.data);
                 $('#batchPropertiesModal').modal('show');
             },
-            error: (err) => Alerts.error("Couldn't load batch properties.", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't load batch properties.")
         });
     });
 
@@ -258,7 +258,7 @@
                 if (error?.fields) {
                     FormValidation.show("#batchPropertiesForm", error.fields);
                 } else {
-                    alerts.error(error?.message ?? "Couldn't change batch properties", 0, true);
+                    alerts.ajaxError(err, "Couldn't change batch properties");
                 }
             }
         });

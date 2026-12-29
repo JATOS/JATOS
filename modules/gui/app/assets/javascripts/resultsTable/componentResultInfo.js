@@ -31,8 +31,7 @@ class ComponentResultInfo {
                 new bootstrap.Collapse(collapseElement).show();
                 Helpers.activateTooltips(collapseElement);
             }).fail(function(err) {
-                const errMsg = err.responseText ? err.responseText : "Couldn't get component result data";
-                Alerts.error(errMsg, 0, true);
+                Alerts.ajaxError(err, "Couldn't get component result data");
             });
         }
     }

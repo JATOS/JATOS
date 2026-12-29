@@ -105,7 +105,7 @@
         studyLinksTable = $('#studyLinksManagerTable').DataTable({
             "ajax": {
                 "url": window.routes.StudyLinks.studyLinksData(window.study.id, batch.id, workerType),
-                "error": () => Alerts.error(`Couldn't load study links for type "${Helpers.getWorkerTypeUIName(workerType)}" in batch "${batch.title}".`, 0, true)
+                "error": err => Alerts.ajaxError(err, `Couldn't load study links for type "${Helpers.getWorkerTypeUIName(workerType)}" in batch "${batch.title}".`)
             },
             "destroy": true,
             "dom": `<'d-flex flex-row flex-wrap justify-content-between align-items-center form-batch gap-1 mt-1 mb-3'Bfl>
@@ -366,8 +366,7 @@
             url: window.routes.Api.getStudyCodes(window.study.id, batch.id, type, "", 1),
             success: () => studyLinksTable.ajax.reload(),
             error: (err) => {
-                const message = err?.responseJSON?.error?.message ?? "Couldn't get study codes";
-                alerts.error(message, 0, true);
+                alerts.ajaxError(err, "Couldn't get study codes");
             }
         });
     });
@@ -395,7 +394,7 @@
                 linkData.active = response.data.active;
                 $(checkbox).prop('checked', linkData.active);
             },
-            error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Couldn't toggle study link activation", 0, true)
+            error: (err) => alerts.ajaxError(err, "Couldn't toggle study link activation")
         });
     });
 

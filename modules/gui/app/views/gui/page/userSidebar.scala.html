@@ -260,7 +260,7 @@
         if (error?.fields) {
             FormValidation.show("#myUserSettingsForm", error.fields);
         } else {
-            alerts.error(error?.message || "Could not load or save your settings.", 0, true);
+            alerts.ajaxError(response, "Could not load or save your settings.");
         }
     }
 
@@ -326,10 +326,8 @@
                 alerts.warning("Your password was not changed.", 5000, true);
                 if (Helpers.isJson(err.responseText)) {
                     FormValidation.show("#changeMyPasswordForm", err.responseJSON);
-                } else if (err.responseText) {
-                    alerts.error(err.responseText, 0, true);
                 } else {
-                    alerts.error("Couldn't change user's password", 0, true);
+                    alerts.ajaxError(err, "Couldn't change user's password");
                 }
             }
         });
@@ -339,7 +337,7 @@
         $.ajax({
             url: window.routes.Users.signedinUserData,
             success: renderDeleteMyUserModal,
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't load user data", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't load user data")
         });
     });
 
@@ -421,10 +419,8 @@
                 alerts.warning("Your user was not deleted.", 5000, true);
                 if (Helpers.isJson(err.responseText)) {
                     FormValidation.show("#deleteMyUserModal", err.responseJSON);
-                } else if (err.responseText) {
-                    alerts.error(err.responseText, 0, true);
                 } else {
-                    alerts.error("Couldn't delete user", 0, true);
+                    alerts.ajaxError(err, "Couldn't delete user");
                 }
             }
         });

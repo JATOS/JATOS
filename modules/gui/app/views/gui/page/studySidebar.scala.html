@@ -87,7 +87,7 @@
         $.ajax({
             url: window.routes.Home.sidebarData,
             success: (result) => fillStudyList(result),
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't get study data for sidebar", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't get study data for sidebar")
         });
     }
 

@@ -34,7 +34,7 @@
                 $('#componentResultData').text(result);
                 $('#componentResultDataModal').modal('show');
             },
-            error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't get result data", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't get result data")
         });
     });
 </script>

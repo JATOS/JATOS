@@ -10,6 +10,7 @@ export {
     hideModal,
     setButtonWidthToMax,
     isJson,
+    ajaxErrorMessage,
     getWorkerTypeNames,
     getWorkerTypeUIName,
     getAuthMethodText,
@@ -197,6 +198,38 @@ function isJson(string) {
         return true;
     } catch(error) {
         return false;
+    }
+}
+
+/**
+ * Proxy error pages can arrive as HTML, sometimes with a plain-text content type.
+ */
+function ajaxErrorMessage(response, fallback) {
+    const body = response?.responseText?.trim();
+    const contentType = response?.getResponseHeader("Content-Type")?.split(";", 1)[0].trim().toLowerCase();
+    const isHtml = contentType === "text/html" || contentType === "application/xhtml+xml"
+        || /^<(?:!doctype\b|!--|\?xml\b|[a-z][\w:-]*(?=[\s/>]))/i.test(body || "");
+    if (!isHtml) {
+        const message = response?.responseJSON?.error?.message;
+        if (typeof message === "string" && message.trim()) return message;
+
+        const isJson = response?.responseJSON !== undefined || /[+/]json$/.test(contentType || "");
+        if (body && !isJson) return body;
+    }
+
+    const status = response?.status;
+    switch (status) {
+        case 413:
+            return "The request is too large (HTTP 413). If you're uploading a file, try a smaller one.";
+        case 429:
+            return "Too many requests (HTTP 429). Please wait before trying again.";
+        case 502:
+        case 503:
+            return `The service is temporarily unavailable (HTTP ${status}). Please try again later.`;
+        case 504:
+            return "The server took too long to respond (HTTP 504). Please try again later.";
+        default:
+            return status >= 400 ? `${fallback.replace(/\.$/, "")} (HTTP ${status}).` : fallback;
     }
 }
 

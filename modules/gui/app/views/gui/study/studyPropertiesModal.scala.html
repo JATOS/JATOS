@@ -129,7 +129,7 @@
         $.ajax({
             url: window.routes.Api.getStudyProperties(window.study.id),
             success: response => fillStudyPropertiesForm(response.data),
-            error: (err) => alerts.error("Couldn't load study properties.", 0, true)
+            error: (err) => alerts.ajaxError(err, "Couldn't load study properties.")
         });
     });
 
@@ -206,7 +206,7 @@
                 if (error?.fields) {
                     FormValidation.show("#studyPropertiesForm", error.fields);
                 } else {
-                    alerts.error(error?.message ?? "Couldn't change study properties", 0, true);
+                    alerts.ajaxError(response, "Couldn't change study properties");
                 }
             }
         });

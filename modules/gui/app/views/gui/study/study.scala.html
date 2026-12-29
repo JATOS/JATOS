@@ -236,7 +236,7 @@
                 $(document).trigger("study-lock-changed");
 
             },
-            error: (err) => Alerts.error(err.responseJSON?.error?.message ?? "Couldn't toggle study lock", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't toggle study lock")
         });
     });
 
@@ -277,8 +277,7 @@
                     window.location.replace(window.routes.Home.home);
                 },
                 error: (err) => {
-                    const message = err?.responseJSON?.error?.message ?? "Couldn't delete study";
-                    Alerts.error(message, 0, true);
+                    Alerts.ajaxError(err, "Couldn't delete study");
                 }
             });
         };
@@ -291,7 +290,7 @@
             success : function(response) {
                 Alerts.success(`Added clone "${Helpers.escapeHtml(response.title)}". <a href="${Helpers.escapeHtml(window.routes.Studies.study(response.id))}">Go to this study.</a>`, 5000, false);
             },
-            error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't clone study", 0, true)
+            error: (err) => Alerts.ajaxError(err, "Couldn't clone study")
         });
     });
 </script>

@@ -63,7 +63,7 @@
                 if (error?.fields) {
                     FormValidation.show("#studyCreatorForm", error.fields);
                 } else {
-                    alerts.error(error?.message ?? "Couldn't add a new study", 0, true);
+                    alerts.ajaxError(response, "Couldn't add a new study");
                 }
             }
         });

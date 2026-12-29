@@ -133,7 +133,7 @@
                 Helpers.setButtonWidthToMax(".study-links-setup-item .study-links-manager");
                 Helpers.activateTooltips(collapseElement);
             }).fail(function(err) {
-                Alerts.error("Couldn't load study links setup.", 0, true);
+                Alerts.ajaxError(err, "Couldn't load study links setup.");
             }).always(WaitingModal.hide);
         }
     });
@@ -201,7 +201,7 @@
                 setAllowedWorkerTypes(studyLinksSetupDiv, batch.allowedWorkerTypes);
             },
             error: function(err) {
-                Alerts.error(err.responseJSON?.error?.message ?? "Couldn't change type activation.", 0, true);
+                Alerts.ajaxError(err, "Couldn't change type activation.");
             },
             complete: function() {
                 checkboxes.prop('disabled', false);
@@ -231,8 +231,7 @@
             url: window.routes.Api.getStudyCodes(window.study.id, batch.id, type, "", 1),
             success: (response) => renderSingleStudyLinkDisplayModal(response.data, batch, type),
             error: (err) => {
-                const message = err?.responseJSON?.error?.message ?? "Couldn't get study codes";
-                alerts.error(message, 0, true);
+                alerts.ajaxError(err, "Couldn't get study codes");
             }
         });
     });

@@ -146,8 +146,8 @@
 			},
 			error: function(err) {
 				$("p.text-danger").remove();
-				const errMsg = err.responseText ? err.responseText : "An error occurred during OIDC sign-in";
-				$('.explanation').after(`<p class="text-danger">${errMsg}</p>`);
+				const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during OIDC sign-in");
+				$('.explanation').after($('<p class="text-danger">').text(errMsg));
 			}
 		});
 	});
@@ -160,8 +160,8 @@
 			},
 			error: function(err) {
 				$("p.text-danger").remove();
-				const errMsg = err.responseText ? err.responseText : "An error occurred during ORCID sign-in";
-				$('.explanation').after(`<p class="text-danger">${errMsg}</p>`);
+				const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during ORCID sign-in");
+				$('.explanation').after($('<p class="text-danger">').text(errMsg));
 			}
 		});
 	});
@@ -174,8 +174,8 @@
 			},
 			error: function(err) {
 				$("p.text-danger").remove();
-				const errMsg = err.responseText ? err.responseText : "An error occurred during SRAM sign-in";
-				$('.explanation').after(`<p class="text-danger">${errMsg}</p>`);
+				const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during SRAM sign-in");
+				$('.explanation').after($('<p class="text-danger">').text(errMsg));
 			}
 		});
 	});
@@ -188,8 +188,8 @@
 			},
 			error: function(err) {
 				$("p.text-danger").remove();
-				const errMsg = err.responseText ? err.responseText : "An error occurred during CONEXT sign-in";
-				$('.explanation').after(`<p class="text-danger">${errMsg}</p>`);
+				const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during CONEXT sign-in");
+				$('.explanation').after($('<p class="text-danger">').text(errMsg));
 			}
 		});
 	});
@@ -209,7 +209,7 @@
 			},
 			error: function(err) {
 				$("#passwordSigninPassword").val("");
-				const errMsg = err.responseText ? err.responseText : "An error occurred during local sign-in";
+				const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during local sign-in");
 				FormValidation.show("#passwordSigninForm", {password: [errMsg]});
 			}
 		});

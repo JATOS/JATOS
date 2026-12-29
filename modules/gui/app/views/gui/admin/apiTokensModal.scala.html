@@ -109,7 +109,7 @@
         apiTokensTable = $('#apiTokensTable').DataTable({
             "ajax": {
                 "url" : window.routes.Api.userTokens(window.signedinUser.id),
-                "error": (err) => alerts.error(err.responseJSON?.error?.message ?? "Cannot read token data", 0, true)
+                "error": (err) => alerts.ajaxError(err, "Cannot read token data")
             },
             "dom": `<'row'<'col-sm-12'B>>
                     <'row'<'col-sm-12'tr>>
@@ -221,7 +221,7 @@
             },
             error : function(err) {
                 finish();
-                const errMsg = err.responseText ? err.responseText : "A new token couldn't be generated";
+                const errMsg = Helpers.ajaxErrorMessage(err, "A new token couldn't be generated");
                 FormValidation.show("#apiTokenCreatorForm", {name: [errMsg]});
             }
         });
@@ -267,7 +267,7 @@
                 $(checkbox).prop('checked', data.active);
                 disableRow(tr, data);
             },
-            error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Token activity couldn't be toggled", 0, true)
+            error: (err) => alerts.ajaxError(err, "Token activity couldn't be toggled")
         });
     });
 
@@ -289,7 +289,7 @@
                     type : "DELETE",
                     headers: { 'Csrf-Token': '@helper.CSRF.getToken.value' },
                     success: () => apiTokensTable.ajax.reload(null, false),
-                    error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Token couldn't be deleted", 0, true)
+                    error: (err) => alerts.ajaxError(err, "Token couldn't be deleted")
                 });
             }
         });

@@ -64,7 +64,7 @@
                 finish();
                 const error = response.responseJSON?.error;
                 if (error?.fields) FormValidation.show("#localFolderStudyForm", error.fields);
-                else alerts.error(error?.message ?? "Could not import study from local folder.", 0, true);
+                else alerts.ajaxError(response, "Could not import study from local folder.");
             }
         });
     });

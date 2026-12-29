@@ -81,7 +81,7 @@
                 "url": window.routes.ComponentResults.tableDataByComponent(@component.getId()),
                 "dataSrc": "",
                 "beforeSend": WaitingModal.show,
-                "error": () => Alerts.error("Error reading result data", 0, true),
+                "error": err => Alerts.ajaxError(err, "Error reading result data"),
                 "complete": WaitingModal.hide
             },
             "dom": `lfrt<'d-flex flex-row flex-wrap justify-content-between align-items-center mt-3'<'mb-2'i><'mb-2 component-results'p>>`,
@@ -384,7 +384,7 @@
                         dataTable.row(selectedTr).remove().draw();
                     });
                 },
-                error: (err) => err.responseText ? Alerts.error(err.responseText, 0, true) : Alerts.error("Couldn't delete result", 0, true)
+                error: (err) => Alerts.ajaxError(err, "Couldn't delete result")
             });
         };
         WaitingModal.hide();

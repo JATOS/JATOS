@@ -112,7 +112,7 @@
                 finish();
                 const error = response.responseJSON?.error;
                 if (error?.fields) FormValidation.show("#gitStudyForm", error.fields);
-                else alerts.error(error?.message ?? "Could not clone study from Git.", 0, true);
+                else alerts.ajaxError(response, "Could not clone study from Git.");
             }
         });
     });

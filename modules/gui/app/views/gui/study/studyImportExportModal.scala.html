@@ -94,7 +94,7 @@
                 $("#studyImportExportAssetsAbsent").toggleClass("d-none", previewData.assetsAvailable);
                 confirm.prop("disabled", false);
             },
-            error: response => alerts.error(response.responseJSON?.error?.message || "Could not preview study connection.", 0, true),
+            error: response => alerts.ajaxError(response, "Could not preview study connection."),
             complete: function() {
                 WaitingModal.hide();
                 $("#studyImportExportModal [data-bs-dismiss]").prop("disabled", false);
@@ -197,7 +197,7 @@
                 finish();
                 const error = response.responseJSON?.error;
                 if (error?.fields?.properties || error?.fields?.assets) FormValidation.show("#studyImportExportForm", error.fields);
-                else alerts.error(error?.message || "Could not complete the study import/export operation.", 0, true);
+                else alerts.ajaxError(response, "Could not complete the study import/export operation.");
             }
         });
     });

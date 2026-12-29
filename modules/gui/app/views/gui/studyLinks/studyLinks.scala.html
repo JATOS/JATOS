@@ -83,7 +83,7 @@
         batchTable = $('#batchTable').DataTable({
             "ajax": {
                 "url" : window.routes.StudyLinks.batchesByStudy(window.study.id),
-                "error": () => Alerts.error("Error reading result data", 0, true)
+                "error": err => Alerts.ajaxError(err, "Error reading result data")
             },
             "dom": 't',
             "pageLength": 100,
@@ -179,8 +179,7 @@
                 batch.active = isActive;
             },
             error: (err) => {
-                const message = err?.responseJSON?.error?.message ?? "Couldn't toggle batch activation";
-                alerts.error(message, 0, true);
+                alerts.ajaxError(err, "Couldn't toggle batch activation");
             }
         });
     });
@@ -204,7 +203,7 @@
                     Alerts.success(result.message, 5000, true);
                     batchTable.ajax.reload();
                 },
-                error: (err) => alerts.error(err.responseJSON?.error?.message ?? "Couldn't delete batch", 0, true)
+                error: (err) => alerts.ajaxError(err, "Couldn't delete batch")
             });
         };
         ConfirmationModal.show({ title, text: htmlText, btnText: 'Delete', pendingText: 'Deleting…', safetyCheck: true, action });

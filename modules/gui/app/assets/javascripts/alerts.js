@@ -1,11 +1,13 @@
 /*
  * Handles alerts (little popups with info, warnings etc messages). Uses Bootstrap toasts, timeago.js library.
  * Messages allow HTML by default. Pass plainText = true to display them as text instead.
+ * Pass a jqXHR to ajaxError to display a request failure as plain text.
  */
 
-export { Named, success, info, warning, error, showList, hideAll }
+export { Named, success, info, warning, error, ajaxError, showList, hideAll }
 
 import * as Timeago from 'timeago';
+import { ajaxErrorMessage } from 'helpers';
 
 /*
  * This class allows alerts with a namespace. E.g., if alerts are associated with a Modal one can get Alerts with a
@@ -31,6 +33,10 @@ class Named {
 
     error = (msg, delay = 0, plainText = false) => {
         showToast(msg, "error", delay, this.name, plainText)
+    }
+
+    ajaxError = (response, fallback) => {
+        this.error(ajaxErrorMessage(response, fallback), 0, true);
     }
 
     showList = (msgs, delay, plainText = false) => {
@@ -61,6 +67,10 @@ function warning(msg, delay = 10000, plainText = false) {
 
 function error(msg, delay = 0, plainText = false) {
     showToast(msg, "error", delay, undefined, plainText)
+}
+
+function ajaxError(response, fallback) {
+    error(ajaxErrorMessage(response, fallback), 0, true);
 }
 
 /*

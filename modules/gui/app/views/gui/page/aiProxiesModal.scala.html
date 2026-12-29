@@ -217,7 +217,7 @@
                 alerts.error(error.message || "Could not load or save AI provider configuration.", 0, true);
             }
         } else {
-            alerts.error(error?.message || "Could not load or save AI provider configuration.", 0, true);
+            alerts.ajaxError(response, "Could not load or save AI provider configuration.");
         }
     }
 

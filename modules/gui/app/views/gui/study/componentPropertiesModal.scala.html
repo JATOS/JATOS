@@ -111,7 +111,7 @@
                 $("#componentPropertiesModal").modal('show');
             },
             error: function(err) {
-                alerts.error("Couldn't load component properties.", 0, true);
+                alerts.ajaxError(err, "Couldn't load component properties.");
             }
         });
     });
@@ -176,7 +176,7 @@
                 submitComponentPropertiesForm();
             } else {
                 // File existence is unknown; stop saving and show the request error.
-                alerts.error(err.responseJSON?.error?.message ?? "Couldn't check the component's HTML file.", 0, true);
+                alerts.ajaxError(err, "Couldn't check the component's HTML file.");
             }
             return false;
         }
@@ -221,7 +221,7 @@
                 if (error?.fields) {
                     FormValidation.show("#componentPropertiesForm", error.fields);
                 } else {
-                    alerts.error(error?.message ?? "Couldn't change component", 0, true);
+                    alerts.ajaxError(err, "Couldn't change component");
                 }
             }
         });

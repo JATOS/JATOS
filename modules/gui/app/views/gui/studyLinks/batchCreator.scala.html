@@ -69,7 +69,7 @@
                 if (error?.fields) {
                     FormValidation.show("#batchCreatorForm", error.fields);
                 } else {
-                    alerts.error(error?.message ?? "Couldn't add a new batch", 0, true);
+                    alerts.ajaxError(err, "Couldn't add a new batch");
                 }
             }
         });

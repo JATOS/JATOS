@@ -185,8 +185,8 @@
             },
             error: function(err) {
                 $("p.text-danger").remove();
-                const errMsg = err.responseText ? err.responseText : "An error occurred during sign-in";
-                $('#password').after(`<p class="text-danger">${errMsg}</p>`);
+                const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during sign-in");
+                $('#password').after($('<p class="text-danger">').text(errMsg));
             }
         });
     });
@@ -200,8 +200,8 @@
             },
             error: function(err) {
                 $("p.text-danger").remove();
-                const errMsg = err.responseText ? err.responseText : "An error occurred during sign-in";
-                $('#password').after(`<p class="text-danger">${errMsg}</p>`);
+                const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during sign-in");
+                $('#password').after($('<p class="text-danger">').text(errMsg));
             }
         });
     });
@@ -215,8 +215,8 @@
             },
             error: function(err) {
                 $("p.text-danger").remove();
-                const errMsg = err.responseText ? err.responseText : "An error occurred during sign-in";
-                $('#password').after(`<p class="text-danger">${errMsg}</p>`);
+                const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during sign-in");
+                $('#password').after($('<p class="text-danger">').text(errMsg));
             }
         });
     });
@@ -230,8 +230,8 @@
             },
             error: function(err) {
                 $("p.text-danger").remove();
-                const errMsg = err.responseText ? err.responseText : "An error occurred during sign-in";
-                $('#password').after(`<p class="text-danger">${errMsg}</p>`);
+                const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during sign-in");
+                $('#password').after($('<p class="text-danger">').text(errMsg));
             }
         });
     });
@@ -252,7 +252,7 @@
 			},
 			error: function(err) {
 				$("#password").val("");
-				const errMsg = err.responseText ? err.responseText : "An error occurred during sign-in";
+				const errMsg = Helpers.ajaxErrorMessage(err, "An error occurred during sign-in");
 				FormValidation.show("#signinForm", {password: [errMsg]});
 			}
 		});

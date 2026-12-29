@@ -100,8 +100,7 @@
             },
             error: function(err) {
                 alerts.warning("The study description was not saved.", 5000, true);
-                const errMsg = err.responseJSON?.error?.message ?? "Couldn't save study description";
-                alerts.error(errMsg, 0, true);
+                alerts.ajaxError(err, "Couldn't save study description");
             }
         });
     });
